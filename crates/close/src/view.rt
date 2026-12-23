@@ -1,0 +1,90 @@
+use ledger::model::Move;
+use ledger::policy::Period;
+use tally::Dated;
+use wire::R;
+use crate::frame::{Frame, Stage, stage};
+
+pub struct View {
+    pub period: Period,
+    pub opening: Vec<i128>,
+    pub debits: Vec<i128>,
+    pub credits: Vec<i128>,
+    pub flows: Vec<Flow>,
+    closing: Vec<i128>,
+    stages: Vec<Stage>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Flow {
+    pub at: usize,
+    pub own: usize,
+    pub other: usize,
+    pub amount: i128,
+    pub inward: bool,
+}
+
+pub struct Past {
+    pub then: View,
+    pub now: View,
+}
+
+impl View {
+    pub fn new(f: &Frame, period: Period) -> R<View> {
+        let stages: Vec<Stage> = (0..f.len()).map(|at| stage(f.entry(at), &period)).collect();
+        let mut dated = Vec::new();
+        for at in (0..f.len()).filter(|at| matches!(stages[*at], Stage::Before | Stage::During)) {
+            let time = f.entry(at).effective.unwrap_or(period.to);
+            let moved = |m: &Move| tally::Move { amount: m.amount, from: m.from, to: m.to };
+            dated.extend(f.entry(at).moves.iter().map(|m| Dated { at: time, moved: moved(m) }));
+        }
+        let sums = tally::period(&dated, period.from, period.to, &vec![0; f.cells().len()]);
+        let sums = sums.ok_or("A balance needs more than 128 bits, or the period ends before it begins")?;
+        let [debits, credits] = [sums.into, sums.out].map(|side| side.into_iter().map(|sum| sum as i128).collect());
+        let mut view = View { period, opening: sums.opening, debits, credits, closing: sums.closing, flows: Vec::new(), stages };
+        for at in 0..f.len() {
+            if !view.during(at) { continue; }
+            for m in &f.entry(at).moves { view.follow(f, at, m)?; }
+        }
+        Ok(view)
+    }
+
+    pub fn turnover(&self, cell: usize) -> i128 { self.debits[cell] - self.credits[cell] }
+
+    pub fn closing(&self, cell: usize) -> i128 { self.closing[cell] }
+
+    pub fn stage(&self, at: usize) -> Stage { self.stages[at] }
+
+    pub fn visible(&self, at: usize) -> bool { matches!(self.stages[at], Stage::Before | Stage::During) }
+
+    pub fn during(&self, at: usize) -> bool { self.stages[at] == Stage::During }
+
+    fn follow(&mut self, f: &Frame, at: usize, m: &Move) -> R<()> {
+        let (from, to, amount) = (m.from as usize, m.to as usize, m.amount as i128);
+        let (gives, takes) = (f.own(from), f.own(to));
+        if gives && takes { return Ok(()); }
+        if let Some(gap) = self.gap(f, m)? {
+            let undo = Flow { at, amount: -amount, own: if gives { from } else if takes { to } else { gap.own }, ..gap };
+            self.flows.push(undo);
+            if !gives && !takes { self.flows.push(Flow { amount, other: if gap.inward { from } else { to }, ..undo }); }
+        } else if gives {
+            self.flows.push(Flow { at, own: from, other: to, amount, inward: false });
+        } else if takes {
+            self.flows.push(Flow { at, own: to, other: from, amount, inward: true });
+        }
+        Ok(())
+    }
+
+    fn gap(&self, f: &Frame, m: &Move) -> R<Option<Flow>> {
+        if m.clears.is_none() { return Ok(None); }
+        let (entry, gap) = f.gap(m.clears)?;
+        let (from, to) = (gap.from as usize, gap.to as usize);
+        if stage(entry, &self.period) != Stage::During || f.own(from) == f.own(to) { return Ok(None); }
+        let inward = f.own(to);
+        let (own, other) = if inward { (to, from) } else { (from, to) };
+        Ok(Some(Flow { at: 0, own, other, amount: 0, inward }))
+    }
+}
+
+impl Flow {
+    pub fn signed(&self) -> i128 { if self.inward { self.amount } else { -self.amount } }
+}

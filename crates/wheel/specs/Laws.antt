@@ -1,0 +1,40 @@
+from Rattle.wheel.types use Lifted, Pushed, RunsDown, Slows, Stands, Turns, Unknown, laws-Facts as Facts, laws-Sum as Sum
+pub from Rattle.wheel.types use laws-Verdict as Verdict
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use false, pos, true, ℤ, ◌+ℤ◌, ◌-ℤ◌, ◌*ℤ◌, ◌<ℤ◌, ◌≤ℤ◌, ◌⊎◌
+from RattleIntegers.Integer use positive_part, ◌/ℤ◌
+from std.Path use ◌≡◌
+
+abbrev pub left : Sum → ℤ
+left sum = sum.received -ℤ sum.paid +ℤ sum.stock -ℤ sum.lost
+
+abbrev pub kept : Sum → ℤ
+kept sum = sum.credits +ℤ sum.claims +ℤ sum.debts +ℤ sum.goods -ℤ sum.back
+
+abbrev pub Balanced : Sum → Type 0
+Balanced sum = left sum +ℤ sum.once +ℤ sum.outside ≡ sum.put +ℤ sum.out +ℤ kept sum
+
+abbrev pub above : ℤ → ℕ
+above = positive_part
+
+abbrev pub paced : (earned : ℤ) (worked works : ℕ) → ℤ
+paced earned worked works = earned *ℤ (pos works -ℤ pos worked) /ℤ pos worked
+
+abbrev pub Beyond : (least : ℕ) (one other : ℤ) → Type 0
+Beyond least one other = other +ℤ pos least <ℤ one
+
+abbrev pub Says : Facts → Verdict → Type 0
+Says facts Unknown = facts.known ≡ false
+Says facts RunsDown = (facts.known ≡ true) × (facts.left ≤ℤ pos 0)
+Says facts Slows = (facts.known ≡ true) × (pos 0 <ℤ facts.left) × Beyond facts.least facts.before facts.left
+Says facts Stands =
+    (facts.known ≡ true) × (pos 0 <ℤ facts.left) × ¬ Beyond facts.least facts.before facts.left × ¬ Beyond facts.least facts.left facts.before
+Says facts Lifted =
+    (facts.known ≡ true) × (pos 0 <ℤ facts.left) × Beyond facts.least facts.left facts.before
+      × ((facts.growth ≤ℤ pos facts.least) ⊎ (facts.works ≡ false))
+Says facts Pushed =
+    (facts.known ≡ true) × (pos 0 <ℤ facts.left) × Beyond facts.least facts.left facts.before
+      × (pos facts.least <ℤ facts.growth) × (facts.works ≡ true) × (facts.paid ≡ false)
+Says facts Turns =
+    (facts.known ≡ true) × (pos 0 <ℤ facts.left) × Beyond facts.least facts.left facts.before
+      × (pos facts.least <ℤ facts.growth) × (facts.works ≡ true) × (facts.paid ≡ true)

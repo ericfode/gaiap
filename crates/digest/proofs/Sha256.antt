@@ -1,0 +1,231 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Sha256 ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next, written_next
+from Rattle.digest.crate.needs use
+    sha256-big_sigma_0-returns-goal, sha256-big_sigma_1-returns-goal, sha256-choice-returns-goal,
+    sha256-compress-returns-goal, sha256-majority-returns-goal, sha256-padding-loop-added-preserved-goal, sha256-rounds-loop-k-preserved-goal,
+    sha256-rounds-returns-goal, sha256-schedule-loop-i-preserved-goal, sha256-schedule-loop-j-init-goal,
+    sha256-schedule-loop-j-preserved-goal, sha256-sha256-loop-bytes-preserved-goal,
+    sha256-sha256-loop-last-init-goal, sha256-sha256-loop-last-preserved-goal, sha256-sha256-returns-goal,
+    sha256-small_sigma_0-returns-goal, sha256-small_sigma_1-returns-goal
+from Rattle.digest.crate.proofs.Blocks use
+    absorbed_at, absorbed_none, absorbed_one, extended_once, eight_listed, four_dropped, next_from, one_more
+from Rattle.digest.specs.Sha256 use
+    absorb, added, bytes_of, big_sigma_0, big_sigma_1, choice, compress, constants, digested, extended, initial, majority,
+    next_word, padded, padding, plus, round, rounds, schedule, sha256, small_sigma_0, small_sigma_1, words
+from native.List use
+    drop, drop-append_of_le, drop-drop, drop_of_length-le, length, length-append, length-drop, set, take, take-append_of_le
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub sha256-choice-returns {𝓁} : sha256-choice-returns-goal {𝓁}
+unfolding choice
+sha256-choice-returns known = refl
+
+pub sha256-majority-returns {𝓁} : sha256-majority-returns-goal {𝓁}
+unfolding majority
+sha256-majority-returns known = refl
+
+pub sha256-big_sigma_0-returns {𝓁} : sha256-big_sigma_0-returns-goal {𝓁}
+unfolding big_sigma_0
+sha256-big_sigma_0-returns known = grind_qf
+
+pub sha256-big_sigma_1-returns {𝓁} : sha256-big_sigma_1-returns-goal {𝓁}
+unfolding big_sigma_1
+sha256-big_sigma_1-returns known = grind_qf
+
+pub sha256-small_sigma_0-returns {𝓁} : sha256-small_sigma_0-returns-goal {𝓁}
+unfolding small_sigma_0
+sha256-small_sigma_0-returns known = grind_qf
+
+pub sha256-small_sigma_1-returns {𝓁} : sha256-small_sigma_1-returns-goal {𝓁}
+unfolding small_sigma_1
+sha256-small_sigma_1-returns known = grind_qf
+
+pub sha256-sha256-loop-bytes-preserved {𝓁} : sha256-sha256-loop-bytes-preserved-goal {𝓁}
+sha256-sha256-loop-bytes-preserved known =
+    let bytes = known.args.bytes.now in
+    let whole = padded bytes in
+    let at = known.loop-bytes.at in
+    let enough : at + 64 ≤ length bytes = grind_qf in
+    let block : known.index.result.now ≡ drop at (take (at + 64) whole) =
+        known.index.ensures.value
+        ∙ ap (λ part. drop at part) (sym (take-append_of_le (at + 64) bytes (padding (length bytes)) enough)) in
+    let whole_enough : at + 64 ≤ length whole = omega (enough, length-append bytes (padding (length bytes))) in
+    let state = known.loop-bytes.state in
+    let within : known.at.result ≤ length bytes = omega (enough, known.at.is) in
+    (within,
+        ap (λ found. digested found (drop known.at.result whole))
+            (known.compress-state.ensures.value ∙ ap (λ part. compress state part) block)
+        ∙ ap (λ n. digested (compress state (drop at (take (at + 64) whole))) (drop n whole)) known.at.is
+        ∙ sym (absorbed_at state whole at whole_enough)
+        ∙ known.loop-bytes.invariant.1)
+
+pub sha256-sha256-loop-last-init {𝓁} : sha256-sha256-loop-last-init-goal {𝓁}
+sha256-sha256-loop-last-init known =
+    let bytes = known.args.bytes.now in
+    let at = known.loop-bytes.at in
+    let last : known.padding-last.result ≡ drop at (padded bytes) =
+        known.padding-last.ensures.value
+        ∙ ap (λ part. part ++ padding known.len-2.result) known.index-2.ensures.value
+        ∙ ap (λ size. drop at bytes ++ padding size) known.len-2.ensures.value
+        ∙ sym (drop-append_of_le at bytes (padding (length bytes)) known.loop-bytes.invariant.0) in
+    (omega, ap (λ message. digested known.loop-bytes.state message) last ∙ known.loop-bytes.invariant.1)
+
+pub sha256-sha256-loop-last-preserved {𝓁} : sha256-sha256-loop-last-preserved-goal {𝓁}
+sha256-sha256-loop-last-preserved known =
+    let last = known.padding-last.result in
+    let from = known.loop-last.from in
+    let state = known.loop-last.state in
+    let enough : from + 64 ≤ length last = grind_qf in
+    let within : known.from.result ≤ length last = omega (enough, known.from.is) in
+    let block : known.index-3.result.now ≡ drop from (take (from + 64) last) =
+        known.index-3.ensures.value ∙ ap (λ part. drop from (take (from + 64) part)) known.deref.ensures.value in
+    (within,
+        ap (λ found. digested found (drop known.from.result last))
+            (known.compress-state-2.ensures.value ∙ ap (λ part. compress state part) block)
+        ∙ ap (λ n. digested (compress state (drop from (take (from + 64) last))) (drop n last)) known.from.is
+        ∙ sym (absorbed_at state last from enough)
+        ∙ known.loop-last.invariant.1)
+
+pub sha256-sha256-returns {𝓁} : sha256-sha256-returns-goal {𝓁}
+unfolding sha256
+sha256-sha256-returns known =
+    let short : length (drop known.loop-last.from known.padding-last.result) < 64 =
+        grind (length-drop known.loop-last.from known.padding-last.result) in
+    known.written.ensures.value
+    ∙ ap bytes_of (sym (absorbed_none known.loop-last.state (drop known.loop-last.from known.padding-last.result) short)
+        ∙ known.loop-last.invariant.1)
+
+pub sha256-padding-loop-added-preserved {𝓁} : sha256-padding-loop-added-preserved-goal {𝓁}
+sha256-padding-loop-added-preserved known =
+    grind (append_assoc, one_more 0 known.loop-added.added)
+
+pub sha256-schedule-loop-j-init {𝓁} : sha256-schedule-loop-j-init-goal {𝓁}
+unfolding extended
+sha256-schedule-loop-j-init known =
+    let block = known.args.block.now in
+    let sixteen : known.loop-i.i ≡ 16 = omega (known.loop-i-test.is, known.loop-i.invariant.0) in
+    let nothing : drop (4 * known.loop-i.i) block ≡ [] =
+        drop_of_length-le block (omega (known.requires, sixteen)) in
+    let loaded : take known.loop-i.i known.loop-i.w ≡ words block =
+        sym (append-nil (take known.loop-i.i known.loop-i.w))
+        ∙ ap (λ left. take known.loop-i.i known.loop-i.w ++ words left) (sym nothing)
+        ∙ known.loop-i.invariant.1 in
+    (omega, omega, ap (λ n. take n known.loop-i.w) (sym sixteen) ∙ loaded)
+
+pub sha256-schedule-loop-i-preserved {𝓁} : sha256-schedule-loop-i-preserved-goal {𝓁}
+sha256-schedule-loop-i-preserved known =
+    let block = known.args.block.now in
+    let i = known.loop-i.i in
+    let w = known.loop-i.w in
+    let word = known.from_be_bytes-w.result in
+    let ahead : drop (4 * i) block ≡ known.element-block.value ∷ known.element-block-2.value
+            ∷ known.element-block-3.value ∷ known.element-block-4.value ∷ drop (4 * i + 4) block =
+        four_dropped block (4 * i) known.element-block.is known.element-block-2.is
+            known.element-block-3.is known.element-block-4.is in
+    let room : i < length w = grind_qf in
+    let stored : take known.i.result (set w i word) ≡ take i w ++ [ word ] =
+        ap (λ n. take n (set w i word)) known.i.is ∙ written_next w i word room in
+    let next : 4 * known.i.result ≡ 4 * i + 4 = omega known.i.is in
+    let value = known.from_be_bytes-w.ensures.value.0 in
+    let within : known.i.result ≤ 16 = omega (known.i.is, known.loop-i-test.is) in
+    (within,
+        ap (λ front. front ++ words (drop (4 * known.i.result) block)) stored
+        ∙ append_assoc (take i w) [ word ] (words (drop (4 * known.i.result) block))
+        ∙ ap (λ n. take i w ++ word ∷ words (drop n block)) next
+        ∙ ap (λ x. take i w ++ x ∷ words (drop (4 * i + 4) block)) value
+        ∙ ap (λ rest. take i w ++ words rest) (sym ahead)
+        ∙ known.loop-i.invariant.1)
+
+pub sha256-schedule-loop-j-preserved {𝓁} : sha256-schedule-loop-j-preserved-goal {𝓁}
+sha256-schedule-loop-j-preserved known =
+    let start = words known.args.block.now in
+    let j = known.loop-j.j in
+    let w = known.loop-j.w in
+    let word = known.wrapping_add-w.result in
+    let late : 16 ≤ j = known.loop-j.invariant.0 in
+    let room : j < length w = grind_qf in
+    let stored : take known.j.result (set w j word) ≡ take j w ++ [ word ] =
+        ap (λ n. take n (set w j word)) known.j.is ∙ written_next w j word room in
+    let value : word ≡ next_word (take j w) =
+        rw (known.wrapping_add-w.ensures.value, known.wrapping_add-2.ensures.value, known.wrapping_add.ensures.value,
+            known.small_sigma_1.ensures.value, known.small_sigma_0.ensures.value)
+            (sym (next_from w j late (omega room) known.element-w.is known.element-w-2.is known.element-w-3.is
+                known.element-w-4.is)) in
+    let step : known.j.result - 16 ≡ suc (j - 16) = omega (known.j.is, late) in
+    (omega, omega,
+        stored
+        ∙ ap (λ x. take j w ++ [ x ]) value
+        ∙ ap (λ known. known ++ [ next_word known ]) known.loop-j.invariant.2
+        ∙ sym (extended_once (j - 16) start)
+        ∙ ap (λ n. extended n start) (sym step))
+
+pub sha256-rounds-returns {𝓁} : sha256-rounds-returns-goal {𝓁}
+unfolding rounds
+sha256-rounds-returns known =
+    let nothing : drop known.loop-k.k constants ≡ [] = drop_of_length-le constants known.loop-k-test.is in
+    let state = [ known.loop-k.a, known.loop-k.b, known.loop-k.c, known.loop-k.d,
+        known.loop-k.e, known.loop-k.f, known.loop-k.g, known.loop-k.h ] in
+    sym (ap (λ left. rounds state left (drop known.loop-k.k known.args.words.now)) nothing)
+    ∙ known.loop-k.invariant
+
+pub sha256-rounds-loop-k-preserved {𝓁} : sha256-rounds-loop-k-preserved-goal {𝓁}
+unfolding rounds
+sha256-rounds-loop-k-preserved known =
+    let k = known.loop-k.k in
+    let constant : drop k constants ≡ known.element-value.value ∷ drop (k + 1) constants =
+        drop_next constants k known.element-value.is in
+    let word : drop k known.args.words.now ≡ known.element-words.value ∷ drop (k + 1) known.args.words.now =
+        drop_next known.args.words.now k known.element-words.is in
+    let constant_value = known.element-value.value in
+    let word_value = known.element-words.value in
+    let before = [ known.loop-k.a, known.loop-k.b, known.loop-k.c, known.loop-k.d,
+        known.loop-k.e, known.loop-k.f, known.loop-k.g, known.loop-k.h ] in
+    let after = [ known.wrapping_add-a.result, known.loop-k.a, known.loop-k.b, known.loop-k.c,
+        known.wrapping_add-e.result, known.loop-k.e, known.loop-k.f, known.loop-k.g ] in
+    let turned : after ≡ round before constant_value word_value =
+        rw (known.wrapping_add-a.ensures.value, known.wrapping_add-e.ensures.value, known.wrapping_add-one.ensures.value,
+            known.wrapping_add-two.ensures.value, known.wrapping_add-3.ensures.value, known.wrapping_add-2.ensures.value,
+            known.wrapping_add.ensures.value, known.big_sigma_0.ensures.value, known.big_sigma_1.ensures.value,
+            known.choice.ensures.value, known.majority.ensures.value) refl in
+    ap (λ n. rounds after (drop n constants) (drop n known.args.words.now)) known.k.is
+    ∙ ap (λ state. rounds state (drop (k + 1) constants) (drop (k + 1) known.args.words.now)) turned
+    ∙ ap (λ list. rounds before list (word_value ∷ drop (k + 1) known.args.words.now)) (sym constant)
+    ∙ ap (λ list. rounds before (drop k constants) list) (sym word)
+    ∙ known.loop-k.invariant
+
+pub sha256-compress-returns {𝓁} : sha256-compress-returns-goal {𝓁}
+unfolding compress added
+sha256-compress-returns known =
+    let state = known.args.state in
+    let old = [ known.element-state.value, known.element-state-2.value,
+        known.element-state-3.value, known.element-state-4.value, known.element-state-5.value,
+        known.element-state-6.value, known.element-state-7.value, known.element-state-8.value ] in
+    let more = [ known.element-value.value, known.element-value-2.value,
+        known.element-value-3.value, known.element-value-4.value, known.element-value-5.value,
+        known.element-value-6.value, known.element-value-7.value, known.element-value-8.value ] in
+    let new = [ known.wrapping_add.result, known.wrapping_add-2.result, known.wrapping_add-3.result,
+        known.wrapping_add-4.result, known.wrapping_add-5.result, known.wrapping_add-6.result,
+        known.wrapping_add-7.result, known.wrapping_add-8.result ] in
+    let state_listed : state ≡ old =
+        eight_listed state known.ranges.state-length known.element-state.is known.element-state-2.is
+            known.element-state-3.is known.element-state-4.is known.element-state-5.is known.element-state-6.is
+            known.element-state-7.is known.element-state-8.is in
+    let turned_listed : known.rounds-a.result ≡ more =
+        eight_listed known.rounds-a.result known.rounds-a.range-length known.element-value.is known.element-value-2.is
+            known.element-value-3.is known.element-value-4.is known.element-value-5.is known.element-value-6.is
+            known.element-value-7.is known.element-value-8.is in
+    let whole : added state known.rounds-a.result ≡ compress state known.args.block.now =
+        ap (λ list. added state list) (known.rounds-a.ensures.value
+            ∙ ap (λ words. rounds state constants words) known.schedule-words.ensures.value) in
+    let sums : new ≡ added old more =
+        rw (known.wrapping_add.ensures.value, known.wrapping_add-2.ensures.value, known.wrapping_add-3.ensures.value,
+            known.wrapping_add-4.ensures.value, known.wrapping_add-5.ensures.value, known.wrapping_add-6.ensures.value,
+            known.wrapping_add-7.ensures.value, known.wrapping_add-8.ensures.value) refl in
+    sums
+    ∙ ap (λ list. added list more) (sym state_listed)
+    ∙ ap (λ list. added state list) (sym turned_listed)
+    ∙ whole

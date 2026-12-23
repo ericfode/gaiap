@@ -1,0 +1,883 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GAIAP statement 1: the books of one period at one cutoff, and the answer to a check of them",
+  "oneOf": [
+    {"$ref": "#/$defs/statement"},
+    {"$ref": "#/$defs/answer"}
+  ],
+  "$defs": {
+    "statement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format", "entity", "source", "epoch", "status", "period", "prior", "rules", "trust", "position", "performance", "result", "cash", "liquidity", "equity",
+        "resources", "custody", "jobs", "hours", "outcomes", "purposes", "places", "parties", "members", "instruments", "outsiders", "funds", "open", "ageing", "counts",
+        "questions", "public", "notes", "trial", "checks"
+      ],
+      "properties": {
+        "format": {"const": "gaiap-statement/1"},
+        "entity": {"$ref": "#/$defs/name"},
+        "source": {"$ref": "#/$defs/name"},
+        "epoch": {"$ref": "#/$defs/name"},
+        "status": {"$ref": "#/$defs/status"},
+        "period": {"$ref": "#/$defs/period"},
+        "prior": {"anyOf": [{"$ref": "#/$defs/period"}, {"type": "null"}]},
+        "rules": {"$ref": "#/$defs/rules"},
+        "trust": {"$ref": "#/$defs/trust"},
+        "position": {"type": "array", "items": {"$ref": "#/$defs/position"}},
+        "performance": {"type": "array", "items": {"$ref": "#/$defs/performance"}},
+        "result": {"$ref": "#/$defs/result"},
+        "cash": {"type": "array", "items": {"$ref": "#/$defs/cash"}},
+        "liquidity": {"$ref": "#/$defs/liquidity"},
+        "equity": {"type": "array", "items": {"$ref": "#/$defs/equity"}},
+        "resources": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/resource"}, {"$ref": "#/$defs/merged"}]}},
+        "custody": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/custody"}, {"$ref": "#/$defs/merged"}]}},
+        "jobs": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/job"}, {"$ref": "#/$defs/merged"}]}},
+        "hours": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/hours"}, {"$ref": "#/$defs/merged"}]}},
+        "outcomes": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/outcome"}, {"$ref": "#/$defs/merged"}]}},
+        "purposes": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/purpose"}, {"$ref": "#/$defs/merged"}]}},
+        "places": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/place"}, {"$ref": "#/$defs/merged"}]}},
+        "parties": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/party"}, {"$ref": "#/$defs/merged"}]}},
+        "members": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/member"}, {"$ref": "#/$defs/merged"}]}},
+        "instruments": {"type": "array", "items": {"$ref": "#/$defs/instrument"}},
+        "outsiders": {"$ref": "#/$defs/outsiders"},
+        "funds": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/fund"}, {"$ref": "#/$defs/merged"}]}},
+        "open": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/open"}, {"$ref": "#/$defs/merged"}]}},
+        "ageing": {"type": "array", "items": {"$ref": "#/$defs/ageing"}},
+        "counts": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/counted"}, {"$ref": "#/$defs/merged"}]}},
+        "questions": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/question"}, {"$ref": "#/$defs/merged"}]}},
+        "public": {"type": "array", "items": {"$ref": "#/$defs/counter"}},
+        "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}},
+        "trial": {"type": "array", "items": {"$ref": "#/$defs/trial"}},
+        "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}}
+      }
+    },
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "statement", "entity", "holds", "says", "status", "checks", "journal"],
+      "properties": {
+        "format": {"const": "gaiap-check/1"},
+        "statement": {"$ref": "#/$defs/hash"},
+        "entity": {"$ref": "#/$defs/name"},
+        "holds": {"$ref": "#/$defs/flag"},
+        "says": {"$ref": "#/$defs/status"},
+        "status": {"$ref": "#/$defs/status"},
+        "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+        "journal": {"$ref": "#/$defs/names"}
+      }
+    },
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9:_./-]{1,192}$"},
+    "names": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+    "text": {"type": "string", "minLength": 1},
+    "hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "count": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+    "amount": {"type": "string", "pattern": "^(0|-?[1-9][0-9]*)$"},
+    "maybe": {"anyOf": [{"$ref": "#/$defs/amount"}, {"type": "null"}]},
+    "time": {"anyOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+    "limit": {"type": "string", "pattern": "^(all|0|[1-9][0-9]*)$"},
+    "flag": {"type": "boolean"},
+    "amounts": {"type": "object", "additionalProperties": {"$ref": "#/$defs/amount"}},
+    "then-now": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["then", "now"],
+          "properties": {"then": {"$ref": "#/$defs/amount"}, "now": {"$ref": "#/$defs/amount"}}
+        },
+        {"type": "null"}
+      ]
+    },
+    "merged": {
+      "type": "object",
+      "required": ["merged"],
+      "properties": {"merged": {"$ref": "#/$defs/count"}},
+      "additionalProperties": {"anyOf": [{"$ref": "#/$defs/amount"}, {"$ref": "#/$defs/amounts"}]}
+    },
+    "status": {"enum": ["sound", "unsure"]},
+    "earning": {"enum": ["revenue", "support", "cost-of-sales", "operating-cost", "impairment", "loss", "recovery", "windfall", "finance", "tax"]},
+    "activity": {"enum": ["operating", "investing", "financing", "unidentified", "brought-in"]},
+    "claim": {"enum": ["owed-to-us", "owed-by-us", "claimed", "promised-to-pay", "promised-to-deliver", "at-risk", "pledged-to-us", "pledged-by-us"]},
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fromMs", "toMs", "knownByMs"],
+      "properties": {"fromMs": {"$ref": "#/$defs/count"}, "toMs": {"$ref": "#/$defs/count"}, "knownByMs": {"$ref": "#/$defs/count"}}
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["standard", "policy", "journal", "issuedMs", "prior", "entries", "repeats", "refs", "rows", "limits"],
+      "properties": {
+        "standard": {"const": "0.3"},
+        "policy": {"$ref": "#/$defs/hash"},
+        "journal": {"$ref": "#/$defs/hash"},
+        "issuedMs": {"$ref": "#/$defs/time"},
+        "prior": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["statement", "status"],
+              "properties": {"statement": {"$ref": "#/$defs/hash"}, "status": {"$ref": "#/$defs/status"}}
+            },
+            {"type": "null"}
+          ]
+        },
+        "entries": {"$ref": "#/$defs/count"},
+        "repeats": {"$ref": "#/$defs/count"},
+        "refs": {"$ref": "#/$defs/limit"},
+        "rows": {"$ref": "#/$defs/limit"},
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["freshMs", "idleMs", "unexplained", "reason"],
+          "properties": {
+            "freshMs": {"$ref": "#/$defs/count"},
+            "idleMs": {"$ref": "#/$defs/count"},
+            "unexplained": {"$ref": "#/$defs/count"},
+            "reason": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+          }
+        }
+      }
+    },
+    "trust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "share", "limit", "gaps", "credits", "goods", "unknown", "received", "paid", "counted", "failing"],
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "share": {"$ref": "#/$defs/time"},
+        "limit": {"$ref": "#/$defs/count"},
+        "gaps": {"$ref": "#/$defs/count"},
+        "credits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["found", "missing"],
+          "properties": {"found": {"$ref": "#/$defs/count"}, "missing": {"$ref": "#/$defs/count"}}
+        },
+        "goods": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["found", "missing"],
+          "properties": {"found": {"$ref": "#/$defs/count"}, "missing": {"$ref": "#/$defs/count"}}
+        },
+        "unknown": {"$ref": "#/$defs/count"},
+        "received": {"$ref": "#/$defs/amount"},
+        "paid": {"$ref": "#/$defs/amount"},
+        "counted": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["what", "books", "counted", "firstMs", "lastMs"],
+            "properties": {
+              "what": {"enum": ["credits", "goods", "equipment"]},
+              "books": {"$ref": "#/$defs/amount"},
+              "counted": {"$ref": "#/$defs/amount"},
+              "firstMs": {"$ref": "#/$defs/time"},
+              "lastMs": {"$ref": "#/$defs/time"}
+            }
+          }
+        },
+        "failing": {"$ref": "#/$defs/names"}
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "element", "opening", "in", "out", "closing", "related", "prior", "count", "entries", "detail"],
+      "properties": {
+        "line": {"$ref": "#/$defs/name"},
+        "element": {"enum": ["asset", "liability", "equity"]},
+        "opening": {"$ref": "#/$defs/amount"},
+        "in": {"$ref": "#/$defs/amount"},
+        "out": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "related": {"$ref": "#/$defs/amount"},
+        "prior": {"$ref": "#/$defs/then-now"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "detail": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/position-part"}, {"$ref": "#/$defs/merged"}]}},
+        "gross": {"type": "object", "additionalProperties": false, "required": ["in", "out"], "properties": {"in": {"$ref": "#/$defs/count"}, "out": {"$ref": "#/$defs/count"}}}
+      }
+    },
+    "position-part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["account", "opening", "in", "out", "closing", "count", "entries"],
+      "properties": {
+        "account": {"$ref": "#/$defs/name"},
+        "opening": {"$ref": "#/$defs/amount"},
+        "in": {"$ref": "#/$defs/amount"},
+        "out": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "place": {"$ref": "#/$defs/name"},
+        "item": {"$ref": "#/$defs/name"},
+        "lot": {"$ref": "#/$defs/name"},
+        "purpose": {"$ref": "#/$defs/name"},
+        "actor": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name"},
+        "moved": {"$ref": "#/$defs/amount"}
+      }
+    },
+    "performance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "element", "group", "repeats", "amount", "related", "prior", "count", "entries", "detail"],
+      "properties": {
+        "line": {"$ref": "#/$defs/name"},
+        "element": {"enum": ["revenue", "expense"]},
+        "group": {"$ref": "#/$defs/earning"},
+        "repeats": {"$ref": "#/$defs/flag"},
+        "amount": {"$ref": "#/$defs/amount"},
+        "related": {"$ref": "#/$defs/amount"},
+        "prior": {"$ref": "#/$defs/then-now"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "detail": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/performance-part"}, {"$ref": "#/$defs/merged"}]}}
+      }
+    },
+    "performance-part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["account", "amount", "count", "entries"],
+      "properties": {
+        "account": {"$ref": "#/$defs/name"},
+        "amount": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "place": {"$ref": "#/$defs/name"},
+        "item": {"$ref": "#/$defs/name"},
+        "lot": {"$ref": "#/$defs/name"},
+        "purpose": {"$ref": "#/$defs/name"},
+        "actor": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name"}
+      }
+    },
+    "net": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["net", "repeatable", "once"],
+      "properties": {"net": {"$ref": "#/$defs/amount"}, "repeatable": {"$ref": "#/$defs/amount"}, "once": {"$ref": "#/$defs/amount"}}
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "net", "repeatable", "once", "groups", "prior"],
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "net": {"$ref": "#/$defs/amount"},
+        "repeatable": {"$ref": "#/$defs/amount"},
+        "once": {"$ref": "#/$defs/amount"},
+        "groups": {
+          "type": "array",
+          "minItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["group", "amount"],
+            "properties": {"group": {"$ref": "#/$defs/earning"}, "amount": {"$ref": "#/$defs/amount"}}
+          }
+        },
+        "prior": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["then", "now"],
+              "properties": {"then": {"$ref": "#/$defs/net"}, "now": {"$ref": "#/$defs/net"}}
+            },
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "cash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["activity", "line", "element", "in", "out", "amount", "count", "entries", "prior", "detail"],
+      "properties": {
+        "activity": {"$ref": "#/$defs/activity"},
+        "line": {"$ref": "#/$defs/name"},
+        "element": {"$ref": "#/$defs/name"},
+        "in": {"$ref": "#/$defs/amount"},
+        "out": {"$ref": "#/$defs/amount"},
+        "amount": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "prior": {"$ref": "#/$defs/then-now"},
+        "detail": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/cash-part"}, {"$ref": "#/$defs/merged"}]}}
+      }
+    },
+    "cash-part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["account", "in", "out", "amount", "count", "entries"],
+      "properties": {
+        "account": {"$ref": "#/$defs/name"},
+        "in": {"$ref": "#/$defs/amount"},
+        "out": {"$ref": "#/$defs/amount"},
+        "amount": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "place": {"$ref": "#/$defs/name"},
+        "item": {"$ref": "#/$defs/name"},
+        "lot": {"$ref": "#/$defs/name"},
+        "purpose": {"$ref": "#/$defs/name"},
+        "actor": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name"}
+      }
+    },
+    "credits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opening", "operating", "investing", "financing", "unidentified", "brought-in", "closing", "free", "restricted"],
+      "properties": {
+        "opening": {"$ref": "#/$defs/amount"},
+        "operating": {"$ref": "#/$defs/amount"},
+        "investing": {"$ref": "#/$defs/amount"},
+        "financing": {"$ref": "#/$defs/amount"},
+        "unidentified": {"$ref": "#/$defs/amount"},
+        "brought-in": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "free": {"$ref": "#/$defs/amount"},
+        "restricted": {"$ref": "#/$defs/amount"}
+      }
+    },
+    "liquidity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opening", "operating", "investing", "financing", "unidentified", "brought-in", "closing", "free", "restricted", "lowest", "prior"],
+      "properties": {
+        "opening": {"$ref": "#/$defs/amount"},
+        "operating": {"$ref": "#/$defs/amount"},
+        "investing": {"$ref": "#/$defs/amount"},
+        "financing": {"$ref": "#/$defs/amount"},
+        "unidentified": {"$ref": "#/$defs/amount"},
+        "brought-in": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "free": {"$ref": "#/$defs/amount"},
+        "restricted": {"$ref": "#/$defs/amount"},
+        "lowest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["amount", "atMs"],
+          "properties": {"amount": {"$ref": "#/$defs/amount"}, "atMs": {"$ref": "#/$defs/count"}}
+        },
+        "prior": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["then", "now"],
+              "properties": {"then": {"$ref": "#/$defs/credits"}, "now": {"$ref": "#/$defs/credits"}}
+            },
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "equity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line", "amount", "prior", "count", "entries"],
+      "properties": {
+        "line": {"enum": ["opening", "corrections", "brought-in", "contributed", "distributed", "result", "unidentified", "closing"]},
+        "amount": {"$ref": "#/$defs/maybe"},
+        "prior": {"$ref": "#/$defs/then-now"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"}
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opening", "added", "released", "closing"],
+      "properties": {
+        "opening": {"$ref": "#/$defs/amount"},
+        "added": {"$ref": "#/$defs/amount"},
+        "released": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "moved": {"$ref": "#/$defs/amount"}
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opening", "in", "out", "moved", "closing", "states", "cost", "counted", "countedMs", "prior", "count", "entries"],
+      "properties": {
+        "opening": {"$ref": "#/$defs/amount"},
+        "in": {"$ref": "#/$defs/amounts"},
+        "out": {"$ref": "#/$defs/amounts"},
+        "moved": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "states": {"$ref": "#/$defs/amounts"},
+        "cost": {"$ref": "#/$defs/cost"},
+        "counted": {"$ref": "#/$defs/maybe"},
+        "countedMs": {"$ref": "#/$defs/time"},
+        "prior": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["then", "now"],
+              "properties": {
+                "then": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["closing", "cost"],
+                  "properties": {"closing": {"$ref": "#/$defs/amount"}, "cost": {"$ref": "#/$defs/amount"}}
+                },
+                "now": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["closing", "cost"],
+                  "properties": {"closing": {"$ref": "#/$defs/amount"}, "cost": {"$ref": "#/$defs/amount"}}
+                }
+              }
+            },
+            {"type": "null"}
+          ]
+        },
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "item": {"$ref": "#/$defs/name"},
+        "place": {"$ref": "#/$defs/name"},
+        "unpriced": {"$ref": "#/$defs/amount"}
+      }
+    },
+    "custody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "opening", "received", "returned", "closing"],
+      "properties": {
+        "item": {"$ref": "#/$defs/name"},
+        "opening": {"$ref": "#/$defs/amount"},
+        "received": {"$ref": "#/$defs/amount"},
+        "returned": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "place": {"$ref": "#/$defs/name"},
+        "lot": {"$ref": "#/$defs/name"},
+        "purpose": {"$ref": "#/$defs/name"},
+        "actor": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name"}
+      }
+    },
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lot", "kind", "state", "sinceMs", "lastMs", "cost", "goods", "credits", "toPay", "inside", "makes"],
+      "properties": {
+        "lot": {"$ref": "#/$defs/name"},
+        "kind": {"$ref": "#/$defs/name"},
+        "state": {"enum": ["running", "unfinished", "unresolved"]},
+        "sinceMs": {"$ref": "#/$defs/time"},
+        "lastMs": {"$ref": "#/$defs/time"},
+        "cost": {"$ref": "#/$defs/amount"},
+        "goods": {"$ref": "#/$defs/amount"},
+        "credits": {"$ref": "#/$defs/amount"},
+        "toPay": {"$ref": "#/$defs/amount"},
+        "inside": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["item", "units"],
+            "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/amount"}}
+          }
+        },
+        "makes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["item", "units"],
+            "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/amount"}}
+          }
+        },
+        "place": {"$ref": "#/$defs/name"},
+        "purpose": {"$ref": "#/$defs/name"},
+        "actor": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name"},
+        "with": {"$ref": "#/$defs/name"}
+      }
+    },
+    "hours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pilots", "working", "travelling", "waiting", "idle", "offline", "recorded", "count", "entries"],
+      "properties": {
+        "pilots": {"$ref": "#/$defs/names"},
+        "working": {"$ref": "#/$defs/amount"},
+        "travelling": {"$ref": "#/$defs/amount"},
+        "waiting": {"$ref": "#/$defs/amount"},
+        "idle": {"$ref": "#/$defs/amount"},
+        "offline": {"$ref": "#/$defs/amount"},
+        "recorded": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "ship": {"$ref": "#/$defs/name"},
+        "kind": {"$ref": "#/$defs/name"},
+        "place": {"$ref": "#/$defs/name"},
+        "owned": {"$ref": "#/$defs/amount"},
+        "notRecorded": {"$ref": "#/$defs/amount"},
+        "lastMs": {"$ref": "#/$defs/time"}
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "goal", "span", "achieved", "missing", "state", "cost", "prior", "count", "entries"],
+      "properties": {
+        "metric": {"$ref": "#/$defs/name"},
+        "goal": {"$ref": "#/$defs/time"},
+        "span": {"enum": ["period", "to-date"]},
+        "achieved": {"$ref": "#/$defs/maybe"},
+        "missing": {"$ref": "#/$defs/time"},
+        "state": {"enum": ["reached", "short", "unknown", "no-goal"]},
+        "cost": {"$ref": "#/$defs/amount"},
+        "prior": {"$ref": "#/$defs/then-now"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "purpose": {"$ref": "#/$defs/name"}
+      }
+    },
+    "purpose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lines", "revenue", "cost", "net", "direct", "toDate", "committed", "prior", "count", "entries"],
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["line", "amount"],
+            "properties": {"line": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/amount"}}
+          }
+        },
+        "revenue": {"$ref": "#/$defs/amount"},
+        "cost": {"$ref": "#/$defs/amount"},
+        "net": {"$ref": "#/$defs/amount"},
+        "direct": {"$ref": "#/$defs/amount"},
+        "toDate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["revenue", "cost", "net"],
+          "properties": {"revenue": {"$ref": "#/$defs/amount"}, "cost": {"$ref": "#/$defs/amount"}, "net": {"$ref": "#/$defs/amount"}}
+        },
+        "committed": {"$ref": "#/$defs/amount"},
+        "prior": {"$ref": "#/$defs/then-now"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "id": {"$ref": "#/$defs/name"},
+        "parent": {"$ref": "#/$defs/name"},
+        "title": {"$ref": "#/$defs/text"},
+        "level": {"$ref": "#/$defs/name"},
+        "aim": {"$ref": "#/$defs/name"},
+        "status": {"$ref": "#/$defs/name"},
+        "officer": {"$ref": "#/$defs/name"},
+        "ceiling": {"$ref": "#/$defs/count"},
+        "left": {"$ref": "#/$defs/amount"}
+      }
+    },
+    "place": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lines", "revenue", "cost", "net", "direct", "holds", "directHolds", "prior", "count", "entries"],
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["line", "amount"],
+            "properties": {"line": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/amount"}}
+          }
+        },
+        "revenue": {"$ref": "#/$defs/amount"},
+        "cost": {"$ref": "#/$defs/amount"},
+        "net": {"$ref": "#/$defs/amount"},
+        "direct": {"$ref": "#/$defs/amount"},
+        "holds": {"$ref": "#/$defs/amount"},
+        "directHolds": {"$ref": "#/$defs/amount"},
+        "prior": {"$ref": "#/$defs/then-now"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "id": {"$ref": "#/$defs/name"},
+        "parent": {"$ref": "#/$defs/name"},
+        "kind": {"$ref": "#/$defs/name"}
+      }
+    },
+    "party": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lines", "revenue", "cost", "net", "direct", "owedToUs", "owedByUs", "prior", "count", "entries"],
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["line", "amount"],
+            "properties": {"line": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/amount"}}
+          }
+        },
+        "revenue": {"$ref": "#/$defs/amount"},
+        "cost": {"$ref": "#/$defs/amount"},
+        "net": {"$ref": "#/$defs/amount"},
+        "direct": {"$ref": "#/$defs/amount"},
+        "owedToUs": {"$ref": "#/$defs/amount"},
+        "owedByUs": {"$ref": "#/$defs/amount"},
+        "prior": {"$ref": "#/$defs/then-now"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "id": {"$ref": "#/$defs/name"},
+        "kind": {"$ref": "#/$defs/name"}
+      }
+    },
+    "member": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["member", "paidIn", "takenOut", "paidForWork", "owed", "holds", "worked", "spent", "count", "entries"],
+      "properties": {
+        "member": {"$ref": "#/$defs/name"},
+        "paidIn": {"$ref": "#/$defs/amount"},
+        "takenOut": {"$ref": "#/$defs/amount"},
+        "paidForWork": {"$ref": "#/$defs/amount"},
+        "owed": {"$ref": "#/$defs/amount"},
+        "holds": {"$ref": "#/$defs/maybe"},
+        "worked": {"$ref": "#/$defs/amount"},
+        "spent": {"$ref": "#/$defs/amounts"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"}
+      }
+    },
+    "instrument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "opening", "issued", "retired", "transferred", "closing", "outstanding", "holders", "detail"],
+      "properties": {
+        "unit": {"$ref": "#/$defs/name"},
+        "opening": {"$ref": "#/$defs/amount"},
+        "issued": {"$ref": "#/$defs/amount"},
+        "retired": {"$ref": "#/$defs/amount"},
+        "transferred": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "outstanding": {"$ref": "#/$defs/amount"},
+        "holders": {"$ref": "#/$defs/count"},
+        "detail": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/holder"}, {"$ref": "#/$defs/merged"}]}},
+        "lot": {"$ref": "#/$defs/name"}
+      }
+    },
+    "holder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opening", "in", "out", "closing"],
+      "properties": {
+        "opening": {"$ref": "#/$defs/amount"},
+        "in": {"$ref": "#/$defs/amount"},
+        "out": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "party": {"$ref": "#/$defs/name"}
+      }
+    },
+    "outsiders": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["netAssets", "shares", "held", "amount"],
+      "properties": {
+        "netAssets": {"$ref": "#/$defs/amount"},
+        "shares": {"$ref": "#/$defs/maybe"},
+        "held": {"$ref": "#/$defs/maybe"},
+        "amount": {"$ref": "#/$defs/maybe"},
+        "unit": {"$ref": "#/$defs/name"}
+      }
+    },
+    "fund": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["opening", "received", "paid", "moved", "closing", "count", "entries"],
+      "properties": {
+        "opening": {"$ref": "#/$defs/amount"},
+        "received": {"$ref": "#/$defs/amount"},
+        "paid": {"$ref": "#/$defs/amount"},
+        "moved": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "place": {"$ref": "#/$defs/name"},
+        "item": {"$ref": "#/$defs/name"},
+        "lot": {"$ref": "#/$defs/name"},
+        "purpose": {"$ref": "#/$defs/name"},
+        "actor": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name"}
+      }
+    },
+    "open": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "line", "account", "unit", "amount", "sinceMs", "dueMs", "lastMs", "late", "count", "entries"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/claim"},
+        "line": {"$ref": "#/$defs/name"},
+        "account": {"$ref": "#/$defs/name"},
+        "unit": {"$ref": "#/$defs/name"},
+        "amount": {"$ref": "#/$defs/amount"},
+        "sinceMs": {"$ref": "#/$defs/time"},
+        "dueMs": {"$ref": "#/$defs/time"},
+        "lastMs": {"$ref": "#/$defs/time"},
+        "late": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"},
+        "place": {"$ref": "#/$defs/name"},
+        "item": {"$ref": "#/$defs/name"},
+        "lot": {"$ref": "#/$defs/name"},
+        "purpose": {"$ref": "#/$defs/name"},
+        "actor": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name"}
+      }
+    },
+    "ageing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "line", "unit", "contracts", "amount", "late", "ages"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/claim"},
+        "line": {"$ref": "#/$defs/name"},
+        "unit": {"$ref": "#/$defs/name"},
+        "contracts": {"$ref": "#/$defs/count"},
+        "amount": {"$ref": "#/$defs/amount"},
+        "late": {"$ref": "#/$defs/amount"},
+        "ages": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["day", "three-days", "week", "month", "older"],
+          "properties": {
+            "day": {"$ref": "#/$defs/amount"},
+            "three-days": {"$ref": "#/$defs/amount"},
+            "week": {"$ref": "#/$defs/amount"},
+            "month": {"$ref": "#/$defs/amount"},
+            "older": {"$ref": "#/$defs/amount"}
+          }
+        }
+      }
+    },
+    "counted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["what", "books", "cost", "counted", "countedMs", "difference", "state"],
+      "properties": {
+        "what": {"enum": ["credits", "goods", "equipment"]},
+        "books": {"$ref": "#/$defs/amount"},
+        "cost": {"$ref": "#/$defs/amount"},
+        "counted": {"$ref": "#/$defs/maybe"},
+        "countedMs": {"$ref": "#/$defs/time"},
+        "difference": {"$ref": "#/$defs/maybe"},
+        "state": {"enum": ["agrees", "differs", "old", "never"]},
+        "item": {"$ref": "#/$defs/name"},
+        "place": {"$ref": "#/$defs/name"},
+        "lot": {"$ref": "#/$defs/name"}
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "worth", "sinceMs", "count", "names", "whom", "ask"],
+      "properties": {
+        "kind": {"enum": ["found", "missing", "uncounted", "unpriced", "late", "overdue", "unfinished", "unresolved", "unseen", "no-purpose", "no-time", "no-result"]},
+        "worth": {"$ref": "#/$defs/maybe"},
+        "sinceMs": {"$ref": "#/$defs/time"},
+        "count": {"$ref": "#/$defs/count"},
+        "names": {"$ref": "#/$defs/names"},
+        "whom": {"$ref": "#/$defs/names"},
+        "ask": {"$ref": "#/$defs/text"},
+        "amount": {"$ref": "#/$defs/maybe"},
+        "unit": {"enum": ["cr", "units"]},
+        "place": {"$ref": "#/$defs/name"},
+        "item": {"$ref": "#/$defs/name"},
+        "lot": {"$ref": "#/$defs/name"},
+        "purpose": {"$ref": "#/$defs/name"},
+        "party": {"$ref": "#/$defs/name"},
+        "seenMs": {"$ref": "#/$defs/time"}
+      }
+    },
+    "counter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["counter", "unit", "amount", "leftOut"],
+      "properties": {
+        "counter": {"$ref": "#/$defs/name"},
+        "unit": {"$ref": "#/$defs/name"},
+        "amount": {"$ref": "#/$defs/count"},
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["why", "amount"],
+            "properties": {"why": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/count"}}
+          }
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["about", "text", "amount", "names"],
+      "properties": {
+        "about": {"enum": ["group", "cost", "estimates", "gaps", "once", "promises", "security", "related", "buyers", "later", "corrections"]},
+        "text": {"$ref": "#/$defs/text"},
+        "amount": {"$ref": "#/$defs/maybe"},
+        "names": {"$ref": "#/$defs/names"}
+      }
+    },
+    "trial": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["account", "unit", "element", "line", "opening", "debits", "credits", "closing", "count", "entries"],
+      "properties": {
+        "account": {"$ref": "#/$defs/name"},
+        "unit": {"$ref": "#/$defs/name"},
+        "element": {"enum": ["asset", "liability", "equity", "revenue", "expense", "held", "in", "out", "custody", "time", "operator", "outcome", "register"]},
+        "line": {"$ref": "#/$defs/name"},
+        "opening": {"$ref": "#/$defs/amount"},
+        "debits": {"$ref": "#/$defs/amount"},
+        "credits": {"$ref": "#/$defs/amount"},
+        "closing": {"$ref": "#/$defs/amount"},
+        "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/names"}
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "holds", "parts", "fails"],
+      "properties": {
+        "id": {
+          "enum": [
+            "trial-balances", "lines-equal-trial", "details-equal-lines", "assets-equal-claims", "result-equals-performance", "flows-explain-cash",
+            "result-explains-net-assets", "goods-roll-forward", "goods-cost-equals-lines", "cuts-sum-to-result", "gaps-equal-their-lines", "share-follows-from-gaps",
+            "funds-roll-forward", "holders-equal-shares", "hours-add-up", "ages-add-up", "nothing-below-zero", "opening-equals-prior-closing",
+            "prior-statement-comes-out-again"
+          ]
+        },
+        "holds": {"$ref": "#/$defs/flag"},
+        "parts": {"$ref": "#/$defs/count"},
+        "fails": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["part", "left", "right"],
+            "properties": {"part": {"type": "string"}, "left": {"$ref": "#/$defs/amount"}, "right": {"$ref": "#/$defs/amount"}}
+          }
+        }
+      }
+    }
+  }
+}

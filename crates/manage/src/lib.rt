@@ -1,0 +1,73 @@
+#![dialect(Rust)]
+
+mod ask;
+mod brief;
+mod checks;
+mod dock;
+mod facts;
+mod growth;
+mod idle;
+mod jobs;
+mod levers;
+mod money;
+mod page;
+mod plan;
+mod shape;
+mod words;
+mod worth;
+
+use ledger::model::Journal;
+use ledger::policy::Policy;
+use value::prices::Prices;
+use wire::{J, R, file, obj, s};
+use crate::brief::Told;
+use crate::shape::count;
+
+const USAGE: &str = "Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]";
+const ROWS: usize = 25;
+
+pub fn report(journal: &Journal, policy: &Policy, homes: &dock::Homes, rows: usize) -> R<(J, String)> {
+    let docked = if homes.is_empty() { None } else { Some(dock::docked(journal, homes, None)?) };
+    let seen = docked.as_ref().unwrap_or(journal);
+    let prices = Prices::new(seen, policy)?;
+    let facts = facts::read(journal, seen, policy, homes)?;
+    let jobs = jobs::read(&facts, &prices)?;
+    let brings = worth::brings(&facts, &prices)?;
+    let idle = idle::read(&facts, &prices, &jobs)?;
+    let mut crafts = prices.crafts()?;
+    crafts.retain(|row| !row.item.starts_with("unpriced:"));
+    crafts.sort_by_key(|row| (!row.loses, row.adds.is_none(), -row.adds.unwrap_or(0).abs(), row.item.clone(), row.place.clone()));
+    let from = crafts.iter().map(|row| worth::from(&prices, row)).collect::<R<Vec<_>>>()?;
+    let sailed = if homes.is_empty() { None } else { Some(dock::docked(journal, homes, Some(policy))?) };
+    let wheel = wheel::turns(sailed.as_ref().unwrap_or(journal), policy, &prices)?;
+    let levers = levers::read(&facts, &prices, &jobs, &idle, &crafts, &wheel)?;
+    let questions = ask::read(&facts, &jobs, &idle, &levers, &brings, &wheel);
+    let (shelves, low) = (worth::shelves(&facts, &brings), idle::low(&facts));
+    let period = policy.period;
+    let whole = obj(vec![("format", s("gaiap-report/1")), ("entity", s(&journal.entity)), ("source", s(&journal.source)), ("epoch", s(&journal.epoch)),
+        ("period", obj(vec![("fromMs", count(period.from)), ("toMs", count(period.to)), ("knownByMs", count(period.known))])), ("turnMs", count(policy.turn.unwrap_or(period.to - period.from))),
+        ("trust", money::trust(&facts)), ("result", money::result(&facts, &shelves)), ("went", money::went(&facts, rows)), ("jobs", page::jobs(&facts, &jobs, rows)),
+        ("crafts", page::crafts(&facts, &crafts, &from, rows)), ("stock", idle::stock(&facts, &prices, &brings, &low, rows)?), ("stuck", idle.show(&facts, rows)), ("levers", levers.show(&facts, rows)), ("wheel", growth::cut(&wheel)), ("ask", ask::show(&questions, rows)), ("checks", checks::read(&facts, &jobs, &levers)?)]);
+    Ok((whole, brief::write(&Told { facts: &facts, jobs: &jobs, crafts: &crafts, from: &from, low: &low, idle: &idle, levers: &levers, wheel: &wheel, questions: &questions, shelves: &shelves })))
+}
+
+pub fn cli(args: &[String]) -> R<String> {
+    if args.len() < 2 { return Err(USAGE.to_string()); }
+    let (mut rows, mut brief, mut at) = (ROWS, false, 2);
+    while at < args.len() {
+        match (args[at].as_str(), args.get(at + 1)) {
+            ("--brief", _) => brief = true,
+            ("--rows", Some(limit)) => {
+                rows = if limit == "all" { usize::MAX } else { limit.parse().map_err(|_| USAGE.to_string())? };
+                at += 1;
+            }
+            _ => return Err(USAGE.to_string()),
+        }
+        at += 1;
+    }
+    let (journal, mut policy) = (ledger::read::journal(&file(&args[0])?)?, ledger::policy::read(&file(&args[1])?)?);
+    let homes = dock::homes(&policy);
+    dock::moor(&mut policy, &homes);
+    let (whole, text) = report(&journal, &policy, &homes, rows)?;
+    Ok(if brief { text } else { format!("{}\n", whole.render()) })
+}

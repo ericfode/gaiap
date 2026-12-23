@@ -1,0 +1,88 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, ltb, min, ℕ, ⊤, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.judge.specs.History use History
+from Rattle.judge.specs.Seats use seats
+from Rattle.judge.types use Act, Moment, Period, Row, Slot, Trust
+
+abbrev pub least_from : Bool → (rise : Option ℕ) → (outside : Option Moment) → ℕ
+least_from only (Some rise) None = cond only rise 0
+least_from _ (Some _) (Some _) = 0
+least_from _ None _ = 0
+
+abbrev pub least : Trust → Slot → ℕ
+least trust slot = least_from trust.only_this slot.rise slot.outside
+
+abbrev pub most_from : Bool → (rise : Option ℕ) → (inside : Option Moment) → Option ℕ
+most_from _ _ None = Some 0
+most_from every rise (Some _) = cond every rise None
+
+abbrev pub most : Trust → Slot → Option ℕ
+most trust slot = most_from trust.all_of_this slot.rise slot.inside
+
+abbrev pub extra_in : (most : Option ℕ) → (least spare : ℕ) → ℕ
+extra_in None _ spare = spare
+extra_in (Some most) least spare = min spare (most - least)
+
+abbrev pub extra : Trust → Slot → (spare : ℕ) → ℕ
+extra trust slot spare = extra_in (most trust slot) (least trust slot) spare
+
+abbrev pub floor : Trust → List Slot → ℕ
+floor _ [] = 0
+floor trust (slot ∷ slots) = least trust slot + floor trust slots
+
+abbrev pub plus : Option ℕ → Option ℕ → Option ℕ
+plus None _ = None
+plus (Some _) None = None
+plus (Some one) (Some other) = Some (one + other)
+
+abbrev pub ceiling : Trust → List Slot → Option ℕ
+ceiling _ [] = Some 0
+ceiling trust (slot ∷ slots) = plus (most trust slot) (ceiling trust slots)
+
+abbrev pub Below : Option ℕ → ℕ → Type 0
+Below None _ = ⊤
+Below (Some most) amount = amount ≤ most
+
+abbrev pub Over : Trust → (lows highs : List Slot) → Type 0
+Over trust lows highs = (2 ^ 120 < floor trust lows) ⊎ ((high : ℕ) × (ceiling trust highs ≡ Some high) × (2 ^ 120 < high))
+
+abbrev pub Unfit : Trust → (lows highs : List Slot) → Type 0
+Unfit trust lows highs = Below (ceiling trust highs) (floor trust lows) → Over trust lows highs
+
+abbrev pub place : (metric who : ℕ) → Option Moment → (counted claimed : ℕ) → List Act
+place _ _ None _ _ = []
+place metric who (Some moment) counted claimed =
+    cond (ltb 0 counted || ltb 0 claimed)
+        [ record { metric = metric; who = who; at = moment.at; booked = moment.booked; counted = counted; claimed = claimed } ] []
+
+abbrev pub or_as_claimed : Option ℕ → ℕ → ℕ
+or_as_claimed None claimed = claimed
+or_as_claimed (Some rise) _ = rise
+
+abbrev pub counted_in : (outside : Option Moment) → (rise claimed : ℕ) → ℕ
+counted_in None rise _ = rise
+counted_in (Some _) rise claimed = min claimed rise
+
+abbrev pub parted : (metric : ℕ) → Slot → (rise counted claimed : ℕ) → List Act
+parted metric slot rise counted claimed =
+    place metric slot.who slot.inside counted claimed
+      ++ place metric slot.who slot.outside (rise - counted) (rise - counted)
+
+abbrev pub fill : (metric : ℕ) → Slot → (claimed : ℕ) → List Act
+fill metric slot claimed =
+    parted metric slot (or_as_claimed slot.rise claimed)
+        (counted_in slot.outside (or_as_claimed slot.rise claimed) claimed) claimed
+
+abbrev pub tell : Trust → (metric : ℕ) → List Slot → (spare : ℕ) → List Act
+tell _ _ [] _ = []
+tell trust metric (slot ∷ slots) spare =
+    fill metric slot (least trust slot + extra trust slot spare)
+      ++ tell trust metric slots (spare - extra trust slot spare)
+
+abbrev pub left_over : Trust → List Slot → (spare : ℕ) → ℕ
+left_over _ [] spare = spare
+left_over trust (slot ∷ slots) spare = left_over trust slots (spare - extra trust slot spare)
+
+abbrev pub told : Period → Trust → (metric : ℕ) → List Row → List Slot → (amount : ℕ) → History
+told p trust metric rows slots amount =
+    record { acts = tell trust metric slots (amount - floor trust slots); member = seats p trust 0 rows; secrets = [] }

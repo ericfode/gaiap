@@ -1,0 +1,391 @@
+{
+ "101-leaver": {
+  "end": {
+   "asset:cash": "8800",
+   "equity:distributed": "9200",
+   "equity:opening": "-18000",
+   "item:scout held:service": "0",
+   "item:scout out:given:distributed": "1"
+  }
+ },
+ "102-lent-cargo": {
+  "end": {
+   "asset:cash": "15500",
+   "equity:opening": "-10000",
+   "expense:penalty": "2500",
+   "item:medicine custody:owner": "0",
+   "item:medicine held:custody": "0",
+   "revenue:service:mission": "-8000"
+  }
+ },
+ "103-rounding": {
+  "end": {
+   "asset:cash": "8995",
+   "equity:opening": "-10000",
+   "expense:upkeep purpose=bring-ore": "101",
+   "expense:upkeep purpose=guest-water": "201",
+   "expense:upkeep purpose=sell-plates": "603",
+   "expense:upkeep purpose=smelt": "100"
+  }
+ },
+ "103-two-units": {
+  "end": {
+   "equity:opening": "-5",
+   "expense:supplies purpose=guest-water": "3",
+   "expense:supplies purpose=search": "2"
+  }
+ },
+ "105-hundred-credits": {
+  "end": {
+   "asset:cash": "10000",
+   "equity:opening": "-1500",
+   "equity:unidentified:found": "-800",
+   "liability:borrowed": "-2000",
+   "revenue:service:guest": "-5200",
+   "revenue:support": "-500"
+  }
+ },
+ "108-hours": {
+  "end": {
+   "asset:plant": "70000",
+   "equity:opening": "-70000",
+   "ms time:available": "-25200000",
+   "ms time:travel lot=hauler-1": "7200000",
+   "ms time:wait": "3600000",
+   "ms time:work lot=hauler-1": "14400000"
+  }
+ },
+ "201-no-answer": {
+  "end": {
+   "asset:cash": "8000",
+   "asset:stock": "1000",
+   "count memo:open:unresolved": "0",
+   "equity:opening": "-10000",
+   "equity:unidentified:missing": "1000"
+  },
+  "then": {
+   "172800000": {
+    "asset:cash": "8000",
+    "count memo:open:unresolved": "0",
+    "equity:opening": "-10000",
+    "equity:unidentified:missing": "2000"
+   }
+  }
+ },
+ "203-late-receipt": {
+  "end": {
+   "asset:cash": "9000",
+   "equity:opening": "-10000",
+   "expense:fee": "1000"
+  },
+  "then": {
+   "345600000": {
+    "asset:cash": "9000",
+    "equity:opening": "-10000",
+    "equity:unidentified:missing": "1000"
+   }
+  }
+ },
+ "203-up-and-down": {
+  "end": {
+   "asset:cash": "10000",
+   "equity:opening": "-10000",
+   "equity:unidentified:found": "-10000",
+   "equity:unidentified:missing": "10000"
+  }
+ },
+ "203-shortage": {
+  "end": {
+   "asset:cash": "1000",
+   "equity:opening": "-300",
+   "equity:unidentified:found": "-200",
+   "expense:goods": "500",
+   "item:ore in:found": "-2",
+   "revenue:goods": "-1000"
+  }
+ },
+ "203-lost-ship": {
+  "end": {
+   "asset:plant": "7000",
+   "equity:opening": "-14000",
+   "expense:loss:raid": "7000"
+  },
+  "then": {
+   "259200000": {
+    "asset:plant": "7000",
+    "equity:opening": "-14000",
+    "equity:unidentified:missing": "7000"
+   }
+  }
+ },
+ "203-given-up": {
+  "end": {
+   "asset:stock": "300",
+   "equity:opening": "-500",
+   "expense:shrinkage": "100",
+   "expense:supplies": "100",
+   "item:ore out:lost": "1",
+   "item:ore out:missing": "0"
+  },
+  "then": {
+   "259200000": {
+    "asset:stock": "300",
+    "equity:opening": "-500",
+    "expense:shrinkage": "200"
+   }
+  }
+ },
+ "204-two-mistakes": {
+  "end": {
+   "asset:cash": "9800",
+   "equity:opening": "-10000",
+   "expense:fee": "200"
+  }
+ },
+ "205-one-tick": {
+  "end": {
+   "asset:cash": "14000",
+   "asset:stock": "19200",
+   "equity:opening": "-30000",
+   "expense:goods": "4800",
+   "revenue:goods": "-8000"
+  }
+ },
+ "301-bundle": {
+  "end": {
+   "asset:cash": "9000",
+   "equity:opening": "-600",
+   "expense:goods": "600",
+   "revenue:goods": "-7200",
+   "revenue:service:repair": "-1800"
+  }
+ },
+ "302-buy-order": {
+  "end": {
+   "asset:cash": "7600",
+   "asset:stock": "2400",
+   "equity:opening": "-10000"
+  }
+ },
+ "302-paid-ahead": {
+  "end": {
+   "asset:cash": "16000",
+   "equity:opening": "-10000",
+   "liability:unearned": "-4000",
+   "revenue:service:berth": "-2000"
+  }
+ },
+ "303-landed-cost": {
+  "end": {
+   "asset:cash": "6700",
+   "asset:stock": "3300",
+   "equity:opening": "-10000"
+  }
+ },
+ "303-swap": {
+  "end": {
+   "asset:cash": "9600",
+   "asset:stock item=lamp": "1000",
+   "equity:opening": "-10600"
+  }
+ },
+ "303-old-stock": {
+  "end": {
+   "asset:cash": "20000",
+   "asset:stock item=lamp": "4000",
+   "equity:opening": "-8000",
+   "expense:goods": "4000",
+   "revenue:goods": "-20000",
+   "unpriced:relic held:free": "5",
+   "unpriced:relic out:sold": "5"
+  }
+ },
+ "304-mining": {
+  "end": {
+   "asset:stock item=gas": "300",
+   "asset:stock item=ore": "900",
+   "equity:opening": "-1200"
+  }
+ },
+ "304-by-worth": {
+  "end": {
+   "asset:cash": "8800",
+   "asset:stock item=gravel": "400",
+   "asset:stock item=pearl": "800",
+   "equity:opening": "-10000"
+  }
+ },
+ "304-loot": {
+  "end": {
+   "asset:cash": "3000",
+   "revenue:goods": "-3000",
+   "unpriced:scrap out:sold": "0"
+  }
+ },
+ "305-waste": {
+  "end": {
+   "asset:stock": "4200",
+   "equity:opening": "-4800",
+   "expense:waste": "600"
+  }
+ },
+ "305-unpriced-input": {
+  "end": {
+   "asset:stock": "2500",
+   "equity:opening": "-2500",
+   "unpriced:lamp held:free": "6"
+  }
+ },
+ "305-cancelled": {
+  "end": {
+   "asset:cash": "9800",
+   "asset:stock": "600",
+   "equity:opening": "-11000",
+   "expense:waste": "600"
+  }
+ },
+ "306-write-down": {
+  "end": {
+   "asset:cash": "800",
+   "asset:stock": "500",
+   "equity:opening": "-3200",
+   "expense:goods": "500",
+   "expense:impairment:old": "2200",
+   "revenue:goods": "-800"
+  }
+ },
+ "307-built": {
+  "end": {
+   "asset:cash": "9000",
+   "asset:plant": "5000",
+   "equity:opening": "-14000",
+   "item:hauler held:service": "1"
+  }
+ },
+ "307-modules": {
+  "end": {
+   "asset:cash": "8000",
+   "asset:stock": "500",
+   "equity:opening": "-8000",
+   "item:hauler out:sold": "1",
+   "item:scanner held:free": "1",
+   "item:scanner out:sold": "1",
+   "revenue:gain": "-500"
+  }
+ },
+ "307-scrapped": {
+  "end": {
+   "asset:stock": "2500",
+   "equity:opening": "-4000",
+   "expense:impairment:disposal": "1500",
+   "item:plate in:salvaged": "-5",
+   "item:smelter out:spent": "1"
+  }
+ },
+ "308-own-trip": {
+  "end": {
+   "asset:cash": "4000",
+   "asset:plant": "7000",
+   "asset:stock": "2400",
+   "equity:opening": "-11000",
+   "expense:goods": "1600",
+   "revenue:goods": "-4000"
+  }
+ },
+ "308-carrier": {
+  "end": {
+   "asset:cash": "9200",
+   "asset:receivable": "1200",
+   "asset:stock": "3200",
+   "equity:opening": "-13000",
+   "expense:loss:carrier": "600",
+   "revenue:recovery": "-1200"
+  }
+ },
+ "309-raid": {
+  "end": {
+   "asset:cash": "14400",
+   "cr memo:claimed": "1000",
+   "equity:opening": "-20000",
+   "expense:loss:raid item=hauler": "7000",
+   "expense:loss:raid item=plate": "3000",
+   "expense:premium": "600",
+   "revenue:recovery": "-5000"
+  }
+ },
+ "310-loan": {
+  "end": {
+   "asset:cash": "14700",
+   "equity:opening": "-10000",
+   "expense:interest": "300",
+   "liability:borrowed": "-5000"
+  }
+ },
+ "313-permit": {
+  "end": {
+   "asset:cash": "9000",
+   "equity:opening": "-10000",
+   "expense:fee": "1000"
+  },
+  "then": {
+   "345600000": {
+    "asset:cash": "9000",
+    "asset:right": "700",
+    "equity:opening": "-10000",
+    "expense:fee": "300"
+   }
+  }
+ },
+ "314-rent": {
+  "end": {
+   "asset:cash": "9300",
+   "clock memo:due": "0",
+   "equity:opening": "-10000",
+   "expense:upkeep": "700"
+  },
+  "then": {
+   "604800000": {
+    "asset:cash": "10000",
+    "clock memo:due": "777600000",
+    "equity:opening": "-10000",
+    "expense:upkeep": "700",
+    "liability:payable": "-700"
+   }
+  }
+ },
+ "316-promise": {
+  "end": {
+   "asset:cash": "10000",
+   "cr memo:committed": "6000",
+   "cr memo:exposed": "30000",
+   "equity:opening": "-10000"
+  }
+ },
+ "317-own-hands": {
+  "end": {
+   "asset:cash place=wallet:pilot-1": "2000",
+   "asset:cash place=wallet:pilot-2": "0",
+   "asset:stock place=hold:pilot-2": "1500",
+   "equity:opening": "-3500"
+  }
+ },
+ "902-shares": {
+  "end": {
+   "asset:cash": "15000",
+   "equity:contributed": "-5000",
+   "equity:distributed": "2000",
+   "equity:opening": "-10000",
+   "liability:declared": "-2000",
+   "share:lantern holder:outstanding": "-100",
+   "share:lantern holder:register party=vega": "100"
+  }
+ },
+ "1001-goal": {
+  "end": {
+   "asset:stock": "600",
+   "equity:opening": "-1000",
+   "expense:supplies purpose=guest-water": "400",
+   "metric:guests outcome:achieved purpose=guest-water": "4"
+  }
+ }
+}

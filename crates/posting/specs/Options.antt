@@ -1,0 +1,12 @@
+from std.Option use Option, none, some
+
+abbrev pub IfSome : {A : Type 0} → Option A → (A → Type 0) → Type 0
+IfSome none _ = Unit
+IfSome (some it) Holds = Holds it
+
+pub if-some : {A : Type 0} {One Other : A → Type 0} (option : Option A)
+    → ((it : A) → One it → Other it)
+    → IfSome option One
+    → IfSome option Other
+if-some none implies holds = tt
+if-some (some it) implies holds = implies it holds

@@ -1,0 +1,85 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": -54000,
+    "repeatable": -1000,
+    "once": -53000
+   },
+   "result/groups/operating-cost": {
+    "amount": -1000
+   },
+   "result/groups/loss": {
+    "amount": -73000
+   },
+   "result/groups/recovery": {
+    "amount": 40000
+   },
+   "result/groups/impairment": {
+    "amount": -20000
+   },
+   "performance/casualties": {
+    "amount": 73000,
+    "repeats": false
+   },
+   "performance/insurance": {
+    "amount": 1000,
+    "repeats": true
+   },
+   "position/plant": {
+    "closing": 180000
+   },
+   "position/stock": {
+    "closing": 0
+   },
+   "cash/operating|recoveries": {
+    "in": 40000
+   },
+   "equity/opening": {
+    "amount": 323000
+   },
+   "equity/closing": {
+    "amount": 269000
+   },
+   "resources/hauler|foundry": {
+    "out": {
+     "lost": 1
+    },
+    "closing": 0,
+    "cost": {
+     "released": 70000
+    }
+   },
+   "resources/plate|foundry": {
+    "out": {
+     "lost": 10
+    }
+   },
+   "resources/smelter|foundry": {
+    "closing": 1,
+    "cost": {
+     "closing": 180000
+    }
+   },
+   "jobs/claim-1": {
+    "kind": "claim",
+    "state": "running"
+   },
+   "open/claimed|claimed|memo:claimed|claim-1": {
+    "amount": 10000,
+    "late": 10000
+   },
+   "notes/once": {
+    "amount": -53000
+   },
+   "questions/0": {
+    "kind": "late",
+    "party": "insurer",
+    "worth": 10000,
+    "sinceMs": 518400000
+   },
+   "questions/1": null
+  }
+ }
+}

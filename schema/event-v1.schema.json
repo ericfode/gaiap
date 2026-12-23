@@ -1,0 +1,402 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "GAIAP event v1",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["format", "entity", "source", "epoch", "id", "kind", "effectiveMs", "observedMs", "admittedMs", "revision", "corrects", "evidence", "data"],
+ "properties": {
+  "format": {"const": "gaiap-event/1"},
+  "entity": {"$ref": "#/$defs/name"},
+  "source": {"$ref": "#/$defs/name"},
+  "epoch": {"$ref": "#/$defs/name"},
+  "id": {"allOf": [{"$ref": "#/$defs/name"}, {"not": {"pattern": "/r[0-9]+$"}}]},
+  "kind": {
+   "enum": ["open", "buy", "gain", "collect", "begin", "amend", "move", "use", "spend", "work", "achieve", "post", "yield", "sell", "earn", "pay", "apply", "lose", "close", "impair", "gap", "count", "void"]
+  },
+  "effectiveMs": {"$ref": "#/$defs/natural"},
+  "observedMs": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]},
+  "admittedMs": {"$ref": "#/$defs/natural"},
+  "revision": {"type": "integer", "minimum": 1},
+  "corrects": {"$ref": "#/$defs/maybe"},
+  "evidence": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+  "at": {"$ref": "#/$defs/at"},
+  "data": {"type": "object"}
+ },
+ "allOf": [
+  {"if": {"properties": {"kind": {"const": "open"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/openData"}}}},
+  {"if": {"properties": {"kind": {"const": "buy"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/buyData"}}}},
+  {"if": {"properties": {"kind": {"const": "gain"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/gainData"}}}},
+  {"if": {"properties": {"kind": {"const": "collect"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/collectData"}}}},
+  {"if": {"properties": {"kind": {"const": "begin"}}}, "then": {"$ref": "#/$defs/ofOneLot", "properties": {"data": {"$ref": "#/$defs/beginData"}}}},
+  {"if": {"properties": {"kind": {"const": "amend"}}}, "then": {"$ref": "#/$defs/ofOneLot", "properties": {"data": {"$ref": "#/$defs/amendData"}}}},
+  {"if": {"properties": {"kind": {"const": "move"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/moveData"}}}},
+  {"if": {"properties": {"kind": {"const": "use"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/useData"}}}},
+  {"if": {"properties": {"kind": {"const": "spend"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/spendData"}}}},
+  {"if": {"properties": {"kind": {"const": "work"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/workData"}}}},
+  {"if": {"properties": {"kind": {"const": "achieve"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/achieveData"}}}},
+  {"if": {"properties": {"kind": {"const": "post"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/postData"}}}},
+  {"if": {"properties": {"kind": {"const": "yield"}}}, "then": {"$ref": "#/$defs/ofOneLot", "properties": {"data": {"$ref": "#/$defs/yieldData"}}}},
+  {"if": {"properties": {"kind": {"const": "sell"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/sellData"}}}},
+  {"if": {"properties": {"kind": {"const": "earn"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/earnData"}}}},
+  {"if": {"properties": {"kind": {"const": "pay"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/payData"}}}},
+  {"if": {"properties": {"kind": {"const": "apply"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/applyData"}}}},
+  {"if": {"properties": {"kind": {"const": "lose"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/loseData"}}}},
+  {"if": {"properties": {"kind": {"const": "close"}}}, "then": {"$ref": "#/$defs/ofOneLot", "properties": {"data": {"$ref": "#/$defs/closeData"}}}},
+  {"if": {"properties": {"kind": {"const": "impair"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/impairData"}}}},
+  {"if": {"properties": {"kind": {"const": "gap"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/gapData"}}}},
+  {"if": {"properties": {"kind": {"const": "count"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/countData"}}}},
+  {"if": {"properties": {"kind": {"const": "void"}}}, "then": {"properties": {"data": {"$ref": "#/$defs/voidData"}}}}
+ ],
+ "$defs": {
+  "name": {"type": "string", "pattern": "^[A-Za-z0-9:_./-]{1,192}$"},
+  "maybe": {"anyOf": [{"$ref": "#/$defs/name"}, {"type": "null"}]},
+  "natural": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$"},
+  "positive": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+  "moneyWord": {
+   "type": "string",
+   "pattern": "^(cash|escrow|receivable|advance|lent|right|payable|deposit|unearned|tax|borrowed|interest|declared|provision|contributed|distributed|support|grant|recovery|gain)(:[A-Za-z0-9:_./-]+)?$"
+  },
+  "costWord": {
+   "type": "string",
+   "pattern": "^(goods|fuel|supplies|upkeep|labor|fee|freight|premium|waste|loss|shrinkage|disposal|credit|interest|tax|penalty|aid|other|distributed)(:[A-Za-z0-9:_./-]+)?$"
+  },
+  "way": {"enum": ["made", "mined", "salvaged", "looted", "given", "landed"]},
+  "dims": {
+   "type": "object",
+   "properties": {
+    "place": {"$ref": "#/$defs/maybe"},
+    "item": {"$ref": "#/$defs/maybe"},
+    "lot": {"$ref": "#/$defs/maybe"},
+    "purpose": {"$ref": "#/$defs/maybe"},
+    "actor": {"$ref": "#/$defs/maybe"},
+    "party": {"$ref": "#/$defs/maybe"}
+   }
+  },
+  "told": {"type": "object", "properties": {"note": {"type": "string"}, "basis": {"enum": ["observed", "agreed", "allocated", "estimated", "asserted"]}}},
+  "ofOneLot": {"required": ["at"], "properties": {"at": {"required": ["lot"], "properties": {"lot": {"$ref": "#/$defs/name"}}}}},
+  "at": {"$ref": "#/$defs/dims", "unevaluatedProperties": false},
+  "hold": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {"place": {"$ref": "#/$defs/maybe"}, "lot": {"$ref": "#/$defs/maybe"}},
+   "anyOf": [{"required": ["place"]}, {"required": ["lot"]}]
+  },
+  "goods": {"$ref": "#/$defs/dims", "required": ["item", "units"], "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/positive"}}, "unevaluatedProperties": false},
+  "old": {
+   "$ref": "#/$defs/dims",
+   "required": ["item", "units"],
+   "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/positive"}, "amount": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]}},
+   "unevaluatedProperties": false
+  },
+  "shared": {
+   "$ref": "#/$defs/dims",
+   "required": ["item", "units"],
+   "not": {"required": ["amount", "weight"]},
+   "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/positive"}, "amount": {"$ref": "#/$defs/natural"}, "weight": {"$ref": "#/$defs/natural"}},
+   "unevaluatedProperties": false
+  },
+  "yielded": {
+   "$ref": "#/$defs/dims",
+   "required": ["item", "units"],
+   "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/positive"}, "weight": {"$ref": "#/$defs/natural"}, "how": {"$ref": "#/$defs/maybe"}},
+   "unevaluatedProperties": false
+  },
+  "lower": {
+   "$ref": "#/$defs/dims",
+   "required": ["item", "units", "amount"],
+   "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/positive"}, "amount": {"$ref": "#/$defs/natural"}},
+   "unevaluatedProperties": false
+  },
+  "seen": {
+   "$ref": "#/$defs/dims",
+   "required": ["item", "units"],
+   "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]}},
+   "unevaluatedProperties": false
+  },
+  "product": {"type": "object", "additionalProperties": false, "required": ["item", "units"], "properties": {"item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/positive"}}},
+  "given": {"if": {"required": ["units"]}, "then": {"$ref": "#/$defs/goods"}, "else": {"$ref": "#/$defs/asset"}},
+  "asset": {"$ref": "#/$defs/dims", "unevaluatedProperties": false},
+  "part": {"$ref": "#/$defs/dims", "properties": {"weight": {"$ref": "#/$defs/natural"}}, "unevaluatedProperties": false},
+  "oldAsset": {"$ref": "#/$defs/dims", "properties": {"amount": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]}}, "unevaluatedProperties": false},
+  "priced": {
+   "$ref": "#/$defs/dims",
+   "not": {"required": ["amount", "weight"]},
+   "properties": {"amount": {"$ref": "#/$defs/natural"}, "weight": {"$ref": "#/$defs/natural"}},
+   "unevaluatedProperties": false
+  },
+  "lowerAsset": {"$ref": "#/$defs/dims", "required": ["amount"], "properties": {"amount": {"$ref": "#/$defs/natural"}}, "unevaluatedProperties": false},
+  "money": {
+   "$ref": "#/$defs/dims",
+   "required": ["as"],
+   "not": {"required": ["amount", "weight"]},
+   "properties": {"as": {"$ref": "#/$defs/moneyWord"}, "amount": {"$ref": "#/$defs/positive"}, "weight": {"$ref": "#/$defs/natural"}, "dueMs": {"$ref": "#/$defs/natural"}},
+   "unevaluatedProperties": false
+  },
+  "cost": {
+   "$ref": "#/$defs/dims",
+   "anyOf": [{"required": ["as"]}, {"required": ["to"]}],
+   "not": {"required": ["amount", "weight"]},
+   "properties": {
+    "as": {"anyOf": [{"$ref": "#/$defs/costWord"}, {"enum": ["stock", "kind"]}]},
+    "to": {"$ref": "#/$defs/name"},
+    "amount": {"$ref": "#/$defs/positive"},
+    "weight": {"$ref": "#/$defs/natural"}
+   },
+   "unevaluatedProperties": false
+  },
+  "lands": {
+   "$ref": "#/$defs/dims",
+   "required": ["as"],
+   "not": {"required": ["amount", "weight"]},
+   "properties": {"as": {"type": "string", "pattern": "^(fee|tax|freight)(:[A-Za-z0-9:_./-]+)?$"}, "amount": {"$ref": "#/$defs/positive"}, "weight": {"$ref": "#/$defs/natural"}},
+   "unevaluatedProperties": false
+  },
+  "service": {
+   "$ref": "#/$defs/dims",
+   "required": ["as"],
+   "not": {"required": ["amount", "weight"]},
+   "properties": {"as": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/positive"}, "weight": {"$ref": "#/$defs/natural"}},
+   "unevaluatedProperties": false
+  },
+  "till": {"type": "object", "additionalProperties": false, "properties": {"place": {"$ref": "#/$defs/maybe"}, "lot": {"$ref": "#/$defs/maybe"}, "amount": {"$ref": "#/$defs/positive"}}},
+  "seenTill": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["amount"],
+   "properties": {"place": {"$ref": "#/$defs/maybe"}, "lot": {"$ref": "#/$defs/maybe"}, "amount": {"anyOf": [{"$ref": "#/$defs/natural"}, {"type": "null"}]}}
+  },
+  "time": {
+   "$ref": "#/$defs/dims",
+   "required": ["as", "amount"],
+   "properties": {"as": {"enum": ["work", "travel", "wait", "idle", "offline"]}, "amount": {"$ref": "#/$defs/positive"}},
+   "unevaluatedProperties": false
+  },
+  "spent": {
+   "$ref": "#/$defs/dims",
+   "required": ["unit", "amount"],
+   "properties": {"unit": {"enum": ["tokens", "micro_usd", "ms", "cr"]}, "amount": {"$ref": "#/$defs/positive"}},
+   "unevaluatedProperties": false
+  },
+  "result": {"$ref": "#/$defs/dims", "required": ["metric", "amount"], "properties": {"metric": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/positive"}}, "unevaluatedProperties": false},
+  "end": {"$ref": "#/$defs/dims", "required": ["account"], "properties": {"account": {"$ref": "#/$defs/name"}}, "unevaluatedProperties": false},
+  "raw": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["unit", "amount", "from", "to"],
+   "properties": {
+    "unit": {"$ref": "#/$defs/name"},
+    "amount": {"$ref": "#/$defs/positive"},
+    "from": {"$ref": "#/$defs/end"},
+    "to": {"$ref": "#/$defs/end"},
+    "basis": {"enum": ["observed", "agreed", "allocated", "estimated", "asserted", "unexplained"]}
+   }
+  },
+  "openData": {
+   "$ref": "#/$defs/told",
+   "properties": {
+    "balances": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/old"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/oldAsset"}},
+    "into": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}}
+   },
+   "unevaluatedProperties": false
+  },
+  "buyData": {
+   "$ref": "#/$defs/told",
+   "properties": {
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/shared"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/priced"}},
+    "give": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/given"}},
+    "charges": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/lands"}},
+    "by": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
+    "back": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
+    "to": {"$ref": "#/$defs/hold"},
+    "total": {"$ref": "#/$defs/positive"}
+   },
+   "anyOf": [{"required": ["goods"]}, {"required": ["plant"]}],
+   "unevaluatedProperties": false
+  },
+  "gainData": {
+   "$ref": "#/$defs/told",
+   "required": ["how"],
+   "properties": {
+    "how": {"enum": ["mined", "salvaged", "looted", "given", "contributed"]},
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/old"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/oldAsset"}},
+    "to": {"$ref": "#/$defs/hold"}
+   },
+   "unevaluatedProperties": false
+  },
+  "collectData": {
+   "$ref": "#/$defs/told",
+   "required": ["from", "to"],
+   "properties": {"from": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}}, "to": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}}},
+   "unevaluatedProperties": false
+  },
+  "beginData": {
+   "$ref": "#/$defs/told",
+   "required": ["as"],
+   "properties": {
+    "as": {"enum": ["job", "build", "run", "parcel", "bid", "ask", "reserve", "contract", "claim", "custody", "unresolved", "plant", "right", "prepaid"]},
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/goods"}},
+    "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/till"}},
+    "from": {"$ref": "#/$defs/hold"},
+    "makes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/product"}},
+    "recipe": {"$ref": "#/$defs/maybe"},
+    "with": {"$ref": "#/$defs/maybe"},
+    "committed": {"$ref": "#/$defs/natural"},
+    "promised": {"$ref": "#/$defs/natural"},
+    "claimed": {"$ref": "#/$defs/natural"},
+    "exposed": {"$ref": "#/$defs/natural"},
+    "dueMs": {"$ref": "#/$defs/natural"}
+   },
+   "unevaluatedProperties": false
+  },
+  "amendData": {
+   "$ref": "#/$defs/told",
+   "properties": {
+    "makes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/product"}},
+    "committed": {"$ref": "#/$defs/natural"},
+    "promised": {"$ref": "#/$defs/natural"},
+    "claimed": {"$ref": "#/$defs/natural"},
+    "exposed": {"$ref": "#/$defs/natural"},
+    "dueMs": {"$ref": "#/$defs/natural"}
+   },
+   "unevaluatedProperties": false
+  },
+  "moveData": {
+   "$ref": "#/$defs/told",
+   "properties": {
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/goods"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/asset"}},
+    "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/till"}},
+    "from": {"$ref": "#/$defs/hold"},
+    "to": {"$ref": "#/$defs/hold"}
+   },
+   "unevaluatedProperties": false
+  },
+  "useData": {
+   "$ref": "#/$defs/told",
+   "required": ["goods"],
+   "properties": {
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/goods"}},
+    "from": {"$ref": "#/$defs/hold"},
+    "into": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}}
+   },
+   "unevaluatedProperties": false
+  },
+  "spendData": {
+   "$ref": "#/$defs/told",
+   "required": ["by"],
+   "properties": {
+    "by": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
+    "into": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}},
+    "back": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}}
+   },
+   "unevaluatedProperties": false
+  },
+  "workData": {
+   "$ref": "#/$defs/told",
+   "properties": {"time": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/time"}}, "spent": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/spent"}}},
+   "unevaluatedProperties": false
+  },
+  "achieveData": {"$ref": "#/$defs/told", "required": ["results"], "properties": {"results": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/result"}}}, "unevaluatedProperties": false},
+  "postData": {"$ref": "#/$defs/told", "required": ["moves"], "properties": {"moves": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/raw"}}}, "unevaluatedProperties": false},
+  "yieldData": {
+   "$ref": "#/$defs/told",
+   "properties": {
+    "how": {"$ref": "#/$defs/way"},
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/yielded"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/part"}},
+    "used": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/goods"}},
+    "into": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}},
+    "left": {"$ref": "#/$defs/natural"},
+    "final": {"type": "boolean"},
+    "to": {"$ref": "#/$defs/hold"}
+   },
+   "unevaluatedProperties": false
+  },
+  "sellData": {
+   "$ref": "#/$defs/told",
+   "required": ["by"],
+   "properties": {
+    "by": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/shared"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/priced"}},
+    "services": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/service"}},
+    "charges": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}},
+    "from": {"$ref": "#/$defs/hold"},
+    "total": {"$ref": "#/$defs/positive"}
+   },
+   "anyOf": [{"required": ["goods"]}, {"required": ["plant"]}, {"required": ["services"]}],
+   "unevaluatedProperties": false
+  },
+  "earnData": {
+   "$ref": "#/$defs/told",
+   "required": ["services", "by"],
+   "properties": {
+    "services": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/service"}},
+    "by": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
+    "charges": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}},
+    "total": {"$ref": "#/$defs/positive"}
+   },
+   "unevaluatedProperties": false
+  },
+  "payData": {
+   "$ref": "#/$defs/told",
+   "required": ["from", "to"],
+   "properties": {"from": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}}, "to": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}}},
+   "unevaluatedProperties": false
+  },
+  "applyData": {
+   "$ref": "#/$defs/told",
+   "required": ["from", "to"],
+   "properties": {"from": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}}, "to": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}}},
+   "unevaluatedProperties": false
+  },
+  "loseData": {
+   "$ref": "#/$defs/told",
+   "required": ["cause"],
+   "properties": {
+    "cause": {"$ref": "#/$defs/name"},
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/goods"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/asset"}},
+    "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/till"}},
+    "from": {"$ref": "#/$defs/hold"}
+   },
+   "unevaluatedProperties": false
+  },
+  "closeData": {
+   "$ref": "#/$defs/told",
+   "properties": {"to": {"$ref": "#/$defs/hold"}, "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/till"}}, "into": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}}},
+   "unevaluatedProperties": false
+  },
+  "impairData": {
+   "$ref": "#/$defs/told",
+   "properties": {
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/lower"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/lowerAsset"}},
+    "claims": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/money"}},
+    "cause": {"$ref": "#/$defs/name"}
+   },
+   "unevaluatedProperties": false
+  },
+  "gapData": {
+   "$ref": "#/$defs/told",
+   "required": ["how"],
+   "properties": {
+    "how": {"enum": ["found", "missing", "given-up"]},
+    "goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/seen"}},
+    "plant": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/asset"}},
+    "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/seenTill"}}
+   },
+   "unevaluatedProperties": false
+  },
+  "countData": {
+   "$ref": "#/$defs/told",
+   "properties": {"goods": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/seen"}}, "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/seenTill"}}},
+   "unevaluatedProperties": false
+  },
+  "voidData": {"$ref": "#/$defs/told", "unevaluatedProperties": false}
+ }
+}

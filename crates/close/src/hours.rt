@@ -1,0 +1,102 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::chart::Element;
+use ledger::write::clock;
+use wire::{J, R, obj};
+use crate::counts::serves;
+use crate::frame::{Frame, ends, good};
+use crate::rows::{given, heaviest, list, sums};
+use crate::trail::Trail;
+use crate::view::View;
+
+pub const ACTS: [&str; 5] = ["working", "travelling", "waiting", "idle", "offline"];
+
+#[derive(Default)]
+pub struct Hours<'a> {
+    pub ship: &'a str,
+    pub kind: &'a str,
+    pub place: &'a str,
+    pub pilots: BTreeSet<&'a str>,
+    pub owned: i128,
+    pub acts: [i128; ACTS.len()],
+    pub last: Option<u64>,
+    pub actor: &'a str,
+    pub here: bool,
+    pub cost: i128,
+    trail: Trail,
+}
+
+pub fn gather<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> R<Vec<Hours<'a>>> {
+    let mut ships = ships(f, now, costs)?;
+    let mut others: BTreeMap<&'a str, Hours<'a>> = BTreeMap::new();
+    for at in (0..f.len()).filter(|at| now.during(*at)) {
+        for (cell, delta) in f.entry(at).moves.iter().flat_map(ends).filter(|end| f.class(end.0).element == Element::Time) {
+            let Some(act) = ACTS.iter().position(|act| *act == f.class(cell).line) else { continue };
+            let pilot = f.at(cell).actor;
+            let own = match ships.get_mut(f.at(cell).lot) {
+                Some(ship) => ship,
+                None => others.entry(pilot).or_default(),
+            };
+            if !pilot.is_empty() { own.pilots.insert(pilot); }
+            own.acts[act] += delta;
+            own.trail.add(at, delta, f.refs);
+        }
+    }
+    let owned = ships.into_values().filter(|own| own.owned != 0 || own.recorded() != 0);
+    Ok(owned.chain(others.into_values()).collect())
+}
+
+fn ships<'a>(f: &Frame<'a>, now: &View, costs: &[i128]) -> R<BTreeMap<&'a str, Hours<'a>>> {
+    let mut ships: BTreeMap<&'a str, Hours<'a>> = BTreeMap::new();
+    let mut flown: BTreeSet<&str> = BTreeSet::new();
+    for at in (0..f.len()).filter(|at| now.visible(*at)) {
+        let entry = f.entry(at);
+        let left = now.period.to - entry.effective.unwrap_or(now.period.to).max(now.period.from);
+        for (cell, delta) in entry.moves.iter().flat_map(ends) {
+            let lot = f.at(cell).lot;
+            if f.class(cell).element == Element::Time { flown.insert(lot); }
+            if let Some(kind) = good(f.unit(cell)).filter(|_| serves(f, cell)) {
+                let own = ships.entry(lot).or_insert_with(|| Hours { ship: lot, kind, ..Hours::default() });
+                if own.kind == kind { own.stand(f.at(cell).place, delta, left as i128)?; }
+            }
+            let Some(own) = ships.get_mut(lot) else { continue };
+            own.last = entry.effective;
+            if !f.actor(at).is_empty() { own.actor = f.actor(at); }
+        }
+    }
+    for cell in f.cells().filter(|cell| serves(f, *cell)) {
+        if let Some(own) = ships.get_mut(f.at(cell).lot) { own.cost += costs[cell]; }
+    }
+    let kinds: BTreeSet<&str> = flown.iter().filter_map(|lot| ships.get(lot)).map(|own| own.kind).collect();
+    ships.retain(|_, own| kinds.contains(own.kind));
+    Ok(ships)
+}
+
+pub fn rows(f: &Frame, hours: &[Hours]) -> J {
+    let rows = hours.iter().map(|own| (own.recorded().unsigned_abs(), own.show(f)));
+    heaviest(rows.collect(), f.rows, &["working", "travelling", "waiting", "idle", "offline", "recorded", "owned", "notRecorded"])
+}
+
+impl<'a> Hours<'a> {
+    pub fn recorded(&self) -> i128 { self.acts.iter().sum() }
+
+    fn stand(&mut self, place: &'a str, delta: i128, left: i128) -> R<()> {
+        let owned = delta.checked_mul(left).and_then(|time| self.owned.checked_add(time));
+        self.owned = owned.ok_or_else(|| format!("The hours of {} are too large a number", self.ship))?;
+        self.here = delta > 0;
+        if self.here { self.place = place; }
+        Ok(())
+    }
+
+    fn show(&self, f: &Frame) -> J {
+        let mut row = given(&[("ship", self.ship), ("kind", self.kind), ("place", self.place)]);
+        row.push(("pilots", list(self.pilots.iter().copied())));
+        for (act, time) in ACTS.iter().zip(self.acts) { row.extend(sums(&[(act, time)])); }
+        row.extend(sums(&[("recorded", self.recorded())]));
+        if !self.ship.is_empty() {
+            row.extend(sums(&[("owned", self.owned), ("notRecorded", self.owned - self.recorded())]));
+            row.push(("lastMs", clock(self.last)));
+        }
+        row.extend(self.trail.show(f));
+        obj(row)
+    }
+}

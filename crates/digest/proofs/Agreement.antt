@@ -1,0 +1,179 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.digest.crate.proofs.Joins use either_way
+from Rattle.digest.crate.proofs.Members use paired
+from Rattle.digest.crate.proofs.Openings use
+    after, reading_far_parts, reading_fork_parts, reading_sized, reading_tip_parts
+from Rattle.digest.crate.proofs.Shapes use some_leaves
+from Rattle.digest.specs.Claims use
+    After, Agree, AllSized, Apart, Found, HashedReading, Rising, Shows, Sized, nodes_of
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use
+    Node, Opened, Shape, fork, is_near, joined, leaf_count, pair_bytes, reading, tip
+from native.List use length
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub rising_later : (from more limit : ℕ) (opened : List Opened) → from ≤ more → Rising more limit opened →
+    Rising from limit opened
+rising_later from more limit [] _ _ = tt
+rising_later from more limit (next ∷ rest) later rising = (omega (later, rising.0), rising.1, rising.2)
+
+pub reading_rising : (whole : Shape) (from limit : ℕ) (opened : List Opened) (shut : List Node) {found : Found} →
+    from + leaf_count whole ≤ limit → reading whole from opened shut ≡ some found →
+    Rising (from + leaf_count whole) limit found.1 → Rising from limit opened
+reading_rising tip from limit opened shut {found} room same rising = elim (either_way (is_near (from + 1) opened)) [
+      | inl near ↦
+          let parts = reading_tip_parts from opened shut near same in
+          let next = parts.0 in
+          let start : suc next.at ≡ from + 1 = omega parts.2 in
+          rw parts.1 (omega parts.2, omega (parts.2, room), rw start rising)
+      | inr far ↦
+          rw (reading_far_parts tip from opened shut far same).0
+              (rising_later from (from + 1) limit found.1 omega rising)
+    ]
+reading_rising (fork left right) from limit opened shut {found} room same rising =
+    elim (either_way (is_near (from + leaf_count (fork left right)) opened)) [
+      | inl near ↦
+          let k = leaf_count left in
+          let parts = reading_fork_parts left right from opened shut near same in
+          let l = parts.0 in
+          let last : from + k + leaf_count right ≡ from + (k + leaf_count right) = omega in
+          let back = reading_rising right (from + k) limit l.1 l.2 (omega room) parts.3 (rw (last, parts.5) rising) in
+          reading_rising left from limit opened shut (omega room) parts.2 back
+      | inr far ↦
+          rw (reading_far_parts (fork left right) from opened shut far same).0
+              (rising_later from (from + leaf_count (fork left right)) limit found.1 omega rising)
+    ]
+
+pub shown_late : (from limit at : ℕ) (opened : List Opened) {node : Node} → Rising from limit opened → Shows opened at node →
+    from ≤ at
+shown_late from limit at [] rising shown = absurd shown
+shown_late from limit at (next ∷ rest) rising shown = elim shown [
+      | inl here ↦ omega (rising.0, here.0)
+      | inr later ↦ omega (shown_late (suc next.at) limit at rest rising.2 later, rising.0)
+    ]
+
+pub shown_where : (whole : Shape) (from at : ℕ) (opened : List Opened) (shut : List Node) {found : Found} {node : Node} →
+    reading whole from opened shut ≡ some found → Shows opened at node →
+    (at < from + leaf_count whole) ⊎ Shows found.1 at node
+shown_where tip from at opened shut {found} same shown = elim (either_way (is_near (from + 1) opened)) [
+      | inl near ↦
+          let parts = reading_tip_parts from opened shut near same in
+          elim (rw parts.1 at shown) [
+            | inl here ↦ inl (omega (here.0, parts.2))
+            | inr later ↦ inr later
+          ]
+      | inr far ↦ inr (rw (reading_far_parts tip from opened shut far same).0 at shown)
+    ]
+shown_where (fork left right) from at opened shut {found} same shown =
+    elim (either_way (is_near (from + leaf_count (fork left right)) opened)) [
+      | inl near ↦
+          let k = leaf_count left in
+          let parts = reading_fork_parts left right from opened shut near same in
+          let l = parts.0 in
+          elim (shown_where left from at opened shut parts.2 shown) [
+            | inl early ↦ inl (omega early)
+            | inr later ↦ elim (shown_where right (from + k) at l.1 l.2 parts.3 later) [
+                | inl middle ↦ inl (omega middle)
+                | inr last ↦ inr (rw parts.5 at last)
+              ]
+          ]
+      | inr far ↦ inr (rw (reading_far_parts (fork left right) from opened shut far same).0 at shown)
+    ]
+
+both_far : (whole : Shape) (from limit : ℕ) (one other : List Opened) (closed : List Node) {found : Found} →
+    reading whole from other closed ≡ some found → Rising (from + leaf_count whole) limit one →
+    Agree one found.1 → Agree one other
+both_far whole from limit one other closed same rising agree at left right shown there =
+    elim (shown_where whole from at other closed same there) [
+      | inl early ↦ absurd (omega (shown_late (from + leaf_count whole) limit at one rising shown, early))
+      | inr later ↦ agree at left right shown later
+    ]
+
+pub swapped : (one other : List Opened) → Agree one other → Agree other one
+swapped one other agree at left right shown there = sym (agree at right left there shown)
+
+same_tip : (from limit : ℕ) (a b : Opened) (one other : List Opened) → a.at ≡ from → b.at ≡ from → a.node ≡ b.node →
+    Rising (from + 1) limit one → Rising (from + 1) limit other → Agree one other → Agree (a ∷ one) (b ∷ other)
+same_tip from limit a b one other first second node rising climbing agree at left right shown there = elim shown [
+      | inl here ↦ elim there [
+          | inl also ↦ sym here.1 ∙ node ∙ also.1
+          | inr later ↦ absurd (omega (shown_late (from + 1) limit at other climbing later, here.0, first))
+        ]
+      | inr later ↦ elim there [
+          | inl also ↦ absurd (omega (shown_late (from + 1) limit at one rising later, also.0, second))
+          | inr last ↦ agree at left right later last
+        ]
+    ]
+
+pub readings_agree : (whole : Shape) (from limit : ℕ) (one : List Opened) (shut : List Node) (other : List Opened)
+    (closed : List Node) {found settled : Found} → from + leaf_count whole ≤ limit →
+    AllSized (nodes_of one) → AllSized shut → AllSized (nodes_of other) → AllSized closed →
+    reading whole from one shut ≡ some found → reading whole from other closed ≡ some settled → found.0 ≡ settled.0 →
+    Apart (HashedReading whole from one shut) (HashedReading whole from other closed) →
+    Rising (from + leaf_count whole) limit found.1 → Rising (from + leaf_count whole) limit settled.1 →
+    Agree found.1 settled.1 → Agree one other
+readings_agree tip from limit one shut other closed {found} {settled} room seen tight shown bound first second node apart rising
+        climbing agree =
+    elim (either_way (is_near (from + 1) one)) [
+      | inr far ↦
+          let same = (reading_far_parts tip from one shut far first).0 in
+          rw same (both_far tip from limit found.1 other closed second rising agree)
+      | inl near ↦ elim (either_way (is_near (from + 1) other)) [
+          | inr far ↦
+              let same = (reading_far_parts tip from other closed far second).0 in
+              rw same (swapped settled.1 one (both_far tip from limit settled.1 one shut first climbing
+                  (swapped found.1 settled.1 agree)))
+          | inl close ↦
+              let a = reading_tip_parts from one shut near first in
+              let b = reading_tip_parts from other closed close second in
+              rw (a.1, b.1) (same_tip from limit a.0 b.0 found.1 settled.1 a.2 b.2 (a.3 ∙ node ∙ sym b.3) rising climbing agree)
+        ]
+    ]
+readings_agree (fork left right) from limit one shut other closed {found} {settled} room seen tight shown bound first second
+        node apart rising climbing agree =
+    elim (either_way (is_near (from + leaf_count (fork left right)) one)) [
+      | inr far ↦
+          let same = (reading_far_parts (fork left right) from one shut far first).0 in
+          rw same (both_far (fork left right) from limit found.1 other closed second rising agree)
+      | inl near ↦ elim (either_way (is_near (from + leaf_count (fork left right)) other)) [
+          | inr far ↦
+              let same = (reading_far_parts (fork left right) from other closed far second).0 in
+              rw same (swapped settled.1 one (both_far (fork left right) from limit settled.1 one shut first climbing
+                  (swapped found.1 settled.1 agree)))
+          | inl close ↦
+              let k = leaf_count left in
+              let last : from + k + leaf_count right ≡ from + (k + leaf_count right) = omega in
+              let a = reading_fork_parts left right from one shut near first in
+              let b = reading_fork_parts left right from other closed close second in
+              let al = a.0 in
+              let ar = a.1 in
+              let bl = b.0 in
+              let br = b.1 in
+              let one_left = reading_sized left from one shut seen tight a.2 in
+              let one_right = reading_sized right (from + k) al.1 al.2 one_left.1 one_left.2 a.3 in
+              let other_left = reading_sized left from other closed shown bound b.2 in
+              let other_right = reading_sized right (from + k) bl.1 bl.2 other_left.1 other_left.2 b.3 in
+              let pair = paired al.0 ar.0 bl.0 br.0 one_left.0 one_right.0 other_left.0 other_right.0
+                  (a.4 ∙ ap some node) b.4
+                  (apart (pair_bytes al.0 ar.0) (pair_bytes bl.0 br.0)
+                      (near, inr (after (reading left from one shut) _ a.2
+                          (inr (after (reading right (from + k) al.1 al.2) _ a.3 refl))))
+                      (close, inr (after (reading left from other closed) _ b.2
+                          (inr (after (reading right (from + k) bl.1 bl.2) _ b.3 refl))))) in
+              let rising_right : Rising (from + k + leaf_count right) limit ar.1 = rw (last, a.5) rising in
+              let climbing_right : Rising (from + k + leaf_count right) limit br.1 = rw (last, b.5) climbing in
+              let back = readings_agree right (from + k) limit al.1 al.2 bl.1 bl.2 (omega room)
+                  one_left.1 one_left.2 other_left.1 other_left.2 a.3 b.3 pair.1
+                  (λ x y here there. apart x y (near, inr (after (reading left from one shut) _ a.2 (inl here)))
+                      (close, inr (after (reading left from other closed) _ b.2 (inl there))))
+                  rising_right climbing_right (rw (a.5, b.5) agree) in
+              readings_agree left from limit one shut other closed (omega room) seen tight shown bound a.2 b.2 pair.0
+                  (λ x y here there. apart x y (near, inl here) (close, inl there))
+                  (reading_rising right (from + k) limit al.1 al.2 (omega room) a.3 rising_right)
+                  (reading_rising right (from + k) limit bl.1 bl.2 (omega room) b.3 climbing_right) back
+        ]
+    ]

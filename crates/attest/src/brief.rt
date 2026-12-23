@@ -1,0 +1,90 @@
+use crate::facts::COUNTERS;
+use crate::files::Build;
+use crate::verify::{Row, Table};
+
+pub fn page(entity: &str, before: &Build, after: &Build, table: &Table) -> String {
+    let day = |build: &Build| build.built[..16].replace('T', " ");
+    let count = |word: &str| table.rows.iter().filter(|row| row.verdict == word).count();
+    let mut out = format!("{entity} beside the public counters, {} to {} UTC\n{} pilots. {} counters agree, {} differ, {} cannot be judged.\n\n",
+        day(before), day(after), table.pilots, count("agrees"), count("differs"), count("cannot say"));
+    out.push_str(&line(["", "books", "public", "difference", "share", ""]));
+    for row in &table.rows {
+        let amount = |amount: i128| money(row.counter, amount);
+        let theirs = row.theirs.map(amount).unwrap_or("?".to_string());
+        let gap = row.gap().map(|gap| format!("{}{}", if gap > 0 { "+" } else { "" }, amount(gap))).unwrap_or("?".to_string());
+        let share = row.share.map(|share| format!("{}.{:02} %", share / 100, share % 100)).unwrap_or("?".to_string());
+        out.push_str(&line([&named(row.counter), &amount(row.ours), &theirs, &gap, &share, row.verdict]));
+    }
+    out.push('\n');
+    for row in table.rows.iter().filter(|row| row.verdict != "agrees") { out.push_str(&because(row)); }
+    for (why, says) in APART {
+        let names: Vec<&str> = table.apart.iter().filter(|row| row.1 == why).map(|row| row.0.as_str()).collect();
+        if !names.is_empty() { out.push_str(&format!("Not compared, {says}: {}.\n", few(&names))); }
+    }
+    let strangers: Vec<&str> = table.strangers.iter().map(|name| name.as_str()).collect();
+    if !strangers.is_empty() { out.push_str(&format!("On the public roster, but not in the books: {}.\n", few(&strangers))); }
+    let unkept: Vec<String> = table.unkept().map(|name| name.replace('_', " ")).collect();
+    if !unkept.is_empty() { out.push_str(&format!("The books do not keep: {}.\n", unkept.join(", "))); }
+    out
+}
+
+const APART: [(&str, &str); 5] = [
+    ("joined", "joined in between"), ("left", "left in between"), ("new-name", "older than the first files, but not in them"),
+    ("another-pilot", "the name now belongs to somebody else"), ("not-in-the-files", "not in the public files"),
+];
+
+const REASONS: [(&str, &str); 18] = [
+    ("in-the-exchange", "It is the difference of exchange credits earned"),
+    ("undated", "The books hold that much without a date"),
+    ("faction-order", "The books hold that much paid from or into a till of the faction. The game seems to count it for the pilot"),
+    ("on-account", "The books hold that much that nobody paid at once. The game seems to count it"),
+    ("other-service", "The books hold that much for other services. The game seems to count them"),
+    ("refuelling", "The books hold that many purchases of fuel. The game seems to count them"),
+    ("resting-order", "The books hold that many orders that somebody else filled. The game seems to count them"),
+    ("by-a-facility", "The books say that facilities made that much. The game seems to count it for the pilot"),
+    ("asset-built", "The books hold that many ships or machines that were built. The game seems to count them"),
+    ("taken-not-destroyed", "The books hold that many ships that were taken. The game seems to count them as destroyed"),
+    ("at-the-edges", "It can lie at the edges. Each file was read within 15 minutes of its date, and a shift may reach over that"),
+    ("books-too-short", "The books do not reach 15 minutes beyond both files. Take files from inside the time that the books cover"),
+    ("not-in-the-files", "The files do not hold this counter for every pilot"),
+    ("counter-fell", "The counter of a pilot went down, so the makers changed it"),
+    ("nothing-booked", "The books hold nothing of the kind"),
+    ("one-entry", "One entry is exactly that large. It may stand twice, or the game never saw it"),
+    ("one-pilot", "It lies with one pilot"),
+    ("many-pilots", "It is spread over several pilots. Perhaps one side counts a kind of deal that the other does not"),
+];
+
+fn because(row: &Row) -> String {
+    let says = REASONS.iter().find(|x| Some(x.0) == row.reason).map(|x| x.1).unwrap_or("");
+    let mut out = format!("{}: {says}.\n", named(row.counter));
+    for place in &row.look {
+        let who = place.pilot.as_deref().unwrap_or("nobody named");
+        let entries = if place.entries.is_empty() { "no entry".to_string() } else { place.entries.join(", ") };
+        out.push_str(&format!("  {who}: books {}, public {}. See {entries}.\n", money(row.counter, place.ours), money(row.counter, place.theirs)));
+    }
+    out
+}
+
+fn named(counter: usize) -> String { format!("{}{}", COUNTERS[counter].name.replace('_', " "), if COUNTERS[counter].unit == "s" { ", s" } else { "" }) }
+
+fn few(names: &[&str]) -> String {
+    let rest = if names.len() > 5 { format!(" and {} more", names.len() - 5) } else { String::new() };
+    format!("{}{rest}", names[..names.len().min(5)].join(", "))
+}
+
+fn money(counter: usize, amount: i128) -> String {
+    let cents = COUNTERS[counter].unit == "cr";
+    let whole = if cents { amount.unsigned_abs() / 100 } else { amount.unsigned_abs() }.to_string();
+    let mut out = if amount < 0 { "-".to_string() } else { String::new() };
+    for (at, digit) in whole.chars().enumerate() {
+        if at > 0 && (whole.len() - at) % 3 == 0 { out.push(','); }
+        out.push(digit);
+    }
+    if cents { out.push_str(&format!(".{:02}", amount.unsigned_abs() % 100)); }
+    out
+}
+
+fn line(cells: [&str; 6]) -> String {
+    let [name, ours, theirs, gap, share, verdict] = cells;
+    format!("{}\n", format!("{name:<24}{ours:>18}{theirs:>18}{gap:>18}{share:>10}  {verdict}").trim_end())
+}

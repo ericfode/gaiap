@@ -1,0 +1,120 @@
+use crate::shape::HOUR;
+
+pub const DAY: u64 = 24 * HOUR;
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const UNCOUNTED: [&str; 18] = ["ore", "fuel", "water", "ice", "scrap", "food", "ammo", "tea", "spice", "gas", "steel", "iron", "copper", "gold", "glass", "energy", "coal", "wood"];
+
+pub fn digits(value: u128) -> String {
+    let text = value.to_string();
+    let mut out = String::new();
+    for (at, digit) in text.chars().enumerate() {
+        if at > 0 && (text.len() - at) % 3 == 0 { out.push(','); }
+        out.push(digit);
+    }
+    out
+}
+
+pub fn units(value: u64) -> String { digits(value as u128) }
+
+pub fn whole(value: i128) -> String { format!("{}{}", if value < 0 { "-" } else { "" }, digits(value.unsigned_abs())) }
+
+pub fn credits(value: i128) -> String {
+    let size = value.unsigned_abs();
+    format!("{}{}.{:02}", if value < 0 { "-" } else { "" }, digits(size / 100), size % 100)
+}
+
+pub fn signed(value: i128) -> String { if value < 0 { credits(value) } else { format!("+{}", credits(value)) } }
+
+pub fn size(value: i128) -> String { credits(value.abs()) }
+
+pub fn capital(text: &str) -> String { let mut letters = text.chars(); letters.next().map_or(String::new(), |first| format!("{}{}", first.to_ascii_uppercase(), letters.as_str())) }
+
+pub fn title(id: &str) -> String { capital(&thing(ship(id))) }
+
+pub fn who(party: &str) -> String { if party.is_empty() { "somebody".to_string() } else { title(party) } }
+
+pub fn ship(id: &str) -> &str { id.rsplit(':').next().unwrap_or(id) }
+
+pub fn thing(item: &str) -> String { item.replace('_', " ").replace('-', " ") }
+
+pub fn uncounted(item: &str) -> bool { let word = thing(item); let last = word.rsplit(' ').next().unwrap_or(""); UNCOUNTED.contains(&last) || last.ends_with("um") }
+
+pub fn many(item: &str, count: u64) -> String {
+    let word = thing(item);
+    let last = word.rsplit(' ').next().unwrap_or("");
+    if count == 1 || uncounted(item) || last.ends_with('s') { return word; }
+    if ["x", "ch", "sh"].iter().any(|end| last.ends_with(end)) { return format!("{word}es"); }
+    match last.strip_suffix('y') { Some(stem) if !stem.ends_with(['a', 'e', 'o', 'u']) => format!("{}ies", &word[..word.len() - 1]), _ => format!("{word}s") }
+}
+
+pub fn a(item: &str) -> String {
+    let word = thing(item);
+    format!("{} {word}", if word.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+}
+
+pub fn one(item: &str) -> String { if many(item, 2) == thing(item) { thing(item) } else { a(item) } }
+
+pub fn some(item: &str, count: u64) -> String { format!("{} {}", units(count), many(item, count)) }
+
+pub fn hours(ms: u64) -> u64 { (ms + HOUR / 2) / HOUR }
+
+pub fn at(place: &str) -> String {
+    let own = |name: &str| if name.bytes().any(|c| c.is_ascii_digit()) { name.to_string() } else { title(name) };
+    match place.split(':').collect::<Vec<_>>()[..] {
+        [""] => "somewhere".to_string(),
+        [kind, name] => format!("in the {} of {}", thing(kind), own(name)),
+        [kind, station, .., name] => format!("in the {} of {} at {}", thing(kind), own(name), title(station)),
+        _ => format!("at {}", title(place)),
+    }
+}
+
+pub fn more(count: usize, what: &str) -> String {
+    if count == 1 { format!("1 more{what} is in the full report.") } else { format!("{} more{what}{} in the full report.", units(count as u64), if what.is_empty() { " are" } else { "s are" }) }
+}
+
+pub fn long(ms: u64) -> String {
+    if ms < 60_000 { return "less than a minute".to_string(); }
+    let (count, word) = if ms >= 2 * DAY && ms % DAY == 0 || ms >= 14 * DAY { (ms / DAY, "day") } else if ms >= HOUR { (hours(ms), "hour") } else { (ms / 60_000, "minute") };
+    format!("{} {word}{}", units(count), if count == 1 { "" } else { "s" })
+}
+
+pub fn exact(ms: u64) -> String { if ms > 0 && ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + 30_000) / 60_000) } }
+
+pub fn span(ms: u64) -> Option<&'static str> { if ms == 7 * DAY { Some("week") } else if ms == DAY { Some("day") } else { None } }
+
+pub fn line(word: &str) -> String {
+    const PLAIN: [(&str, &str); 29] = [("unearned", "work still to be done"), ("borrowings", "loans"), ("loans", "loans to others"), ("contributed", "from the owners"), ("distributions-due", "to the members"), ("distributed", "to the members"),
+        ("payables", "older bills"), ("receivables", "older claims"), ("advances", "things paid ahead"), ("rights", "licences and cover"), ("tax-due", "tax"), ("interest-due", "interest"), ("finance-income", "interest"), ("finance-cost", "interest"), ("deposits", "deposits of others"),
+        ("support", "gifts"), ("aid-given", "gifts to others"), ("recoveries", "insurance"), ("disposal-gains", "sold equipment"), ("casualties", "losses"), ("uncollectible", "claims given up"), ("penalties", "fines"), ("labor", "pay"), ("provisions", "promises kept"), ("mission", "missions"), ("bounty", "bounties"), ("fare", "fares"), ("guest", "guests"), ("arena", "arena prizes")];
+    PLAIN.iter().find(|row| row.0 == word).map_or(thing(word), |row| row.1.to_string())
+}
+
+pub fn date(ms: u64) -> (u64, &'static str, u64) {
+    let days = ms / DAY + 719_468;
+    let era = days / 146_097;
+    let left = days % 146_097;
+    let years = (left - left / 1_460 + left / 36_524 - left / 146_096) / 365;
+    let day = left - (365 * years + years / 4 - years / 100);
+    let month = (5 * day + 2) / 153;
+    let (day, month) = (day - (153 * month + 2) / 5 + 1, if month < 10 { month + 2 } else { month - 10 });
+    (day, MONTHS[month as usize], years + era * 400 + (month < 2) as u64)
+}
+
+pub fn day(ms: u64) -> String {
+    let (day, month, _) = date(ms);
+    format!("{day} {month}")
+}
+
+pub fn days(from: u64, to: u64) -> String {
+    let ((a, first, start), (b, last, end)) = (date(from), date(to));
+    let clock = |ms: u64| { let minutes = (ms + 30_000) / 60_000; format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60) };
+    if to - from < DAY { format!("{a} {first} {start}, {} to {} UTC", clock(from), clock(to)) } else if start != end { format!("{a} {first} {start} to {b} {last} {end}") } else if first != last { format!("{a} {first} to {b} {last} {end}") } else { format!("{a} to {b} {last} {end}") }
+}
+
+pub fn listed(parts: &[String]) -> String {
+    match parts.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, first)) => format!("{} and {last}", first.join(", ")),
+    }
+}

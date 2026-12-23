@@ -1,0 +1,46 @@
+from Rattle.posting.specs.Books use total
+from Rattle.posting.specs.Statements use debit
+from Rattle.views.specs.Lines use drawn
+from Prim.Native.Nat use suc, zero, ℕ
+from RattleGenerated.Prelude use cond, eqb, length, pos, true, ℤ, ◌+ℤ◌
+from RattleIntegers.Proofs.Integer use integers
+from native.List use get_elem?, get_or, replicate, set
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, ◌≡◌
+
+pub total-blank : (count : ℕ) → total (replicate count (pos 0)) ≡ pos 0
+unfolding replicate
+total-blank zero = refl
+total-blank (suc count) = grind (integers, total-blank count)
+
+pub total-posted : (totals : List ℤ) (at : ℕ) (amount : ℤ) {value : ℤ}
+    → get_elem? totals at ≡ some value
+    → total (set totals at (value +ℤ amount)) ≡ total totals +ℤ amount
+total-posted [] at amount found = absurd grind
+total-posted (one ∷ totals) zero amount found = grind integers
+total-posted (one ∷ totals) (suc at) amount found = grind (integers, total-posted totals at amount found)
+
+pub blank-line : (count line : ℕ) → get_or (replicate count (pos 0)) line (pos 0) ≡ pos 0
+unfolding replicate
+blank-line zero line = refl
+blank-line (suc count) zero = refl
+blank-line (suc count) (suc line) = blank-line count line
+
+pub line-posted : (totals : List ℤ) (at : ℕ) (amount : ℤ) {value : ℤ}
+    → get_elem? totals at ≡ some value
+    → (line : ℕ) → get_or (set totals at (value +ℤ amount)) line (pos 0) ≡ get_or totals line (pos 0) +ℤ cond (eqb at line) amount (pos 0)
+line-posted [] at amount found line = absurd grind
+line-posted (one ∷ totals) zero amount found zero = grind integers
+line-posted (one ∷ totals) zero amount found (suc line) = grind integers
+line-posted (one ∷ totals) (suc at) amount found zero = grind integers
+line-posted (one ∷ totals) (suc at) amount found (suc line) = grind (line-posted totals at amount found line)
+
+pub drawn-debit : (line : ℕ) (lines : List ℕ) (amounts : List ℤ)
+    → length lines ≡ length amounts
+    → drawn line lines amounts ≡ debit (λ _. true) (λ cell. get_or lines cell 0) line amounts
+drawn-debit line [] [] sized = refl
+drawn-debit line [] (amount ∷ amounts) sized = absurd omega
+drawn-debit line (at ∷ lines) [] sized = absurd omega
+drawn-debit line (at ∷ lines) (amount ∷ amounts) sized =
+    ap (λ rest. cond (eqb at line) amount (pos 0) +ℤ rest) (drawn-debit line lines amounts omega)

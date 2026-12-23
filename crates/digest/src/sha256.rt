@@ -1,0 +1,162 @@
+pub static START: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
+pub static ROUND: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+pub fn sha256(bytes: &[u8]) -> [u8; 32]
+    ensures { result ≡ specs.sha256 bytes.now }
+{
+    let mut state = START;
+    let mut at = 0;
+    while bytes.len() - at >= 64 {
+        state = compress(state, &bytes[at..at + 64]);
+        at += 64;
+    }
+    let last = padding(&bytes[at..], bytes.len());
+    let mut from = 0;
+    while last.len() - from >= 64 {
+        state = compress(state, &last[from..from + 64]);
+        from += 64;
+    }
+    written(state)
+}
+
+fn padding(rest: &[u8], size: usize) -> Vec<u8>
+    ensures { result ≡ rest.now ++ specs.padding size }
+{
+    let mut last = Vec::with_capacity(128);
+    for &byte in rest {
+        last.push(byte);
+    }
+    last.push(128);
+    let filler = (119 - size % 64) % 64;
+    let mut added = 0;
+    while added < filler {
+        last.push(0);
+        added += 1;
+    }
+    for byte in (size as u64).wrapping_mul(8).to_be_bytes() {
+        last.push(byte);
+    }
+    last
+}
+
+fn compress(state: [u32; 8], block: &[u8]) -> [u32; 8]
+    requires { length block.now ≡ 64 }
+    ensures { result ≡ specs.compress state block.now }
+{
+    let words = schedule(block);
+    let [a, b, c, d, e, f, g, h] = rounds(state, &words);
+    [state[0].wrapping_add(a), state[1].wrapping_add(b), state[2].wrapping_add(c), state[3].wrapping_add(d),
+        state[4].wrapping_add(e), state[5].wrapping_add(f), state[6].wrapping_add(g), state[7].wrapping_add(h)]
+}
+
+fn schedule(block: &[u8]) -> [u32; 64]
+    requires { length block.now ≡ 64 }
+    ensures { result ≡ specs.schedule block.now }
+{
+    let mut w = [0u32; 64];
+    let mut i = 0;
+    while i < 16 {
+        w[i] = u32::from_be_bytes([block[4 * i], block[4 * i + 1], block[4 * i + 2], block[4 * i + 3]]);
+        i += 1;
+    }
+    let mut j = 16;
+    while j < 64 {
+        w[j] = small_sigma_1(w[j - 2])
+            .wrapping_add(w[j - 7])
+            .wrapping_add(small_sigma_0(w[j - 15]))
+            .wrapping_add(w[j - 16]);
+        j += 1;
+    }
+    w
+}
+
+fn rounds(state: [u32; 8], words: &[u32; 64]) -> [u32; 8]
+    ensures { result ≡ specs.rounds state specs.constants words.now }
+{
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = state;
+    let mut k = 0;
+    while k < 64 {
+        let one = h
+            .wrapping_add(big_sigma_1(e))
+            .wrapping_add(choice(e, f, g))
+            .wrapping_add(ROUND[k])
+            .wrapping_add(words[k]);
+        let two = big_sigma_0(a).wrapping_add(majority(a, b, c));
+        h = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(one);
+        d = c;
+        c = b;
+        b = a;
+        a = one.wrapping_add(two);
+        k += 1;
+    }
+    [a, b, c, d, e, f, g, h]
+}
+
+fn written(state: [u32; 8]) -> [u8; 32]
+    ensures { result ≡ specs.bytes_of state }
+{
+    let [a, b, c, d, e, f, g, h] = state;
+    let [a0, a1, a2, a3] = a.to_be_bytes();
+    let [b0, b1, b2, b3] = b.to_be_bytes();
+    let [c0, c1, c2, c3] = c.to_be_bytes();
+    let [d0, d1, d2, d3] = d.to_be_bytes();
+    let [e0, e1, e2, e3] = e.to_be_bytes();
+    let [f0, f1, f2, f3] = f.to_be_bytes();
+    let [g0, g1, g2, g3] = g.to_be_bytes();
+    let [h0, h1, h2, h3] = h.to_be_bytes();
+    [
+        a0, a1, a2, a3, b0, b1, b2, b3, c0, c1, c2, c3, d0, d1, d2, d3,
+        e0, e1, e2, e3, f0, f1, f2, f3, g0, g1, g2, g3, h0, h1, h2, h3,
+    ]
+}
+
+fn choice(x: u32, y: u32, z: u32) -> u32
+    ensures { result ≡ specs.choice x y z }
+{
+    (x & y) ^ (!x & z)
+}
+
+fn majority(x: u32, y: u32, z: u32) -> u32
+    ensures { result ≡ specs.majority x y z }
+{
+    (x & y) ^ (x & z) ^ (y & z)
+}
+
+fn big_sigma_0(x: u32) -> u32
+    ensures { result ≡ specs.big_sigma_0 x }
+{
+    x.rotate_right(2) ^ x.rotate_right(13) ^ x.rotate_right(22)
+}
+
+fn big_sigma_1(x: u32) -> u32
+    ensures { result ≡ specs.big_sigma_1 x }
+{
+    x.rotate_right(6) ^ x.rotate_right(11) ^ x.rotate_right(25)
+}
+
+fn small_sigma_0(x: u32) -> u32
+    ensures { result ≡ specs.small_sigma_0 x }
+{
+    x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3)
+}
+
+fn small_sigma_1(x: u32) -> u32
+    ensures { result ≡ specs.small_sigma_1 x }
+{
+    x.rotate_right(17) ^ x.rotate_right(19) ^ (x >> 10)
+}

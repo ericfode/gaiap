@@ -1,0 +1,122 @@
+use std::collections::BTreeMap;
+use ledger::model::{Names, Sym};
+use crate::read::plain;
+
+const TABLE: &str = include_str!("accounts.txt");
+const NOBODY: &str = "equity:unattributed";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind { Cause, Cash, Goods, Bid, Ask, Parcel, Contract, Build, Advance, Payable, Plant, Fitted, Between, Guest, Estimate }
+
+const KINDS: [(&str, Kind); 15] = [
+    ("cause", Kind::Cause), ("cash", Kind::Cash), ("goods", Kind::Goods), ("bid", Kind::Bid), ("ask", Kind::Ask),
+    ("parcel", Kind::Parcel), ("contract", Kind::Contract), ("build", Kind::Build), ("advance", Kind::Advance), ("payable", Kind::Payable),
+    ("plant", Kind::Plant), ("fitted", Kind::Fitted), ("between", Kind::Between), ("guest", Kind::Guest), ("estimate", Kind::Estimate),
+];
+
+struct Rule {
+    pattern: Vec<&'static str>,
+    kind: Kind,
+    name: &'static str,
+    came: &'static str,
+    gone: &'static str,
+    cases: Vec<(&'static str, &'static str, &'static str)>,
+}
+
+#[derive(Clone)]
+pub struct Account {
+    pub kind: Kind,
+    pub name: Sym,
+    pub holes: String,
+    rule: usize,
+}
+
+pub struct Register {
+    rules: Vec<Rule>,
+    known: BTreeMap<Sym, Account>,
+    pub strange: Vec<Sym>,
+}
+
+impl Kind {
+    pub fn ours(self) -> bool { !matches!(self, Kind::Cause | Kind::Between | Kind::Guest | Kind::Estimate) }
+
+    pub fn offered(self) -> bool { matches!(self, Kind::Bid | Kind::Ask) }
+
+    pub fn lot(self) -> &'static str {
+        match self {
+            Kind::Bid => "bid",
+            Kind::Ask => "ask",
+            Kind::Parcel => "parcel",
+            Kind::Contract => "reserve",
+            Kind::Build => "build",
+            _ => "",
+        }
+    }
+}
+
+impl Register {
+    pub fn new() -> Register {
+        let mut rules: Vec<Rule> = Vec::new();
+        for line in TABLE.lines() {
+            let parts: Vec<&'static str> = line.split_whitespace().collect();
+            if line.starts_with(' ') {
+                let last = rules.len() - 1;
+                rules[last].cases.push((parts[0], parts[1], parts[2]));
+            } else {
+                rules.push(rule(&parts));
+            }
+        }
+        Register { rules, known: BTreeMap::new(), strange: Vec::new() }
+    }
+
+    pub fn find(&mut self, names: &mut Names, account: Sym) -> Account {
+        if let Some(found) = self.known.get(&account) { return found.clone(); }
+        let text = names.text(account).to_string();
+        let parts: Vec<&str> = text.split(':').collect();
+        let found = match self.rules.iter().position(|rule| rule.fits(&parts)) {
+            Some(at) => self.rules[at].account(at, &parts, names),
+            None => {
+                self.strange.push(account);
+                let nobody = names.intern(NOBODY);
+                self.find(names, nobody)
+            }
+        };
+        self.known.insert(account, found.clone());
+        found
+    }
+
+    pub fn words(&self, account: &Account, causes: &[String]) -> (&'static str, &'static str) {
+        let rule = &self.rules[account.rule];
+        for (cause, came, gone) in &rule.cases {
+            if causes.iter().any(|own| own.as_str() == *cause) { return (*came, *gone); }
+        }
+        (rule.came, rule.gone)
+    }
+}
+
+fn rule(parts: &[&'static str]) -> Rule {
+    let mut kind = Kind::Cause;
+    for (word, own) in KINDS {
+        if word == parts[1] { kind = own; }
+    }
+    let tail = |at: usize| if at < parts.len() { parts[at] } else { "" };
+    Rule {
+        pattern: parts[0].split(':').collect(),
+        kind,
+        name: if matches!(kind, Kind::Cause | Kind::Guest) { "" } else { tail(2) },
+        came: tail(2),
+        gone: tail(3),
+        cases: Vec::new(),
+    }
+}
+
+impl Rule {
+    fn fits(&self, parts: &[&str]) -> bool { self.pattern.len() == parts.len() && self.pattern.iter().zip(parts).all(|(own, part)| own.starts_with('{') || own == part) }
+
+    fn account(&self, at: usize, parts: &[&str], names: &mut Names) -> Account {
+        let mut name = self.name.to_string();
+        for (own, part) in self.pattern.iter().zip(parts) { name = name.replace(*own, &plain(part)); }
+        if name.is_empty() { name = parts.join(":"); }
+        Account { kind: self.kind, name: names.intern(&name), holes: if name.contains('{') { name } else { String::new() }, rule: at }
+    }
+}

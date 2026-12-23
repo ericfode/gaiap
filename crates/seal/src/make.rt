@@ -1,0 +1,47 @@
+use digest::tree::Node;
+use ledger::model::{Entry, Journal};
+use wire::R;
+use crate::books::{Books, Group, nodes, total};
+use crate::canon::{Canon, canon, key, known, stage};
+
+pub struct Made {
+    pub order: Vec<usize>,
+    pub keys: Vec<[u8; 32]>,
+    pub leaves: Vec<Node>,
+    pub units: Vec<Group>,
+    pub journal: Node,
+    pub ledger: Node,
+}
+
+fn order(j: &Journal, until: u64) -> R<Vec<usize>> {
+    let mut out = Vec::new();
+    for (at, e) in j.entries.iter().enumerate() {
+        let time = known(e).ok_or_else(|| format!("{}: no time says when it was known", j.text(e.id)))?;
+        if time <= until { out.push((time, at)); }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| j.text(j.entries[a.1].id).cmp(j.text(j.entries[b.1].id))));
+    Ok(out.into_iter().map(|x| x.1).collect())
+}
+
+pub fn made(j: &Journal, secret: &[u8; 32], from: u64, to: u64, until: u64) -> R<Made> {
+    let order = order(j, until)?;
+    if order.is_empty() { return Err(format!("No entry was known by {until}")); }
+    let (mut keys, mut leaves, mut books) = (Vec::with_capacity(order.len()), Vec::with_capacity(order.len()), Books::new());
+    for (place, at) in order.iter().enumerate() {
+        let e = &j.entries[*at];
+        let form = canon(j, e);
+        let own = key(secret, &form.text(j));
+        leaves.push(form.leaf(&own));
+        books.add(e, place, &form, &own, stage(e.effective, e.admitted, from, to));
+        keys.push(own);
+    }
+    let units = books.close(j)?;
+    let (journal, ledger) = (total(&leaves)?, total(&nodes(&units))?);
+    Ok(Made { order, keys, leaves, units, journal, ledger })
+}
+
+impl Made {
+    pub fn entry<'a>(&self, j: &'a Journal, place: usize) -> &'a Entry { &j.entries[self.order[place]] }
+
+    pub fn canon(&self, j: &Journal, place: usize) -> Canon { canon(j, self.entry(j, place)) }
+}

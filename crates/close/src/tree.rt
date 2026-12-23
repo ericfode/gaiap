@@ -1,0 +1,86 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::policy::Policy;
+use wire::R;
+use crate::frame::{At, Frame};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    Purpose,
+    Place,
+    Party,
+}
+
+pub struct Tree<'a> {
+    pub nodes: Vec<Node<'a>>,
+    parents: Vec<u32>,
+    of: Vec<usize>,
+    index: BTreeMap<&'a str, usize>,
+}
+
+pub struct Node<'a> {
+    pub name: &'a str,
+    pub listed: Option<usize>,
+    pub parent: Option<usize>,
+}
+
+impl Axis {
+    fn pick(self, at: At) -> &str {
+        match self {
+            Axis::Purpose => at.purpose,
+            Axis::Place => at.place,
+            Axis::Party => at.party,
+        }
+    }
+
+    fn listed<'a>(self, p: &'a Policy) -> Vec<(&'a str, Option<&'a str>)> {
+        match self {
+            Axis::Purpose => p.purposes.iter().map(|own| (own.id.as_str(), own.parent.as_deref())).collect(),
+            Axis::Place => p.places.iter().map(|own| (own.id.as_str(), own.parent.as_deref())).collect(),
+            Axis::Party => p.parties.iter().map(|own| (own.id.as_str(), None)).collect(),
+        }
+    }
+}
+
+impl<'a> Tree<'a> {
+    pub fn new(f: &Frame<'a>, axis: Axis) -> R<Tree<'a>> {
+        let listed = axis.listed(f.p);
+        let known: BTreeSet<&str> = listed.iter().map(|own| own.0).collect();
+        let mut others: BTreeSet<&str> = f.cells().map(|cell| axis.pick(f.at(cell))).collect();
+        others.extend(listed.iter().filter_map(|own| own.1));
+        others.remove("");
+        let mut under: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (at, (_, parent)) in listed.iter().enumerate() { under.entry(parent.unwrap_or("")).or_default().push(at); }
+        let below = |name: &str, parent: Option<usize>| -> Vec<Node<'a>> {
+            let own = under.get(name).into_iter().flatten().rev();
+            own.map(|at| Node { name: listed[*at].0, listed: Some(*at), parent }).collect()
+        };
+        let alone = |name: &'a str| Node { name, listed: None, parent: None };
+        let mut waiting = vec![alone("")];
+        waiting.extend(others.iter().rev().filter(|name| !known.contains(*name)).map(|name| alone(name)));
+        waiting.extend(below("", None));
+        let mut tree = Tree { nodes: Vec::new(), parents: Vec::new(), of: Vec::new(), index: BTreeMap::new() };
+        while let Some(node) = waiting.pop() {
+            let at = tree.nodes.len();
+            tree.parents.push(node.parent.unwrap_or(at) as u32);
+            tree.index.insert(node.name, at);
+            if !node.name.is_empty() { waiting.extend(below(node.name, Some(at))); }
+            tree.nodes.push(node);
+        }
+        let lost = listed.iter().find(|own| !tree.index.contains_key(own.0));
+        if let Some((name, _)) = lost { return Err(format!("{name} contains itself")); }
+        tree.of = f.cells().map(|cell| tree.index[axis.pick(f.at(cell))]).collect();
+        Ok(tree)
+    }
+
+    pub fn of(&self, cell: usize) -> usize { self.of[cell] }
+
+    pub fn find(&self, name: &str) -> Option<usize> { self.index.get(name).copied() }
+
+    pub fn up(&self, node: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::successors(Some(node), |at| self.nodes[*at].parent)
+    }
+
+    pub fn rolled(&self, direct: &[i128]) -> R<Vec<i128>> {
+        tally::rollup(direct, &self.parents).ok_or_else(|| "The amounts of a tree are too large".to_string())
+    }
+}

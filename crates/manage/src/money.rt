@@ -1,0 +1,65 @@
+use std::collections::BTreeMap;
+use ledger::write::big;
+use wire::{J, obj, s};
+use crate::facts::{Arrow, Facts, Lump};
+use crate::shape::{Row, count, list, maybe, name};
+use crate::worth::Shelves;
+
+const ARROWS: usize = 20;
+const LARGEST: usize = 5;
+
+pub fn trust(facts: &Facts) -> J {
+    let J::Obj(fields) = facts.trust().show() else { return J::Null };
+    let moved = big(facts.trust().received + facts.trust().paid);
+    J::Obj(fields.into_iter().filter(|field| field.0 != "paid").map(|field| if field.0 == "received" { ("moved".to_string(), moved.clone()) } else { field }).collect())
+}
+
+pub fn result(facts: &Facts, shelves: &Shelves) -> J {
+    let trust = facts.trust();
+    obj(vec![("status", s(trust.status())), ("result", big(facts.result)), ("repeats", big(facts.repeats)), ("once", big(facts.result - facts.repeats)), ("before", maybe(facts.before)), ("more", maybe(facts.before.map(|before| facts.result - before))),
+        ("credits", obj(vec![("start", big(facts.credits.start)), ("received", big(sum(facts, true))), ("paid", big(sum(facts, false))), ("unexplained", big(facts.credits.unexplained)), ("end", big(facts.credits.end)),
+            ("setAside", big(facts.aside)), ("reserve", count(facts.policy.reserve)), ("free", big(facts.free()))])),
+        ("owns", obj(vec![("start", big(facts.owns.start)), ("result", big(facts.result)), ("owners", big(facts.owners)), ("unexplained", big(facts.owns.unexplained)), ("end", big(facts.owns.end))])),
+        ("stock", obj(vec![("cost", big(shelves.cost)), ("brings", maybe(shelves.brings)), ("unknown", big(shelves.unknown))]))])
+}
+
+pub fn arrows<'a>(facts: &'a Facts, unit: &str, inward: bool) -> Vec<&'a Arrow> {
+    let apart = |word: &str| ["opening", "kept"].contains(&word) || unit == "cr" && word == "unexplained";
+    facts.arrows.iter().filter(|row| row.unit == unit && row.inward == inward && !apart(&row.word)).collect()
+}
+
+pub fn sum(facts: &Facts, inward: bool) -> i128 { arrows(facts, "cr", inward).iter().map(|row| row.amount).sum() }
+
+pub fn went(facts: &Facts, rows: usize) -> J {
+    let most = rows.min(ARROWS);
+    let side = |inward: bool| list(arrows(facts, "cr", inward).into_iter().map(|row| {
+        let ends = if inward { [("source", s(&row.word)), ("item", name(&row.item)), ("job", s(&row.job))] } else { [("job", s(&row.job)), ("use", s(&row.word)), ("item", name(&row.item))] };
+        Row { weight: row.amount, name: format!("{} {} {}", row.job, row.word, row.item), sums: vec![("amount", row.amount)], body: obj([ends.to_vec(), vec![("amount", big(row.amount)), ("count", count(row.count))]].concat()) }
+    }).collect(), most);
+    obj(vec![("credits", obj(vec![("in", side(true)), ("out", side(false))])), ("goods", J::Arr(largest(facts).iter().map(|item| good(facts, item, most)).collect()))])
+}
+
+fn largest(facts: &Facts) -> Vec<String> {
+    let mut sums: BTreeMap<&String, i128> = BTreeMap::new();
+    for (hand, lump) in &facts.hands { *sums.entry(&hand.item).or_default() += lump.cost; }
+    for (spot, shelf) in &facts.shelves { *sums.entry(&spot.0).or_default() += shelf.cost; }
+    for (item, cost) in &facts.gone { *sums.entry(item).or_default() += cost; }
+    let mut rows: Vec<(&String, i128)> = sums.into_iter().collect();
+    rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    rows.into_iter().take(LARGEST).map(|row| row.0.clone()).collect()
+}
+
+fn good(facts: &Facts, item: &str, most: usize) -> J {
+    let unit = format!("item:{item}");
+    let side = |inward: bool, word: &'static str| list(arrows(facts, &unit, inward).into_iter().map(|row| Row { weight: row.amount, name: format!("{} {}", row.job, row.word), sums: vec![("units", row.amount)],
+        body: obj(vec![(word, s(&row.word)), ("job", s(&row.job)), ("units", big(row.amount))]) }).collect(), most);
+    let end = |word: &str| big(facts.arrows.iter().filter(|row| row.unit == unit && row.word == word).map(|row| if row.inward == (word == "opening") { row.amount } else { -row.amount }).sum());
+    let mut hands: BTreeMap<(&String, &String), Lump> = BTreeMap::new();
+    for (hand, lump) in facts.hands.iter().filter(|(hand, _)| hand.item == item) {
+        let row = hands.entry((&hand.from, &hand.to)).or_default();
+        *row = Lump { units: row.units + lump.units, cost: row.cost + lump.cost };
+    }
+    let between = hands.into_iter().map(|((from, to), lump)| Row { weight: lump.units as i128, name: format!("{from} {to}"), sums: vec![("units", lump.units as i128), ("cost", lump.cost)],
+        body: obj(vec![("from", s(from)), ("to", s(to)), ("units", count(lump.units)), ("cost", big(lump.cost))]) }).collect();
+    obj(vec![("item", s(item)), ("start", end("opening")), ("in", side(true, "source")), ("between", list(between, most)), ("out", side(false, "use")), ("end", end("kept"))])
+}

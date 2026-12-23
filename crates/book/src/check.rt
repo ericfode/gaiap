@@ -1,0 +1,75 @@
+use ledger::model::{Journal, require};
+use wire::R;
+use crate::books::MOST;
+use crate::event::{Aim, Deed, Event, Line, Thing};
+use crate::words::{GAINS, KINDS, LANDS, YIELDS};
+
+pub fn sound(j: &Journal, e: &Event) -> R<()> {
+    let (d, kind) = (&e.deed, KINDS[e.kind].name);
+    require(stated(d) <= MOST, "These numbers add up to more than the books can keep")?;
+    require(d.total != Some(0), "A total is an amount above zero")?;
+    require(d.raws.iter().all(|raw| raw.amount > 0), "A measure is a number above zero")?;
+    match kind {
+        "gain" => {
+            let how = j.text(d.word);
+            require(GAINS.contains(&how), "").map_err(|_| format!("Nothing is gained as {how}"))?;
+            require(how == "contributed" || d.things.iter().all(|g| g.amount.is_none()), "What nobody paid for costs what its trip cost. Leave the amount out")?;
+        }
+        "gap" => {
+            require(["found", "missing", "given-up"].contains(&j.text(d.word)), "A gap is found, missing or given-up")?;
+            let bare = d.things.iter().all(|g| g.asset || g.units.is_none()) && d.cash.iter().all(|line| line.amount.is_none());
+            require(!e.forgets(j) || bare, "Giving up takes all that is still missing there. Say null")?;
+        }
+        "pay" => require(cash(j, &d.by) && !cash(j, &d.back), "A payment takes cash and gives it for something else")?,
+        "collect" => require(cash(j, &d.back) && !cash(j, &d.by), "A collection brings cash in from something else")?,
+        "apply" => require(d.by.iter().chain(&d.back).all(|line| j.text(line.account) != "asset:cash"), "Use pay or collect when cash moves")?,
+        "yield" => {
+            require(d.last != d.left.is_some_and(|left| left > 0), "Say either final or how much is left to come")?;
+            let strange = d.things.iter().map(|g| g.how).chain([d.word]).map(|how| j.text(how)).find(|how| !how.is_empty() && !YIELDS.contains(how));
+            require(strange.is_none(), "").map_err(|_| format!("Nothing comes out of a lot as {}", strange.unwrap_or("")))?;
+        }
+        "buy" => require(d.charges.iter().all(|line| lands(j, line)), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend")?,
+        "open" => require(d.balances.iter().all(|line| stands(j.text(line.account))), "Only money, claims and debts open")?,
+        "impair" => {
+            require(d.claims.iter().all(|line| claim(j.text(line.account))), "Only a claim can be written down this way")?;
+            require(d.things.iter().all(|g| g.amount.is_some()) && d.claims.iter().all(|line| line.amount.is_some()), "Say how much is written down")?;
+        }
+        _ => {}
+    }
+    let priced = ["open", "buy", "gain", "sell", "impair"].contains(&kind);
+    let silent = |g: &Thing| g.amount.is_none() && !g.blank;
+    require(priced || d.things.iter().all(silent), "The books work out this cost. Leave the amount out")?;
+    require(d.used.iter().chain(&d.give).chain(&d.makes).all(silent), "The books work out this cost. Leave the amount out")?;
+    require(["open", "gain"].contains(&kind) || d.things.iter().all(|g| !g.blank), "This needs a known amount")?;
+    require(kind == "yield" || d.things.iter().chain(&d.used).chain(&d.give).all(|g| g.how.is_none()), "Only what a lot yields says how it came")?;
+    require(!["buy", "sell"].contains(&kind) || d.things.len() + d.services.len() > 0, "Say what was bought or sold")?;
+    let shares = ["buy", "sell", "yield"].contains(&kind);
+    require(shares || d.things.iter().all(|g| g.weight.is_none()), "Only what shares an amount has a weight")?;
+    let some = d.things.iter().chain(&d.used).chain(&d.give).chain(&d.makes).all(|g| g.units.is_some_and(|units| units > 0));
+    require(kind == "count" || e.forgets(j) || some, "Goods need at least one unit")?;
+    let paid = d.cash.iter().all(|line| line.amount.is_some_and(|amount| amount > 0));
+    require(paid || ["close", "count"].contains(&kind) || e.forgets(j), "Cash needs a known amount above zero")?;
+    require(["void", "begin", "close", "yield"].contains(&kind) || says(d), "The event says nothing")
+}
+
+fn stated(d: &Deed) -> u128 {
+    let things = d.things.iter().chain(&d.used).chain(&d.give).chain(&d.makes);
+    let lines = d.balances.iter().chain(&d.services).chain(&d.charges).chain(&d.claims).chain(&d.by).chain(&d.back).chain(&d.into).chain(&d.cash);
+    let things: u128 = things.flat_map(|g| [g.units, g.amount, g.weight]).flatten().map(|part| part as u128).sum();
+    let lines: u128 = lines.flat_map(|line| [line.amount, line.weight]).flatten().map(|part| part as u128).sum();
+    let raws: u128 = d.raws.iter().map(|raw| raw.amount as u128).sum();
+    things + lines + raws + d.total.unwrap_or(0) as u128 + d.left.unwrap_or(0) as u128
+}
+
+fn cash(j: &Journal, lines: &[Line]) -> bool { lines.iter().all(|line| ["asset:cash", "asset:restricted"].contains(&j.text(line.account))) }
+
+fn lands(j: &Journal, line: &Line) -> bool { line.aim == Aim::Account && LANDS.contains(&j.text(line.word).split(':').next().unwrap_or("")) }
+
+fn stands(account: &str) -> bool { account != "asset:restricted" && (account.starts_with("asset:") || account.starts_with("liability:")) }
+
+fn claim(account: &str) -> bool { ["asset:receivable", "asset:lent", "asset:advance"].iter().any(|base| account.starts_with(base)) }
+
+fn says(d: &Deed) -> bool {
+    let things = d.things.len() + d.used.len() + d.makes.len() + d.raws.len() + d.balances.len() + d.claims.len();
+    things + d.services.len() + d.by.len() + d.into.len() + d.cash.len() > 0 || d.due.is_some() || d.terms.iter().any(|term| term.is_some())
+}

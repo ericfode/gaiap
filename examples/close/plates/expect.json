@@ -1,0 +1,56 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "trust": {
+    "gaps": 0,
+    "received": 240000,
+    "paid": 190000,
+    "share": 0
+   },
+   "result": {
+    "net": 120000,
+    "once": 0,
+    "prior": {
+     "then": {
+      "net": 70000
+     },
+     "now": {
+      "net": 70000
+     }
+    }
+   },
+   "performance/sales": {
+    "amount": 240000,
+    "prior": {
+     "then": 120000
+    }
+   },
+   "performance/cost-of-sales": {
+    "amount": 120000,
+    "prior": {
+     "then": 50000
+    }
+   },
+   "liquidity": {
+    "opening": 200000,
+    "operating": 120000,
+    "investing": -70000,
+    "closing": 250000,
+    "lowest": {
+     "amount": 80000
+    }
+   },
+   "position/plant": {
+    "opening": 410000,
+    "closing": 480000
+   },
+   "equity/opening": {
+    "amount": 610000
+   },
+   "equity/closing": {
+    "amount": 730000
+   }
+  }
+ }
+}

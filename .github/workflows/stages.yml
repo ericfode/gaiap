@@ -1,0 +1,112 @@
+name: Compiler stages 2 to 5
+
+on:
+  workflow_call:
+    inputs:
+      path:
+        description: Which first stage these stages start from
+        required: true
+        type: string
+      shares:
+        description: The runners that compile stage 2 side by side, as a JSON list of numbers from 1
+        required: true
+        type: string
+      fresh:
+        description: Start from nothing instead of from states that earlier runs kept
+        required: true
+        type: boolean
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  FRESH: ${{ inputs.fresh }}
+
+jobs:
+  interfaces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: ${{ inputs.path }}-interfaces
+          from: "${{ inputs.path }}-first"
+          job: interfaces
+
+  objects:
+    needs: interfaces
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        share: ${{ fromJSON(inputs.shares) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: ${{ inputs.path }}-objects-${{ matrix.share }}
+          from: "${{ inputs.path }}-interfaces"
+          job: objects ${{ matrix.share }}/${{ strategy.job-total }}
+
+  second:
+    needs: objects
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: ${{ inputs.path }}-second
+          from: "{${{ inputs.path }}-interfaces,${{ inputs.path }}-objects-*}"
+          job: second
+
+  third:
+    needs: second
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: ${{ inputs.path }}-third
+          from: "${{ inputs.path }}-second"
+          job: optimize 3
+
+  fourth:
+    needs: third
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: ${{ inputs.path }}-fourth
+          from: "${{ inputs.path }}-third"
+          job: optimize 4
+
+  fifth:
+    needs: fourth
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./toolchain/bootstrap
+        with:
+          name: ${{ inputs.path }}-fifth
+          from: "${{ inputs.path }}-fourth"
+          job: optimize 5

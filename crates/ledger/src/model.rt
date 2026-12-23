@@ -1,0 +1,253 @@
+use wire::{Index, R, mark};
+use crate::chart::{CHART, Class, Element, class, fits};
+
+pub const NONE: Sym = Sym(0);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Sym(pub u32);
+
+impl Sym {
+    pub fn is_none(self) -> bool { self.0 == 0 }
+    pub fn or(self, other: Sym) -> Sym { if self.0 == 0 { other } else { self } }
+}
+
+#[derive(Clone)]
+pub struct Names {
+    text: String,
+    ends: Vec<usize>,
+    index: Index,
+}
+
+impl Names {
+    pub fn new() -> Names {
+        let mut index = Index::new();
+        index.add(mark(""), 0);
+        Names { text: String::new(), ends: vec![0], index }
+    }
+
+    pub fn intern(&mut self, text: &str) -> Sym {
+        let mark = mark(text);
+        if let Some(at) = self.at(mark, text) { return Sym(at); }
+        let at = self.ends.len() as u32;
+        self.text.push_str(text);
+        self.ends.push(self.text.len());
+        self.index.add(mark, at);
+        Sym(at)
+    }
+
+    pub fn find(&self, text: &str) -> Option<Sym> { self.at(mark(text), text).map(|at| Sym(at)) }
+
+    pub fn text(&self, sym: Sym) -> &str {
+        let at = sym.0 as usize;
+        let from = if at == 0 { 0 } else { self.ends[at - 1] };
+        &self.text[from..self.ends[at]]
+    }
+
+    fn at(&self, mark: u32, text: &str) -> Option<u32> {
+        self.index.find(mark, |at| self.text(Sym(at)) == text)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Basis {
+    Observed,
+    Agreed,
+    Allocated,
+    Estimated,
+    Asserted,
+    Unexplained,
+}
+
+pub const BASES: [(&str, Basis); 6] = [
+    ("observed", Basis::Observed), ("agreed", Basis::Agreed), ("allocated", Basis::Allocated),
+    ("estimated", Basis::Estimated), ("asserted", Basis::Asserted), ("unexplained", Basis::Unexplained),
+];
+
+impl Basis {
+    pub fn name(self) -> &'static str { BASES[self as usize].0 }
+
+    pub fn named(text: &str) -> R<Basis> {
+        for (name, basis) in BASES {
+            if name == text { return Ok(basis); }
+        }
+        Err(format!("Unknown basis {text}"))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Dims {
+    pub place: Sym,
+    pub item: Sym,
+    pub lot: Sym,
+    pub purpose: Sym,
+    pub actor: Sym,
+    pub party: Sym,
+}
+
+pub const NOWHERE: Dims = Dims { place: NONE, item: NONE, lot: NONE, purpose: NONE, actor: NONE, party: NONE };
+
+impl Dims {
+    pub fn or(self, other: Dims) -> Dims {
+        Dims {
+            place: self.place.or(other.place), item: self.item.or(other.item), lot: self.lot.or(other.lot),
+            purpose: self.purpose.or(other.purpose), actor: self.actor.or(other.actor), party: self.party.or(other.party),
+        }
+    }
+
+    pub fn only(self, takes: &str) -> Dims {
+        let mut kept = NOWHERE;
+        for mark in takes.bytes() {
+            match mark {
+                b'p' => kept.place = self.place,
+                b'i' => kept.item = self.item,
+                b'l' => kept.lot = self.lot,
+                b'q' => kept.purpose = self.purpose,
+                b'a' => kept.actor = self.actor,
+                b'w' => kept.party = self.party,
+                _ => {}
+            }
+        }
+        kept
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Cell {
+    pub unit: Sym,
+    pub account: Sym,
+    pub at: Dims,
+}
+
+impl Cell {
+    fn mark(self) -> u32 {
+        let at = self.at;
+        let mut mixed = 0u64;
+        for sym in [self.unit, self.account, at.place, at.item, at.lot, at.purpose, at.actor, at.party] {
+            mixed = (mixed.rotate_left(5) ^ sym.0 as u64).wrapping_mul(0x9e3779b97f4a7c15);
+        }
+        (mixed >> 32) as u32
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Move {
+    pub amount: u64,
+    pub from: u32,
+    pub to: u32,
+    pub basis: Basis,
+    pub clears: Sym,
+}
+
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub id: Sym,
+    pub kind: Sym,
+    pub effective: Option<u64>,
+    pub observed: Option<u64>,
+    pub admitted: Option<u64>,
+    pub revision: u64,
+    pub corrects: Sym,
+    pub evidence: Vec<Sym>,
+    pub at: Dims,
+    pub moves: Vec<Move>,
+}
+
+pub struct Journal {
+    pub entity: String,
+    pub source: String,
+    pub epoch: String,
+    pub names: Names,
+    pub cells: Vec<Cell>,
+    pub classes: Vec<usize>,
+    pub entries: Vec<Entry>,
+    pub repeats: usize,
+    seen: Index,
+    numbers: Vec<u32>,
+    kinds: Vec<u16>,
+}
+
+pub fn require(ok: bool, message: &str) -> R<()> {
+    if ok { Ok(()) } else { Err(message.to_string()) }
+}
+
+pub fn valid(text: &str) -> bool {
+    !text.is_empty() && text.len() <= 192
+        && text.bytes().all(|c| c.is_ascii_alphanumeric() || b":_./-".contains(&c))
+}
+
+impl Journal {
+    pub fn new(entity: &str, source: &str, epoch: &str) -> Journal {
+        Journal {
+            entity: entity.to_string(), source: source.to_string(), epoch: epoch.to_string(),
+            names: Names::new(), cells: Vec::new(), classes: Vec::new(), entries: Vec::new(), repeats: 0,
+            seen: Index::new(), numbers: Vec::new(), kinds: Vec::new(),
+        }
+    }
+
+    pub fn cell(&mut self, unit: Sym, account: Sym, at: Dims) -> R<u32> {
+        let place = self.kind(account)?;
+        require(fits(CHART[place].element, self.names.text(unit)), "Account cannot hold this unit")?;
+        let key = Cell { unit, account, at: at.only(CHART[place].takes) };
+        let mark = key.mark();
+        if let Some(found) = self.seen.find(mark, |cell| self.cells[cell as usize] == key) { return Ok(found); }
+        let made = self.cells.len() as u32;
+        self.cells.push(key);
+        self.classes.push(place);
+        self.seen.add(mark, made);
+        Ok(made)
+    }
+
+    fn kind(&mut self, account: Sym) -> R<usize> {
+        let at = account.0 as usize;
+        if at < self.kinds.len() && self.kinds[at] != 0 { return Ok(self.kinds[at] as usize - 1); }
+        let found = class(self.names.text(account))?;
+        if at >= self.kinds.len() { self.kinds.resize(at + 1, 0); }
+        self.kinds[at] = found as u16 + 1;
+        Ok(found)
+    }
+
+    pub fn class(&self, cell: u32) -> &'static Class { &CHART[self.classes[cell as usize]] }
+
+    pub fn element(&self, cell: u32) -> Element { self.class(cell).element }
+
+    pub fn text(&self, sym: Sym) -> &str { self.names.text(sym) }
+
+    pub fn number(&self, id: Sym) -> Option<usize> {
+        let at = id.0 as usize;
+        if at < self.numbers.len() && self.numbers[at] != 0 { Some(self.numbers[at] as usize - 1) } else { None }
+    }
+
+    pub fn find(&self, id: Sym) -> Option<&Entry> { self.number(id).map(|at| &self.entries[at]) }
+
+    pub fn has(&self, id: Sym) -> bool { self.number(id).is_some() }
+
+    pub fn add(&mut self, entry: Entry) -> R<()> {
+        require(!entry.moves.is_empty(), "An entry needs a move")?;
+        for m in &entry.moves {
+            require(m.amount > 0, "A move needs a positive amount")?;
+            require(m.from != m.to, "A move needs two different cells")?;
+            require(self.cells[m.from as usize].unit == self.cells[m.to as usize].unit, "A move keeps its unit")?;
+        }
+        require(!self.has(entry.id), "Repeated entry identity")?;
+        let at = entry.id.0 as usize;
+        if at >= self.numbers.len() { self.numbers.resize(at + 1, 0); }
+        self.entries.push(entry);
+        self.numbers[at] = self.entries.len() as u32;
+        Ok(())
+    }
+
+    pub fn visible(&self, entry: &Entry, until: u64, known: u64) -> R<bool> {
+        let effective = entry.effective.ok_or_else(|| format!("{}: unknown economic time", self.text(entry.id)))?;
+        let admitted = entry.admitted.ok_or_else(|| format!("{}: unknown admission time", self.text(entry.id)))?;
+        Ok(effective <= until && admitted <= known)
+    }
+
+    pub fn balances(&self, until: u64, known: u64) -> R<Vec<i128>> {
+        let mut moves = Vec::new();
+        for entry in &self.entries {
+            if !self.visible(entry, until, known)? { continue; }
+            for m in &entry.moves { moves.push(posting::Move { amount: m.amount, from: m.from, to: m.to }); }
+        }
+        posting::balances(&moves, &vec![0i128; self.cells.len()]).ok_or_else(|| "A balance needs more than 128 bits".to_string())
+    }
+}

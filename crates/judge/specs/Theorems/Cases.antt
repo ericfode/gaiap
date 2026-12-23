@@ -1,0 +1,191 @@
+from Rattle.judge.specs.Evidence use Backed
+from Rattle.judge.specs.Files use
+    Amidst, Explained, Shares, beyond, counts_on, crew_in, dated, dated_as, has_stretch, loosened, needs_high, period_of, side,
+    sorted
+from Rattle.judge.specs.History use Every, Explains, History, any, claimed, some, total
+from Rattle.judge.specs.Looks use Dated, Dating, all_apart, apart, gap, last_pilot, stretched
+from Rattle.judge.specs.Reach use Below, ceiling, floor
+from Rattle.judge.specs.Readable use counts_in, last_used, or_zero, rising, rows_rise, sights_rise
+from Rattle.judge.specs.Slots use crew
+from Rattle.judge.specs.Theorems.Crews use joins, rows-fail
+from Rattle.judge.specs.Theorems.Dates use Ranked, Roomy
+from Rattle.judge.specs.Theorems.Joint use fits-backed
+from Rattle.judge.specs.Theorems.Looks use gap-some
+from Rattle.judge.specs.Theorems.Sides use Rooms, crew-lock, crew-named, inside-amidst, ranked-bridge, side-dated
+from Rattle.judge.specs.Theorems.Totals use every-any, every-map
+from Rattle.judge.types use Files, Look, Looks, Period, Row, Sight, Slot, Trouble, Trust
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], false, inl, inr, ltb, pos, refl, true, ℕ, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌,
+    ◌≤◌, ◌⊎◌
+from RattleIntegers.Proofs.Integer use integers
+from std.Path use subst, sym, ◌∙◌
+
+pub none-of : {A : Type 0} (test : A → Bool) (xs : List A) → any test xs ≡ false → Every (λ x. test x ≡ false) xs
+none-of _ [] _ = tt
+none-of test (x ∷ xs) none = (grind none, none-of test xs (grind none))
+
+pub roomy : (p : Period) (look : Look) → Roomy (loosened p true) look
+roomy p look =
+  let cases : (1 ≤ p.slack) ⊎ ((p.slack ≡ 0) × (p.until ≤ p.after + 2)) ⊎ (p.after + 3 ≤ p.until) = omega in
+  elim cases [
+      inl some ↦ inl (grind some)
+    | inr rest ↦ elim rest [ inl (none, short) ↦ inl (grind (none, short)) | inr long ↦ inr (inl long) ]
+  ]
+
+pub rooms : (files : Files) → Rooms (period_of files) files.pilots
+rooms files = go (has_stretch files.pilots) refl
+  where
+    exact : (look : Look) → stretched look ≡ false → look.last ≤ look.sure
+    exact look narrow = grind narrow
+    go : (stretch : Bool) → has_stretch files.pilots ≡ stretch → Rooms (loosened files.period stretch) files.pilots
+    go false none =
+      every-map files.pilots (none-of (λ pilot. any stretched pilot.looks) files.pilots none) (λ pilot narrow.
+        every-map pilot.looks (none-of stretched pilot.looks narrow) (λ look here. inr (inr (exact look here))))
+    go true _ =
+      every-map files.pilots (every-any files.pilots) (λ pilot _.
+        every-map pilot.looks (every-any pilot.looks) (λ look _. roomy files.period look))
+
+pub dating-rises : (looks : List Look) (sights : List Sight) (first from : ℕ) → from ≤ first → apart first looks ≡ true → Dating looks sights
+    → sights_rise from sights ≡ true
+dating-rises [] [] _ _ _ _ _ = refl
+dating-rises [] (_ ∷ _) _ _ _ _ none = absurd none
+dating-rises (_ ∷ _) [] _ _ _ _ none = absurd none
+dating-rises (look ∷ looks) (sight ∷ sights) first from low order (sure, last, _, _, rest) =
+  let parts : (first ≤ look.sure) × (apart (look.last + gap look looks) looks ≡ true) = (grind order, grind order) in
+  let more = dating-rises looks sights (look.last + gap look looks) (sight.at + 1) (omega (last, gap-some look looks)) parts.1 rest in
+  let here : from ≤ sight.at = omega (low, parts.0, sure) in
+  grind (here, more)
+
+pub dated-rises : (pilots : List Looks) (rows : List Row) (least : ℕ) → all_apart least pilots ≡ true → Dated pilots rows
+    → rows_rise least rows ≡ true
+dated-rises [] [] _ _ _ = refl
+dated-rises [] (_ ∷ _) _ _ none = absurd none
+dated-rises (_ ∷ _) [] _ _ none = absurd none
+dated-rises (pilot ∷ pilots) (row ∷ rows) least order (same, dating, dated) =
+  let parts : (least ≤ pilot.who) × (apart 0 pilot.looks ≡ true) × (all_apart (pilot.who + 1) pilots ≡ true) = (grind order, grind order, grind order) in
+  let here = dating-rises pilot.looks row.sights 0 0 omega parts.1 dating in
+  let more = subst (λ who. rows_rise (who + 1) rows ≡ true) (sym same) (dated-rises pilots rows (pilot.who + 1) parts.2 dated) in
+  let low : least ≤ row.who = omega (same, parts.0) in
+  grind (low, here, more)
+
+pub dated-last : (pilots : List Looks) (rows : List Row) → Dated pilots rows → last_used rows ≡ last_pilot pilots
+dated-last [] [] _ = refl
+dated-last [] (_ ∷ _) none = absurd none
+dated-last (_ ∷ _) [] none = absurd none
+dated-last (_ ∷ pilots) (_ ∷ rows) (same, _, dated) = grind (same, dated-last pilots rows dated)
+
+pub dating-counts : (looks : List Look) (sights : List Sight) → Dating looks sights
+    → total (λ sight. or_zero sight.count) sights ≡ total (λ look. or_zero look.count) looks
+dating-counts [] [] _ = refl
+dating-counts [] (_ ∷ _) none = absurd none
+dating-counts (_ ∷ _) [] none = absurd none
+dating-counts (look ∷ looks) (sight ∷ sights) (_, _, same, _, rest) =
+  let here : or_zero sight.count ≡ or_zero look.count = grind same in
+  omega (here, dating-counts looks sights rest)
+
+pub dated-counts : (pilots : List Looks) (rows : List Row) → Dated pilots rows → counts_in rows ≡ counts_on pilots
+dated-counts [] [] _ = refl
+dated-counts [] (_ ∷ _) none = absurd none
+dated-counts (_ ∷ _) [] none = absurd none
+dated-counts (pilot ∷ pilots) (row ∷ rows) (_, dating, dated) =
+    omega (dating-counts pilot.looks row.sights dating, dated-counts pilots rows dated)
+
+pub in-order : (files : Files) → sorted files ≡ true → (all_apart 0 files.pilots ≡ true) × (rising files.metric files.lists ≡ true)
+in-order files order = (grind order, grind order)
+
+pub crew-last : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
+    → last_used rows ≡ false
+crew-last _ _ [] _ _ _ = refl
+crew-last p trust (row ∷ rows) least slots fine =
+  let split = joins p trust least row rows slots fine in
+  let more = crew-last p trust rows (row.who + 1) split.1 split.4 in
+  let name = crew-named p trust least row rows slots fine in
+  grind (name, more)
+
+pub case-crew : (files : Files) (rows : List Row) (history : History) → all_apart 0 files.pilots ≡ true → last_pilot files.pilots ≡ false
+    → Dated files.pilots rows → Explains files.metric (period_of files) files.trust rows history
+    → (slots : List Slot) × (crew (period_of files) files.trust 0 rows ≡ Ok slots)
+case-crew files rows history order unused dated explains = go (crew (period_of files) files.trust 0 rows) refl
+  where
+    go : (found : Result (List Slot) Trouble) → crew (period_of files) files.trust 0 rows ≡ found
+        → (slots : List Slot) × (crew (period_of files) files.trust 0 rows ≡ Ok slots)
+    go (Ok slots) is = (slots, is)
+    go (Err trouble) is = elim (rows-fail (dated_as files rows) trouble is) [
+        inl disorder ↦ absurd (grind (dated-rises files.pilots rows 0 order dated, disorder.1))
+      | inr rest ↦ elim rest [
+            inl large ↦ absurd (grind (dated-last files.pilots rows dated, unused, large.1))
+          | inr never ↦ absurd (never.1 history explains)
+        ]
+    ]
+
+abbrev pub Sided : Files → (rows : List Row) → (lows highs : List Slot) → Type 0
+Sided files rows lows highs =
+    (slots : List Slot) × (crew (period_of files) files.trust 0 rows ≡ Ok slots) × (crew_in files false ≡ Ok lows)
+      × (crew_in files true ≡ Ok highs) × Ranked lows slots highs
+
+pub case-sides : (files : Files) (rows : List Row) (history : History) → all_apart 0 files.pilots ≡ true → last_pilot files.pilots ≡ false
+    → Dated files.pilots rows → Explains files.metric (period_of files) files.trust rows history
+    → (lows highs : List Slot) × Sided files rows lows highs
+case-sides files rows history order unused dated explains =
+  let (slots, fine) = case-crew files rows history order unused dated explains in
+  let (lows, highs, one, two, ranked) =
+        crew-lock (period_of files) files.trust files.pilots rows 0 slots order (rooms files) dated fine in
+  (lows, highs, (slots, fine, one, two, ranked))
+
+pub ok-same : (one other : List Slot) (found : Result (List Slot) Trouble) → found ≡ Ok one → found ≡ Ok other → one ≡ other
+ok-same one other found first second = grind (first, second)
+
+pub crews-unused : (files : Files) (high : Bool) (slots : List Slot) → all_apart 0 files.pilots ≡ true → crew_in files high ≡ Ok slots
+    → last_pilot files.pilots ≡ false
+crews-unused files high slots order fine =
+  let p = period_of files in
+  sym (dated-last files.pilots (side p high files.pilots) (side-dated p high files.pilots 0 order))
+    ∙ crew-last p files.trust (side p high files.pilots) 0 slots fine
+
+pub crews-ranked : (files : Files) (lows highs : List Slot) → all_apart 0 files.pilots ≡ true → crew_in files false ≡ Ok lows
+    → crew_in files true ≡ Ok highs → Ranked lows lows highs
+crews-ranked files lows highs order one two =
+  let p = period_of files in
+  let (ones, twos, first, second, ranked) = crew-lock p files.trust files.pilots (side p false files.pilots) 0 lows order (rooms files)
+        (side-dated p false files.pilots 0 order) one in
+  let low : ones ≡ lows = ok-same ones lows (crew_in files false) first one in
+  let high : twos ≡ highs = ok-same twos highs (crew_in files true) second two in
+  subst (λ found. Ranked found lows highs) low (subst (λ found. Ranked ones lows found) high ranked)
+
+pub explained-shares : (files : Files) (lows highs : List Slot) (rows : List Row) (history : History) → all_apart 0 files.pilots ≡ true
+    → crew_in files false ≡ Ok lows → crew_in files true ≡ Ok highs → Explained files (rows, history)
+    → Shares files lows highs (pos (claimed files.metric (period_of files) history))
+explained-shares files lows highs rows history order one two (dated, fits) =
+  let amount = pos (claimed files.metric (period_of files) history) in
+  let (ones, twos, (slots, fine, first, second, ranked)) =
+        case-sides files rows history order (crews-unused files false lows order one) dated fits.counter in
+  let backed = fits-backed (dated_as files rows) history slots fits fine in
+  let amidst = inside-amidst files.trust ones slots twos amount ranked backed.0 in
+  let low : ones ≡ lows = ok-same ones lows (crew_in files false) first one in
+  let high : twos ≡ highs = ok-same twos highs (crew_in files true) second two in
+  (subst (λ found. Amidst files.trust found highs amount) low (subst (λ found. Amidst files.trust ones found amount) high amidst), backed.1)
+
+abbrev pub Told_by : Files → (high : Bool) → (amount : ℕ) → Type 0
+Told_by files high amount =
+    (slots : List Slot) × (crew_in files high ≡ Ok slots) × Backed (dated files high) slots (pos amount)
+
+pub shares-backed : (files : Files) (lows highs : List Slot) (amount : ℕ) → all_apart 0 files.pilots ≡ true
+    → crew_in files false ≡ Ok lows → crew_in files true ≡ Ok highs → Shares files lows highs (pos amount)
+    → Told_by files (needs_high files.trust (crew_in files false) amount) amount
+shares-backed files lows highs amount order one two ((least, most), lists) =
+    subst (λ found. Told_by files (needs_high files.trust found amount) amount) (sym one) (go (ceiling files.trust lows) refl)
+  where
+    go : (room : Option ℕ) → ceiling files.trust lows ≡ room → Told_by files (beyond room amount) amount
+    go None is = (lows, one, ((least, rw is tt), lists))
+    go (Some high) is = above (ltb high amount) refl
+      where
+        above : (test : Bool) → ltb high amount ≡ test → Told_by files test amount
+        above false under =
+          let below : amount ≤ high = grind under in
+          (lows, one, ((least, rw is (omega (below, integers))), lists))
+        above true over =
+          let more : high < amount = grind over in
+          let bridge : Below (Some high) (floor files.trust highs) =
+                subst (λ found. Below found (floor files.trust highs)) is
+                    (ranked-bridge files.trust lows lows highs (crews-ranked files lows highs order one two)) in
+          (highs, two, ((omega (bridge, more, integers), most), lists))

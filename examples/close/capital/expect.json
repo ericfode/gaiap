@@ -1,0 +1,62 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "result": {
+    "net": -1000
+   },
+   "result/groups/finance": {
+    "amount": -1000
+   },
+   "equity/closing": {
+    "amount": 375000
+   },
+   "liquidity": {
+    "financing": 125000,
+    "investing": -30000,
+    "closing": 196000,
+    "free": 151000,
+    "restricted": 45000
+   },
+   "position/borrowings": {
+    "closing": 50000
+   },
+   "position/interest-due": {
+    "closing": 1000
+   },
+   "position/plant": {
+    "closing": 230000
+   },
+   "funds/treasury|hall-fund": {
+    "opening": 0,
+    "received": 75000,
+    "paid": 30000,
+    "closing": 45000
+   },
+   "instruments/share:lantern-a": {
+    "opening": 1000,
+    "issued": 500,
+    "transferred": 100,
+    "closing": 1500,
+    "outstanding": 1500,
+    "holders": 3
+   },
+   "outsiders": {
+    "netAssets": 375000,
+    "shares": 1500,
+    "held": 800,
+    "amount": 200000
+   },
+   "open/owed-by-us|borrowings|liability:borrowed|loan-1": {
+    "amount": 50000,
+    "dueMs": 2592000000,
+    "late": 0
+   },
+   "jobs/hall-1": {
+    "kind": "build",
+    "cost": 30000
+   },
+   "questions/0": null
+  }
+ }
+}

@@ -1,0 +1,46 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Lines ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.views.crate.needs use
+    lines-gather-loop-i-init-goal, lines-gather-loop-i-preserved-goal,
+    lines-gather-overflow_add-deref_mut-goal, lines-gather-returns-then-weight-clause-answered-goal
+from Rattle.posting.specs.Theorems.Cells use valued
+from Rattle.views.specs.Theorems.Lines use blank-line, line-posted, total-blank, total-posted
+from RattleGenerated.Prelude use pos, ◌%◌, ◌+◌, ◌≡◌
+from RattleIntegers.Proofs.Integer use integers
+from RattleLanguage.Target use address_space
+from std.Path use refl
+
+pub lines-gather-loop-i-init {𝓁} : lines-gather-loop-i-init-goal {𝓁}
+lines-gather-loop-i-init known =
+    (known.vec!from_zero-totals.ensures.len,
+      λ line. grind (integers, blank-line known.args.count line),
+      λ line. grind (integers, blank-line known.args.count line),
+      grind (integers, total-blank known.args.count),
+      omega, omega, (λ it. it, λ it. it))
+
+pub lines-gather-returns-then-weight-clause-answered {𝓁} : lines-gather-returns-then-weight-clause-answered-goal {𝓁}
+lines-gather-returns-then-weight-clause-answered known = (λ some. absurd (some refl), λ good _.
+    let lines = drop_next known.args.lines.now known.loop-i.i known.element-lines.is in
+    let amounts = drop_next known.args.amounts.now known.loop-i.i known.element-amounts.is in
+    grind integers)
+
+pub lines-gather-overflow_add-deref_mut {𝓁} : lines-gather-overflow_add-deref_mut-goal {𝓁}
+lines-gather-overflow_add-deref_mut known =
+    grind (integers, valued (pos 0) known.loop-i.totals known.line.result, known.loop-i.invariant.2 known.line.result)
+
+pub lines-gather-loop-i-preserved {𝓁} : lines-gather-loop-i-preserved-goal {𝓁}
+lines-gather-loop-i-preserved known =
+    let next : (known.loop-i.i + 1) % address_space known.target ≡ known.loop-i.i + 1 = grind in
+    let lines = drop_next known.args.lines.now known.loop-i.i known.element-lines.is in
+    let amounts = drop_next known.args.amounts.now known.loop-i.i known.element-amounts.is in
+    let posted = line-posted known.loop-i.totals known.line.result known.element-amounts.value {value = known.element-value.value} grind in
+    let whole = total-posted known.loop-i.totals known.line.result known.element-amounts.value {value = known.element-value.value} grind in
+    rw next (grind,
+      λ line. grind (integers, posted line, known.loop-i.invariant.1 line),
+      λ line. grind (integers, posted line, known.loop-i.invariant.2 line),
+      grind integers,
+      grind integers,
+      grind integers,
+      grind)

@@ -1,0 +1,136 @@
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.digest.crate.proofs.Encodings use same_pair
+from Rattle.digest.crate.proofs.Joins use
+    bound_some, built_parts, built_sized, built_tip, either_way, joined_amount, joined_hash, joined_sized, mapped_some,
+    sized_back, sized_front
+from Rattle.digest.crate.proofs.Readings use reading_fork, reading_shut, reading_tip
+from Rattle.digest.specs.Claims use
+    After, AllSized, Apart, Found, HashedBuilding, HashedReading, Joins, Placed, Sized, amount, nodes_of, total
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use
+    Node, Opened, Shape, built, first, first_at, fork, is_near, joined, leaf_count, pair_bytes, reading, tip, when_done
+from native.Bool use eqb
+from native.List use drop, get_elem?, length, take, take-append-drop
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub first_parts : (nodes : List Node) {found : Node × List Node} → first nodes ≡ some found →
+    nodes ≡ found.0 ∷ found.1
+first_parts [] same = absurd grind_qf
+first_parts (node ∷ rest) same = cc
+
+placed_first : (from : ℕ) (next : Opened) (rest : List Opened) (test : Bool) {found : Node × List Opened} →
+    eqb next.at from ≡ test → cond test (some (next.node, rest)) none ≡ some found →
+    (next.at ≡ from) × (next.node ≡ found.0) × (rest ≡ found.1)
+placed_first from next rest false is same = absurd grind_qf
+placed_first from next rest true is same = (grind, cc, cc)
+
+pub first_at_parts : (from : ℕ) (opened : List Opened) {found : Node × List Opened} → first_at from opened ≡ some found →
+    (next : Opened) × (opened ≡ next ∷ found.1) × (next.at ≡ from) × (next.node ≡ found.0)
+first_at_parts from [] same = absurd grind_qf
+first_at_parts from (next ∷ rest) same =
+    let parts = placed_first from next rest (eqb next.at from) refl same in
+    (next, ap (λ list. next ∷ list) parts.2, parts.0, parts.1)
+
+pub reading_far_parts : (whole : Shape) (from : ℕ) (opened : List Opened) (shut : List Node) {found : Found} →
+    is_near (from + leaf_count whole) opened ≡ false → reading whole from opened shut ≡ some found →
+    (opened ≡ found.1) × (shut ≡ found.0 ∷ found.2)
+reading_far_parts whole from opened shut {found} far same =
+    let parts = mapped_some (first shut) _ (sym (reading_shut whole from opened shut far) ∙ same) in
+    let node : parts.0.0 ≡ found.0 = ap (λ (found : Found). found.0) parts.2 in
+    let rest : parts.0.1 ≡ found.2 = ap (λ (found : Found). found.2) parts.2 in
+    (ap (λ (found : Found). found.1) parts.2,
+        first_parts shut parts.1 ∙ ap (λ node. node ∷ parts.0.1) node ∙ ap (λ list. found.0 ∷ list) rest)
+
+pub reading_tip_parts : (from : ℕ) (opened : List Opened) (shut : List Node) {found : Found} →
+    is_near (from + 1) opened ≡ true → reading tip from opened shut ≡ some found →
+    (next : Opened) × (opened ≡ next ∷ found.1) × (next.at ≡ from) × (next.node ≡ found.0) × (shut ≡ found.2)
+reading_tip_parts from opened shut {found} near same =
+    let parts = mapped_some (first_at from opened) _ (sym (reading_tip from opened shut near) ∙ same) in
+    let node : parts.0.0 ≡ found.0 = ap (λ (found : Found). found.0) parts.2 in
+    let rest : parts.0.1 ≡ found.1 = ap (λ (found : Found). found.1) parts.2 in
+    let next = first_at_parts from opened parts.1 in
+    (next.0, next.1 ∙ ap (λ list. next.0 ∷ list) rest, next.2, next.3 ∙ node, ap (λ (found : Found). found.2) parts.2)
+
+pub reading_fork_parts : (left right : Shape) (from : ℕ) (opened : List Opened) (shut : List Node) {found : Found} →
+    is_near (from + leaf_count (fork left right)) opened ≡ true → reading (fork left right) from opened shut ≡ some found →
+    (l r : Found) × (reading left from opened shut ≡ some l)
+    × (reading right (from + leaf_count left) l.1 l.2 ≡ some r) × (joined l.0 r.0 ≡ some found.0)
+    × (r.1 ≡ found.1) × (r.2 ≡ found.2)
+reading_fork_parts left right from opened shut near same =
+    let l = bound_some (reading left from opened shut) _ (sym (reading_fork left right from opened shut near) ∙ same) in
+    let r = bound_some (reading right (from + leaf_count left) l.0.1 l.0.2) _ l.2 in
+    let node = mapped_some (joined l.0.0 r.0.0) _ r.2 in
+    (l.0, r.0, l.1, r.1, node.1 ∙ ap some (ap (λ (found : Found). found.0) node.2),
+        ap (λ (found : Found). found.1) node.2, ap (λ (found : Found). found.2) node.2)
+
+pub reading_amount : (whole : Shape) (from : ℕ) (opened : List Opened) (shut : List Node) (i : ℕ) {found : Found} →
+    reading whole from opened shut ≡ some found →
+    total i (nodes_of opened) + total i shut ≡ amount i found.0 + (total i (nodes_of found.1) + total i found.2)
+reading_amount tip from opened shut i {found} same = elim (either_way (is_near (from + 1) opened)) [
+      | inl near ↦
+          let parts = reading_tip_parts from opened shut near same in
+          rw (parts.1, parts.4, ← parts.3) omega
+      | inr far ↦
+          let parts = reading_far_parts tip from opened shut far same in
+          rw (parts.0, parts.1) omega
+    ]
+reading_amount (fork left right) from opened shut i {found} same =
+    elim (either_way (is_near (from + leaf_count (fork left right)) opened)) [
+      | inl near ↦
+          let parts = reading_fork_parts left right from opened shut near same in
+          let l = parts.0 in
+          let r = parts.1 in
+          let front = reading_amount left from opened shut i parts.2 in
+          let back = reading_amount right (from + leaf_count left) l.1 l.2 i parts.3 in
+          let sum = joined_amount l.0 r.0 i parts.4 in
+          rw (← parts.5, ← parts.6) (omega (front, back, sum))
+      | inr far ↦
+          let parts = reading_far_parts (fork left right) from opened shut far same in
+          rw (parts.0, parts.1) omega
+    ]
+
+pub reading_sized : (whole : Shape) (from : ℕ) (opened : List Opened) (shut : List Node) {found : Found} →
+    AllSized (nodes_of opened) → AllSized shut → reading whole from opened shut ≡ some found →
+    Sized found.0 × AllSized (nodes_of found.1) × AllSized found.2
+reading_sized tip from opened shut {found} seen closed same = elim (either_way (is_near (from + 1) opened)) [
+      | inl near ↦
+          let parts = reading_tip_parts from opened shut near same in
+          let all = rw parts.1 at seen in
+          (rw parts.3 at all.0, all.1, rw parts.4 at closed)
+      | inr far ↦
+          let parts = reading_far_parts tip from opened shut far same in
+          let all = rw parts.1 at closed in
+          (all.0, rw parts.0 at seen, all.1)
+    ]
+reading_sized (fork left right) from opened shut {found} seen closed same =
+    elim (either_way (is_near (from + leaf_count (fork left right)) opened)) [
+      | inl near ↦
+          let parts = reading_fork_parts left right from opened shut near same in
+          let l = parts.0 in
+          let r = parts.1 in
+          let front = reading_sized left from opened shut seen closed parts.2 in
+          let back = reading_sized right (from + leaf_count left) l.1 l.2 front.1 front.2 parts.3 in
+          (joined_sized l.0 r.0 front.0 back.0 parts.4, rw parts.5 at back.1, rw parts.6 at back.2)
+      | inr far ↦
+          let parts = reading_far_parts (fork left right) from opened shut far same in
+          let all = rw parts.1 at closed in
+          (all.0, rw parts.0 at seen, all.1)
+    ]
+
+pub after : {A : Type 0} (found : Option A) (Holds : A → Type 0) {at : A} → found ≡ some at → Holds at →
+    After found Holds
+after found Holds same holds = rw same holds
+
+pub joins : (one other : Option Node) {left right : Node} → one ≡ some left → other ≡ some right →
+    Joins one other (pair_bytes left right)
+joins one other first second = rw (first, second) refl
+
+pub nothing_left : (found : Option Found) {node : Node} → when_done found ≡ some node → found ≡ some (node, [], [])
+nothing_left none same = absurd grind_qf
+nothing_left (some (node, [], [])) same = cc
+nothing_left (some (_, [], _ ∷ _)) same = absurd grind_qf
+nothing_left (some (_, _ ∷ _, _)) same = absurd grind_qf

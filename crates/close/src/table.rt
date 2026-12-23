@@ -1,0 +1,81 @@
+use ledger::model::Journal;
+use ledger::policy::Policy;
+use wire::R;
+use crate::cash;
+use crate::claims;
+use crate::cuts::Cut;
+use crate::equity;
+use crate::frame::Frame;
+use crate::gaps;
+use crate::hours;
+use crate::jobs;
+use crate::outcomes;
+use crate::questions;
+use crate::statement::{self, Source};
+use crate::tree::Axis;
+use crate::view::{Past, View};
+pub use crate::cash::Credits;
+pub use crate::claims::Claim;
+pub use crate::counts::{Counts, Spot};
+pub use crate::equity::{Net, Result};
+pub use crate::frame::At;
+pub use crate::gaps::{Gap, Shelf};
+pub use crate::goods::Goods;
+pub use crate::hours::Hours;
+pub use crate::jobs::Job;
+pub use crate::outcomes::Outcome;
+pub use crate::questions::Question;
+pub use crate::trust::{Counted, Trust};
+
+pub struct Table<'a> {
+    pub trust: Trust,
+    pub result: Result,
+    pub before: Option<Result>,
+    pub credits: Credits,
+    pub net: Net,
+    pub goods: Goods<'a>,
+    pub gaps: Vec<Gap<'a>>,
+    pub counts: Counts<'a>,
+    pub claims: Vec<Claim<'a>>,
+    pub jobs: Vec<Job<'a>>,
+    pub hours: Vec<Hours<'a>>,
+    pub outcomes: Vec<Outcome<'a>>,
+    pub questions: Vec<Question<'a>>,
+    pub(crate) purposes: Cut<'a>,
+    pub(crate) places: Cut<'a>,
+    pub(crate) parties: Cut<'a>,
+}
+
+pub fn read<'a>(j: &'a Journal, p: &'a Policy) -> R<Table<'a>> {
+    statement::table(j, p, 5, 25, &Source::default()).map(|made| made.0)
+}
+
+impl<'a> Table<'a> {
+    pub(crate) fn gather(f: &Frame<'a>, now: &View, past: Option<&Past>) -> R<Table<'a>> {
+        let goods = Goods::gather(f, now)?;
+        let mut gaps = gaps::gather(f, now);
+        gaps::price(&mut gaps, &goods)?;
+        let counts = Counts::gather(f, now, &goods.costs, &gaps);
+        let purposes = Cut::new(f, now, past, Axis::Purpose)?;
+        let mut table = Table {
+            trust: Trust::new(f, now, &gaps, &counts)?,
+            result: Result::new(f, now),
+            before: past.map(|past| Result::new(f, &past.now)),
+            credits: cash::credits(f, now),
+            net: equity::net(f, now),
+            claims: claims::gather(f, now)?,
+            jobs: jobs::gather(f, now, &goods.costs),
+            hours: hours::gather(f, now, &goods.costs)?,
+            outcomes: outcomes::gather(f, now, past, &purposes)?,
+            questions: Vec::new(),
+            places: Cut::new(f, now, past, Axis::Place)?,
+            parties: Cut::new(f, now, past, Axis::Party)?,
+            purposes,
+            goods,
+            gaps,
+            counts,
+        };
+        table.questions = questions::gather(f, now, &table);
+        Ok(table)
+    }
+}

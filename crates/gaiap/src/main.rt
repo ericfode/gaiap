@@ -1,0 +1,47 @@
+#![dialect(Rust)]
+
+mod probe;
+
+use wire::{R, file};
+
+const USAGE: &str = "Use one of
+  import   Events, from the rows of ecdysis
+  book     The journal, from events and a policy
+  journal  The journal again, checked and in one form
+  report   One page for the one who decides
+  wheel    Does what is left over make the next turn larger?
+  value    What goods bring, and what they take to get
+  close    The statement: position, performance, cash
+  flows    Where everything came from, and where it went
+  verify   Our numbers beside the public counters
+  seal     A number to publish, and proof of any part later
+  tally    The proven arithmetic, for tests";
+
+fn cli(args: &[String]) -> R<String> {
+    let rest = if args.len() > 1 { &args[2..] } else { args };
+    match if args.len() > 1 { args[1].as_str() } else { "" } {
+        "import" => intake::cli(rest),
+        "journal" if rest.len() == 1 => Ok(ledger::write::journal(&ledger::read::journal(&file(&rest[0])?)?)),
+        "book" => book::cli(rest),
+        "close" => close::cli(rest),
+        "flows" => flow::cli(rest),
+        "value" => value::cli(rest),
+        "wheel" => wheel::cli(rest),
+        "report" => manage::cli(rest),
+        "seal" => seal::cli(rest),
+        "verify" => attest::cli(rest),
+        "tally" => probe::cli(rest),
+        _ => Err(USAGE.to_string()),
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    match cli(&args) {
+        Ok(text) => print!("{text}"),
+        Err(e) => {
+            eprintln!("GAIAP: {e}");
+            std::process::exit(1);
+        }
+    }
+}

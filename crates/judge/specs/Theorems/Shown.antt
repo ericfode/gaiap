@@ -1,0 +1,58 @@
+from Rattle.judge.specs.History use Every, History, counter, glance, glances, if_asked, observe
+from Rattle.judge.types use Row, Sight
+from RattleGenerated.Prelude use List, None, Option, Some, [], refl, ℕ, ◌∷◌, ◌≡◌
+from std.Path use ap
+
+abbrev pub Shows : (metric who : ℕ) → History → Sight → Type 0
+Shows metric who history sight =
+    (history.member who sight.at ≡ sight.since)
+      × ((count : ℕ) → sight.count ≡ Some count → counter metric who sight.at history ≡ count)
+
+abbrev pub Shown : (metric : ℕ) → History → List Row → Type 0
+Shown metric history rows = Every (λ row. Every (Shows metric row.who history) row.sights) rows
+
+pub asked-same : (count : Option ℕ) (now : ℕ) → if_asked count now ≡ count → (seen : ℕ) → count ≡ Some seen → now ≡ seen
+asked-same None _ _ _ some = absurd (grind some)
+asked-same (Some _) _ is _ some = grind (is, some)
+
+pub same-asked : (count : Option ℕ) (now : ℕ) → ((seen : ℕ) → count ≡ Some seen → now ≡ seen) → if_asked count now ≡ count
+same-asked None _ _ = refl
+same-asked (Some seen) _ same = ap Some (same seen refl)
+
+pub glance-shows : (metric who : ℕ) (history : History) (sight : Sight) → glance metric who history sight ≡ sight → Shows metric who history sight
+glance-shows metric who history sight is =
+  (ap (λ seen. seen.since) is, asked-same sight.count (counter metric who sight.at history) (ap (λ seen. seen.count) is))
+
+pub shows-glance : (metric who : ℕ) (history : History) (sight : Sight) → Shows metric who history sight → glance metric who history sight ≡ sight
+shows-glance metric who history sight shows =
+  let one : if_asked sight.count (counter metric who sight.at history) ≡ sight.count =
+        same-asked sight.count (counter metric who sight.at history) shows.1 in
+  grind (one, shows.0)
+
+pub glances-shown : (metric who : ℕ) (history : History) (sights : List Sight) → glances metric who history sights ≡ sights
+    → Every (Shows metric who history) sights
+glances-shown _ _ _ [] _ = tt
+glances-shown metric who history (sight ∷ sights) is =
+  let split : (glance metric who history sight ≡ sight) × (glances metric who history sights ≡ sights) = grind is in
+  (glance-shows metric who history sight split.0, glances-shown metric who history sights split.1)
+
+pub shown-glances : (metric who : ℕ) (history : History) (sights : List Sight) → Every (Shows metric who history) sights
+    → glances metric who history sights ≡ sights
+shown-glances _ _ _ [] _ = refl
+shown-glances metric who history (sight ∷ sights) (here, rest) =
+  let one = shows-glance metric who history sight here in
+  let two = shown-glances metric who history sights rest in
+  grind (one, two)
+
+pub observed : (metric : ℕ) (history : History) (rows : List Row) → observe metric history rows ≡ rows → Shown metric history rows
+observed _ _ [] _ = tt
+observed metric history (row ∷ rows) is =
+  let split : (glances metric row.who history row.sights ≡ row.sights) × (observe metric history rows ≡ rows) = grind is in
+  (glances-shown metric row.who history row.sights split.0, observed metric history rows split.1)
+
+pub shown-observed : (metric : ℕ) (history : History) (rows : List Row) → Shown metric history rows → observe metric history rows ≡ rows
+shown-observed _ _ [] _ = refl
+shown-observed metric history (row ∷ rows) (here, rest) =
+  let one = shown-glances metric row.who history row.sights here in
+  let two = shown-observed metric history rows rest in
+  grind (one, two)

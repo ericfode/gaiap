@@ -1,0 +1,31 @@
+from Rattle.judge.specs.Ranges use Holds
+from Rattle.judge.specs.Verdicts use Agreeing, Differing, Exact, Means
+from Rattle.judge.types use Bounded, Contradicted, Range, Undetermined, Verdict, Verified
+from RattleGenerated.Prelude use ℤ
+from std.Path use ◌∙◌
+
+pub agreeing-moved : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range says : Range) → Exact Fits claim range
+    → Agreeing (Holds range) (λ amount. amount) says → Agreeing Fits claim says
+agreeing-moved Fits claim range says exact (amount, inside, agrees) =
+  let there = exact.1 amount inside in (there.0, there.1, rw there.2 agrees)
+
+pub differing-moved : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range says : Range) → Exact Fits claim range
+    → Differing (Holds range) (λ amount. amount) says → Differing Fits claim says
+differing-moved Fits claim range says exact (amount, inside, differs) =
+  let there = exact.1 amount inside in (there.0, there.1, rw there.2 differs)
+
+pub means-moved : {H : Type 0} (Fits : H → Type 0) (claim : H → ℤ) (range before says : Range) (verdict : Verdict)
+    → Exact Fits claim range → Means (Holds range) (λ amount. amount) before says verdict → Means Fits claim before says verdict
+means-moved Fits claim range before says Verified exact (agrees, forced) =
+    (agreeing-moved Fits claim range says exact agrees, λ history fits. forced (claim history) (exact.0 history fits))
+means-moved Fits claim range before says Contradicted exact (differs, never) =
+    (differing-moved Fits claim range says exact differs, λ history fits. never (claim history) (exact.0 history fits))
+means-moved Fits claim range before says Bounded exact (agrees, differs, (amount, possible, out)) =
+    (agreeing-moved Fits claim range says exact agrees, differing-moved Fits claim range says exact differs,
+     (amount, possible, λ history fits is. out (claim history) (exact.0 history fits) is))
+means-moved Fits claim range before says Undetermined exact (agrees, differs, silent) =
+    (agreeing-moved Fits claim range says exact agrees, differing-moved Fits claim range says exact differs,
+     λ amount possible.
+       let same = silent amount possible in
+       let there = exact.1 same.0 same.1 in
+       (there.0, there.1, there.2 ∙ same.2))

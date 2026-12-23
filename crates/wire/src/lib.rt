@@ -1,0 +1,15 @@
+#![dialect(Rust)]
+
+mod index;
+mod sheet;
+mod tree;
+
+pub use index::{Index, mark};
+pub use sheet::{Items, Sheet, View};
+pub use tree::{J, n, obj, parse, quote, s};
+
+pub type R<T> = Result<T, String>;
+
+pub fn file(path: &str) -> R<String> {
+    std::fs::read_to_string(path).map_err(|_| format!("Cannot read {path}"))
+}

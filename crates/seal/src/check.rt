@@ -1,0 +1,339 @@
+use std::collections::{BTreeMap, BTreeSet};
+use digest::books::{Part, Post, booked, groups, laid, postings};
+use digest::shown::{Shown, Slot, shown};
+use digest::tree::{Node, Opened, ahead, grow};
+use ledger::chart::{CHART, class, fits};
+use ledger::model::{BASES, Entry, Journal, valid};
+use ledger::read::natural;
+use wire::{J, R, parse, s};
+use crate::books::{CELL, LINE, UNIT};
+use crate::canon::{Canon, HEAD, STEP, Stage, canon, cell, end, known, line, named, salt, stage, sums};
+use crate::face::Seen;
+use crate::head::{self, Head};
+use crate::names::Names;
+use crate::sample::moved;
+use crate::show;
+use crate::words::{hash, node, nodes, place};
+
+pub struct Row {
+    pub unit: String,
+    pub line: String,
+    pub cell: String,
+    pub node: Node,
+}
+
+pub struct Span {
+    pub path: String,
+    pub from: u128,
+    pub to: u128,
+    pub entry: usize,
+    pub step: usize,
+    pub side: u8,
+}
+
+pub struct Full {
+    pub entry: Entry,
+    pub form: Canon,
+    key: [u8; 32],
+    stage: Stage,
+}
+
+pub struct Checked {
+    pub head: Head,
+    pub alone: bool,
+    pub lines: Vec<Row>,
+    pub cells: Vec<Row>,
+    pub units: Vec<String>,
+    pub journal: Journal,
+    pub full: BTreeMap<usize, Full>,
+    pub seen: BTreeMap<usize, Seen>,
+    pub posted: bool,
+    pub spans: Vec<Span>,
+    pub names: Names,
+    growth: Option<Vec<Node>>,
+}
+
+impl Full {
+    pub fn stage(&self) -> &'static str { self.stage.name() }
+}
+
+struct Walk<'a> {
+    journal: &'a Journal,
+    full: &'a BTreeMap<usize, Full>,
+    used: BTreeSet<(usize, usize, u8)>,
+    lines: Vec<Row>,
+    cells: Vec<Row>,
+    units: Vec<String>,
+    spans: Vec<Span>,
+    names: Names,
+}
+
+pub fn check(text: &str) -> R<Checked> {
+    let doc = parse(text)?;
+    let format = doc.at("format")?.text()?;
+    if format == head::FORMAT { return sealed(&doc); }
+    if format != show::FORMAT { return Err("Expected a gaiap-seal/1 or a gaiap-disclosure/1".to_string()); }
+    doc.only(&["format", "seal", "journal", "books"])?;
+    let own = doc.at("seal")?;
+    own.only(&head::FIELDS)?;
+    let head = Head::read(own)?;
+    let mut journal = Journal::new(&head.entity, &head.source, &head.epoch);
+    let (mut full, mut seen, mut names) = (BTreeMap::new(), BTreeMap::new(), Names::default());
+    if !doc.at("journal")?.is_null() { entries(doc.at("journal")?, &head, &mut journal, &mut full, &mut seen, &mut names)?; }
+    let books = doc.at("books")?;
+    if books.is_null() && seen.is_empty() { return Err("The file shows nothing that is under the seal".to_string()); }
+    let mut walk = Walk::new(&journal, &full, names);
+    if !books.is_null() { walk.books(books, &head).map_err(|e| head.doubt(e))?; }
+    let posted = !walk.used.is_empty();
+    if posted { walk.complete()?; }
+    let (lines, cells, units, spans, names) = (walk.lines, walk.cells, walk.units, walk.spans, walk.names);
+    Ok(Checked { head, alone: false, lines, cells, units, journal, full, seen, posted, spans, names, growth: None })
+}
+
+fn sealed(doc: &J) -> R<Checked> {
+    let mut fields = head::FIELDS.to_vec();
+    fields.extend(["books", "growth"]);
+    doc.only(&fields)?;
+    let head = Head::read(doc)?;
+    let journal = Journal::new(&head.entity, &head.source, &head.epoch);
+    let full = BTreeMap::new();
+    let mut walk = Walk::new(&journal, &full, Names::default());
+    walk.books(doc.at("books")?, &head).map_err(|e| head.doubt(e))?;
+    let growth = if doc.at("growth")?.is_null() { None } else { Some(nodes(doc, "growth")?) };
+    if growth.is_some() != head.prior.is_some() { return Err("A seal names a prior seal exactly when it carries growth nodes".to_string()); }
+    let (lines, cells, units, names) = (walk.lines, walk.cells, walk.units, walk.names);
+    Ok(Checked { head, alone: true, lines, cells, units, journal, full, seen: BTreeMap::new(), posted: false, spans: Vec::new(), names, growth })
+}
+
+impl Checked {
+    pub fn line(&self, path: &Option<String>) -> Option<&Node> {
+        let (unit, line) = path.as_ref()?.split_once('|')?;
+        self.lines.iter().find(|x| x.unit == unit && x.line == line).map(|x| &x.node)
+    }
+
+    pub fn closed_postings(&self) -> u128 {
+        let mut left = self.head.postings as u128;
+        for row in &self.lines { if self.units.contains(&row.unit) { left -= row.node.sums[0]; } }
+        left
+    }
+
+    pub fn follows(&self, prior: &Checked) -> R<()> {
+        let (now, old) = (&self.head, &prior.head);
+        if now.prior != Some(old.seal()) { return Err("The seal names another prior seal".to_string()); }
+        if now.entity != old.entity || now.source != old.source || now.epoch != old.epoch { return Err("The prior seal is about other books".to_string()); }
+        if old.known > now.known { return Err("The prior seal knew more than this one".to_string()); }
+        let nodes = self.growth.as_ref().ok_or("The seal carries no growth nodes")?;
+        match grow(old.entries, now.entries, nodes) {
+            Some((before, after)) if before == old.journal_root() && after == now.journal_root() => Ok(()),
+            _ => Err("The journal under the seal does not start with the journal under the prior seal".to_string()),
+        }
+    }
+}
+
+fn entries(row: &J, head: &Head, j: &mut Journal, full: &mut BTreeMap<usize, Full>, seen: &mut BTreeMap<usize, Seen>, names: &mut Names) -> R<()> {
+    row.only(&["entries", "shut"])?;
+    let shut = nodes(row, "shut")?;
+    let mut opened = Vec::new();
+    for item in row.at("entries")?.list()? {
+        let at = place(item, "at")?;
+        if item.get("entry").is_some() {
+            let one = whole(item, head, j)?;
+            let form = canon(j, &one.entry);
+            let time = known(&one.entry).ok_or_else(|| format!("{}: no time says when it was known", form.slots[0]))?;
+            if time > head.known { return Err(format!("{}: known after the seal", form.slots[0])); }
+            names.entry(at, &form.slots[0], Some(time))?;
+            opened.push(Shown { at, moves: form.moves as u32, evidence: form.evidence as u32, slots: form.open(&one.key) });
+            seen.insert(at, Seen::of(at, &form));
+            full.insert(at, one);
+        } else {
+            let (one, view) = part(item, at)?;
+            names.entry(at, &view.id(), view.known())?;
+            opened.push(one);
+            seen.insert(at, view);
+        }
+    }
+    if !shown(head.entries, &head.journal_root(), &opened, &shut) {
+        return Err(head.doubt("The disclosed entries are not under the seal at the stated places".to_string()));
+    }
+    for one in seen.values() {
+        if let Some(first) = one.corrects() {
+            if !first.is_empty() && !names.holds(first) { return Err(format!("{} corrects {first}, which is not disclosed", one.id())); }
+        }
+    }
+    Ok(())
+}
+
+fn whole(item: &J, head: &Head, j: &mut Journal) -> R<Full> {
+    item.only(&["at", "key", "entry"])?;
+    let key = hash(item.at("key")?.text()?).map_err(|e| format!("key: {e}"))?;
+    let row = item.at("entry")?;
+    let id = j.names.intern(ledger::read::name(row, "id")?);
+    let entry = ledger::read::entry(j, id, row).map_err(|e| format!("{}: {}", j.text(id), e))?;
+    j.add(entry.clone()).map_err(|e| format!("{}: {}", j.text(id), e))?;
+    if !ledger::write::row(j, &entry).same(row) { return Err(format!("{}: the file says more than was sealed. Write the entry as the program does", j.text(id))); }
+    let form = canon(j, &entry);
+    let stage = stage(entry.effective, entry.admitted, head.from, head.to);
+    Ok(Full { entry, form, key, stage })
+}
+
+fn part(item: &J, at: usize) -> R<(Shown, Seen)> {
+    item.only(&["at", "moves", "evidence", "slots"])?;
+    let (moves, evidence) = (place(item, "moves")?, place(item, "evidence")?);
+    if moves == 0 || moves > u32::MAX as usize || evidence > u32::MAX as usize { return Err(format!("Entry at {at}: impossible number of moves or references")); }
+    let rows = item.at("slots")?.list()?;
+    if rows.len() != HEAD + STEP * moves + evidence { return Err(format!("Entry at {at}: {} slots do not fit {moves} moves and {evidence} references", rows.len())); }
+    let (mut slots, mut values) = (Vec::with_capacity(rows.len()), Vec::with_capacity(rows.len()));
+    for (i, row) in rows.iter().enumerate() {
+        if let J::Str(text) = row {
+            slots.push(Slot::Shut(hash(text)?));
+            values.push(None);
+            continue;
+        }
+        row.only(&["salt", "value"])?;
+        let value = row.at("value")?.text()?;
+        if !proper(i, moves, value) { return Err(format!("Entry at {at}: {} cannot be {value}", named(i, moves))); }
+        slots.push(Slot::Open(hash(row.at("salt")?.text()?)?, value.as_bytes().to_vec()));
+        values.push(Some(value.to_string()));
+    }
+    Ok((Shown { at, moves: moves as u32, evidence: evidence as u32, slots }, Seen { place: at, moves, values }))
+}
+
+fn proper(index: usize, moves: usize, value: &str) -> bool {
+    let number = natural(&s(value));
+    match index {
+        0 | 1 => return valid(value),
+        2 | 3 | 4 => return value.is_empty() || number.is_ok(),
+        5 => return matches!(number, Ok(n) if n > 0),
+        _ => {}
+    }
+    if index < HEAD { return value.is_empty() || valid(value); }
+    if index >= HEAD + STEP * moves { return valid(value); }
+    match (index - HEAD) % STEP {
+        0 => valid(value),
+        1 => matches!(number, Ok(n) if n > 0),
+        2 => BASES.iter().any(|b| b.0 == value),
+        4 | 11 => valid(value) && class(value).is_ok(),
+        _ => value.is_empty() || valid(value),
+    }
+}
+
+impl<'a> Walk<'a> {
+    fn new(journal: &'a Journal, full: &'a BTreeMap<usize, Full>, names: Names) -> Walk<'a> {
+        Walk { journal, full, used: BTreeSet::new(), lines: Vec::new(), cells: Vec::new(), units: Vec::new(), spans: Vec::new(), names }
+    }
+
+    fn books(&mut self, row: &J, head: &Head) -> R<()> {
+        row.only(&["opened", "shut"])?;
+        let root = self.level(row, UNIT, "", "", head.units)?;
+        if root == head.ledger_root() { Ok(()) } else { Err("The books do not give the sealed ledger".to_string()) }
+    }
+
+    fn level(&mut self, row: &J, kind: u8, unit: &str, line: &str, count: usize) -> R<Node> {
+        let (mut opened, mut starts) = (Vec::new(), Vec::new());
+        let within = match kind { UNIT => String::new(), LINE => unit.to_string(), _ => format!("{unit}|{line}") };
+        for child in row.at("opened")?.list()? {
+            let name = child.at("name")?.text()?;
+            self.names.part(&within, place(child, "at")?, name)?;
+            starts.push(self.spans.len());
+            opened.push(self.group(child, kind, unit, line, name)?);
+        }
+        let shut = nodes(row, "shut")?;
+        let whole = groups(kind, count, &opened, &shut).ok_or_else(|| torn(if kind == UNIT { "the units" } else { unit }, count))?;
+        if kind == CELL {
+            starts.push(self.spans.len());
+            for (i, sums) in before(count, &laid(kind, &opened), &shut)?.iter().enumerate() {
+                let more = moved(sums)?;
+                for span in &mut self.spans[starts[i]..starts[i + 1]] { (span.from, span.to) = (plus(span.from, more)?, plus(span.to, more)?); }
+            }
+        }
+        Ok(whole)
+    }
+
+    fn group(&mut self, row: &J, kind: u8, unit: &str, line: &str, name: &str) -> R<Part> {
+        let (unit, line) = match kind { UNIT => (name, ""), LINE => (unit, name), _ => (unit, line) };
+        titled(kind, unit, line, name)?;
+        let (at, parts) = (place(row, "at")?, place(row, "parts")?);
+        let inner = if row.get("root").is_some() {
+            row.only(&["at", "name", "parts", "root"])?;
+            node(row.at("root")?)?
+        } else {
+            row.only(&["at", "name", "parts", "opened", "shut"])?;
+            if kind == CELL { self.posts(row, unit, line, name, parts)? } else { self.level(row, kind - 1, unit, line, parts)? }
+        };
+        if kind == UNIT {
+            if inner.sums[1] != inner.sums[2] || inner.sums[3] != inner.sums[4] { return Err(format!("{unit}: what moved in is not what moved out")); }
+            if row.get("shut").is_some() && row.at("shut")?.list()?.is_empty() { self.units.push(unit.to_string()); }
+        } else {
+            let kept = Row { unit: unit.to_string(), line: line.to_string(), cell: if kind == CELL { name.to_string() } else { String::new() }, node: inner };
+            if kind == LINE { self.lines.push(kept); } else { self.cells.push(kept); }
+        }
+        Ok(Part { at, parts: parts as u64, name: name.as_bytes().to_vec(), inner })
+    }
+
+    fn posts(&mut self, row: &J, unit: &str, group: &str, name: &str, parts: usize) -> R<Node> {
+        let mut opened = Vec::new();
+        for child in row.at("opened")?.list()? {
+            child.only(&["at", "entry", "move", "side"])?;
+            let (at, entry, step) = (place(child, "at")?, place(child, "entry")?, place(child, "move")?);
+            let side = match child.at("side")?.text()? { "from" => 0, "to" => 1, _ => return Err("A side is from or to".to_string()) };
+            let own = self.full.get(&entry).ok_or_else(|| format!("{unit} {name}: a posting of entry {entry}, which is not disclosed in full"))?;
+            let m = own.entry.moves.get(step).ok_or_else(|| format!("{}: no move {step}", own.form.slots[0]))?;
+            let held = end(m, side);
+            let right = unit == self.journal.text(self.journal.cells[held as usize].unit) && name == cell(self.journal, held)
+                && group == line(self.journal.class(held), own.stage);
+            if !right { return Err(format!("{}: move {step} is booked under {unit} {group} {name}, not where the entry says", own.form.slots[0])); }
+            if !self.used.insert((entry, step, side)) { return Err(format!("{}: move {step} is booked twice", own.form.slots[0])); }
+            opened.push(Post { at, salt: salt(&own.key, own.form.posting(step, side)), entry: entry as u64, step: step as u32, side,
+                sums: sums(own.stage, side, m.amount) });
+        }
+        let shut = nodes(row, "shut")?;
+        let whole = postings(parts, &opened, &shut).ok_or_else(|| torn(name, parts))?;
+        for (one, sums) in opened.iter().zip(before(parts, &booked(&opened), &shut)?) {
+            let from = moved(&sums)?;
+            self.spans.push(Span { path: format!("{unit}|{group}"), from, to: plus(from, moved(&one.sums)?)?,
+                entry: one.entry as usize, step: one.step as usize, side: one.side });
+        }
+        Ok(whole)
+    }
+
+    fn complete(&self) -> R<()> {
+        for (at, own) in self.full {
+            for step in 0..own.entry.moves.len() {
+                for side in [0, 1] {
+                    if !self.used.contains(&(*at, step, side)) {
+                        return Err(format!("{}: the books do not show both ends of move {step}", own.form.slots[0]));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn torn(what: &str, count: usize) -> String {
+    format!("{what}: the opened and closed parts do not make one tree of {count}, or their sums pass 2^128")
+}
+
+fn before(count: usize, opened: &[Opened], shut: &[Node]) -> R<Vec<[u128; 5]>> {
+    ahead(count, opened, shut).ok_or_else(|| "The sums pass 2^128".to_string())
+}
+
+fn plus(one: u128, other: u128) -> R<u128> { one.checked_add(other).ok_or_else(|| "The sums pass 2^128".to_string()) }
+
+fn titled(kind: u8, unit: &str, line: &str, name: &str) -> R<()> {
+    let aside = line == "undated" || line == "later";
+    match kind {
+        UNIT => if valid(name) { Ok(()) } else { Err("Invalid unit".to_string()) },
+        LINE => {
+            let fits = |c: &ledger::chart::Class| crate::canon::line(c, Stage::During) == name && fits(c.element, unit);
+            if aside || CHART.iter().any(fits) { Ok(()) } else { Err(format!("{unit}: the chart has no line {name}")) }
+        }
+        _ => {
+            let parts: Vec<&str> = name.split('|').collect();
+            if parts.len() != 7 || parts[1..].iter().any(|p| !p.is_empty() && !valid(p)) { return Err(format!("{name}: malformed cell")); }
+            let own = &CHART[class(parts[0])?];
+            if !fits(own.element, unit) { return Err(format!("{name}: the account cannot hold {unit}")); }
+            if aside || crate::canon::line(own, Stage::During) == line { Ok(()) } else { Err(format!("{unit} {name}: the chart puts this account in another line than {line}")) }
+        }
+    }
+}

@@ -1,0 +1,19 @@
+#[total]
+pub fn clear(open: &[u64], asked: u64) -> (Vec<u64>, u64)
+    ensures exact { result.0 ≡ specs.filled asked open.now }
+    ensures rest { result.1 ≡ asked - specs.sum open.now }
+    ensures whole { specs.sum result.0 + result.1 ≡ asked }
+    ensures capped { specs.Each (λ part one. part ≤ one) result.0 open.now }
+    ensures enough { asked ≤ specs.sum open.now → specs.sum result.0 ≡ asked }
+    ensures short { specs.sum open.now ≤ asked → result.0 ≡ open.now }
+    ensures ordered { specs.InOrder result.0 open.now }
+{
+    let mut parts = Vec::new();
+    let mut left = asked;
+    for &one in open {
+        let part = if one < left { one } else { left };
+        parts.push(part);
+        left -= part;
+    }
+    (parts, left)
+}

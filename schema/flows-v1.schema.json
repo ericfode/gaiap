@@ -1,0 +1,327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GAIAP flows 1: where everything came from and went, and the trail of one amount",
+  "oneOf": [{"$ref": "#/$defs/flows"}, {"$ref": "#/$defs/trace"}],
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[A-Za-z0-9:_./-]{1,192}$"},
+    "text": {"type": "string", "minLength": 1},
+    "count": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+    "signed": {"type": "string", "pattern": "^(0|-?[1-9][0-9]*)$"},
+    "unit": {"type": "string", "pattern": "^(cr|ms|tokens|micro_usd|(item|unpriced):[A-Za-z0-9:_./-]+)$"},
+    "key": {"type": "string", "pattern": "^[^,]+,[^,]+,[^,]+,[^,]*,[^,]*,[^,]*$"},
+    "word": {"anyOf": [{"$ref": "#/$defs/name"}, {"type": "null"}]},
+    "says": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+    "whole": {"anyOf": [{"$ref": "#/$defs/count"}, {"type": "null"}]},
+    "sum": {"anyOf": [{"$ref": "#/$defs/signed"}, {"type": "null"}]},
+    "entries": {"type": "array", "items": {"$ref": "#/$defs/name"}, "maxItems": 8, "uniqueItems": true},
+    "names": {"type": "array", "items": {"$ref": "#/$defs/name"}},
+    "period": {
+      "type": "object", "additionalProperties": false, "required": ["fromMs", "toMs", "knownByMs"],
+      "properties": {"fromMs": {"$ref": "#/$defs/count"}, "toMs": {"$ref": "#/$defs/count"}, "knownByMs": {"$ref": "#/$defs/count"}}
+    },
+    "rest": {"type": "object", "additionalProperties": false, "required": ["count", "cr"], "properties": {"count": {"$ref": "#/$defs/count"}, "cr": {"$ref": "#/$defs/signed"}}},
+    "rest-ms": {"type": "object", "additionalProperties": false, "required": ["count", "ms"], "properties": {"count": {"$ref": "#/$defs/count"}, "ms": {"$ref": "#/$defs/signed"}}},
+    "rest-amount": {
+      "type": "object", "additionalProperties": false, "required": ["count", "amount"],
+      "properties": {"count": {"$ref": "#/$defs/count"}, "amount": {"$ref": "#/$defs/signed"}}
+    },
+    "part": {
+      "type": "object", "additionalProperties": false, "required": ["units", "unpriced", "cost"],
+      "properties": {"units": {"$ref": "#/$defs/signed"}, "unpriced": {"$ref": "#/$defs/signed"}, "cost": {"$ref": "#/$defs/signed"}}
+    },
+    "gaps": {
+      "type": "object", "additionalProperties": false, "required": ["creditsFound", "creditsMissing", "goodsFound", "goodsMissing", "olderExplained"],
+      "properties": {
+        "creditsFound": {"$ref": "#/$defs/signed"}, "creditsMissing": {"$ref": "#/$defs/signed"}, "goodsFound": {"$ref": "#/$defs/signed"},
+        "goodsMissing": {"$ref": "#/$defs/signed"},
+        "olderExplained": {"$ref": "#/$defs/signed"}
+      }
+    },
+    "went": {
+      "type": "object", "additionalProperties": false, "required": ["unit", "from", "to", "what", "job", "amount", "count", "entries"],
+      "properties": {
+        "unit": {"$ref": "#/$defs/unit"}, "from": {"$ref": "#/$defs/name"}, "to": {"$ref": "#/$defs/name"}, "what": {"$ref": "#/$defs/word"},
+        "job": {"$ref": "#/$defs/word"}, "amount": {"$ref": "#/$defs/count"}, "count": {"$ref": "#/$defs/count"}, "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "line": {
+      "type": "object", "additionalProperties": false, "required": ["name", "what", "amount", "count", "entries"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"}, "what": {"$ref": "#/$defs/word"}, "amount": {"$ref": "#/$defs/signed"}, "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "placed": {
+      "type": "object", "additionalProperties": false, "required": ["name", "what", "place", "amount", "count", "entries"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"}, "what": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"}, "amount": {"$ref": "#/$defs/signed"},
+        "count": {"$ref": "#/$defs/count"}, "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "got": {
+      "type": "object", "additionalProperties": false, "required": ["how", "item", "units", "unpriced"],
+      "properties": {"how": {"$ref": "#/$defs/name"}, "item": {"$ref": "#/$defs/name"}, "units": {"$ref": "#/$defs/signed"}, "unpriced": {"$ref": "#/$defs/signed"}}
+    },
+    "sold": {
+      "type": "object", "additionalProperties": false, "required": ["item", "units", "unpriced", "cost", "received"],
+      "properties": {
+        "item": {"$ref": "#/$defs/word"}, "units": {"$ref": "#/$defs/signed"}, "unpriced": {"$ref": "#/$defs/signed"}, "cost": {"$ref": "#/$defs/signed"},
+        "received": {"$ref": "#/$defs/signed"}
+      }
+    },
+    "metric": {
+      "type": "object", "additionalProperties": false, "required": ["metric", "achieved", "goal"],
+      "properties": {"metric": {"$ref": "#/$defs/name"}, "achieved": {"$ref": "#/$defs/sum"}, "goal": {"$ref": "#/$defs/whole"}}
+    },
+    "job": {
+      "type": "object", "additionalProperties": false,
+      "required": [
+        "id", "parent", "title", "level", "aim", "verdict", "because", "received", "costs", "lost", "result", "found", "missing", "stock", "work", "equipment", "got",
+        "sold", "reached", "pilots"
+      ],
+      "properties": {
+        "id": {"$ref": "#/$defs/word"}, "parent": {"$ref": "#/$defs/word"}, "title": {"$ref": "#/$defs/text"},
+        "level": {"enum": ["initiative", "project", "order", "standing", null]},
+        "aim": {"enum": ["earn", "make", "move", "build", "defend", "serve", "explore", "support", null]},
+        "verdict": {"enum": ["earns", "costs", "feeds", "serves", "unfinished", "unknown"]}, "because": {"$ref": "#/$defs/text"},
+        "received": {"type": "array", "items": {"$ref": "#/$defs/line"}}, "costs": {"type": "array", "items": {"$ref": "#/$defs/line"}},
+        "lost": {"type": "array", "items": {"$ref": "#/$defs/line"}}, "result": {"$ref": "#/$defs/signed"}, "found": {"$ref": "#/$defs/signed"},
+        "missing": {"$ref": "#/$defs/signed"}, "stock": {"$ref": "#/$defs/signed"}, "work": {"$ref": "#/$defs/signed"}, "equipment": {"$ref": "#/$defs/signed"},
+        "got": {"type": "array", "items": {"$ref": "#/$defs/got"}}, "sold": {"type": "array", "items": {"$ref": "#/$defs/sold"}},
+        "reached": {"type": "array", "items": {"$ref": "#/$defs/metric"}}, "pilots": {"$ref": "#/$defs/count"}
+      }
+    },
+    "handed": {
+      "type": "object", "additionalProperties": false, "required": ["from", "to", "item", "place", "units", "unpriced", "cost", "count", "entries"],
+      "properties": {
+        "from": {"$ref": "#/$defs/word"}, "to": {"$ref": "#/$defs/word"}, "item": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"},
+        "units": {"$ref": "#/$defs/signed"}, "unpriced": {"$ref": "#/$defs/signed"}, "cost": {"$ref": "#/$defs/signed"}, "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "hours": {
+      "type": "object", "additionalProperties": false, "required": ["job", "ship", "kind", "state", "ms"],
+      "properties": {
+        "job": {"$ref": "#/$defs/word"}, "ship": {"$ref": "#/$defs/word"}, "kind": {"$ref": "#/$defs/word"},
+        "state": {"enum": ["work", "travel", "wait", "idle", "offline"]}, "ms": {"$ref": "#/$defs/count"}
+      }
+    },
+    "took": {
+      "type": "object", "additionalProperties": false, "required": ["how", "from", "item", "place", "units", "unpriced", "cost", "count", "entries"],
+      "properties": {
+        "how": {"$ref": "#/$defs/name"}, "from": {"$ref": "#/$defs/word"}, "item": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"},
+        "units": {"$ref": "#/$defs/signed"}, "unpriced": {"$ref": "#/$defs/signed"}, "cost": {"$ref": "#/$defs/signed"}, "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "gave": {
+      "type": "object", "additionalProperties": false, "required": ["item", "place", "units", "unpriced", "cost", "received", "sold", "passed", "lost", "missing", "held"],
+      "properties": {
+        "item": {"$ref": "#/$defs/name"}, "place": {"$ref": "#/$defs/word"}, "units": {"$ref": "#/$defs/signed"}, "unpriced": {"$ref": "#/$defs/signed"},
+        "cost": {"$ref": "#/$defs/signed"}, "received": {"$ref": "#/$defs/signed"}, "sold": {"$ref": "#/$defs/part"}, "passed": {"$ref": "#/$defs/part"},
+        "lost": {"$ref": "#/$defs/part"}, "missing": {"$ref": "#/$defs/part"}, "held": {"$ref": "#/$defs/part"}
+      }
+    },
+    "lot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "job", "ship", "begunMs", "endedMs", "route", "received", "costs", "lost", "result", "holds", "took", "gave"],
+      "properties": {
+        "id": {"$ref": "#/$defs/name"}, "kind": {"enum": ["run", "job", "build", "parcel"]}, "job": {"$ref": "#/$defs/word"}, "ship": {"$ref": "#/$defs/word"},
+        "begunMs": {"$ref": "#/$defs/count"}, "endedMs": {"$ref": "#/$defs/whole"}, "route": {"$ref": "#/$defs/names"},
+        "received": {"type": "array", "items": {"$ref": "#/$defs/placed"}}, "costs": {"type": "array", "items": {"$ref": "#/$defs/placed"}},
+        "lost": {"type": "array", "items": {"$ref": "#/$defs/placed"}}, "result": {"$ref": "#/$defs/signed"}, "holds": {"$ref": "#/$defs/signed"},
+        "took": {"type": "array", "items": {"$ref": "#/$defs/took"}}, "gave": {"type": "array", "items": {"$ref": "#/$defs/gave"}}
+      }
+    },
+    "shelf": {
+      "type": "object", "additionalProperties": false, "required": ["item", "place", "lot", "units", "unpriced", "cost", "job", "used", "by", "sinceMs", "last"],
+      "properties": {
+        "item": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"}, "lot": {"$ref": "#/$defs/word"}, "units": {"$ref": "#/$defs/count"},
+        "unpriced": {"$ref": "#/$defs/count"}, "cost": {"$ref": "#/$defs/whole"}, "job": {"$ref": "#/$defs/word"}, "used": {"$ref": "#/$defs/signed"},
+        "by": {"$ref": "#/$defs/word"}, "sinceMs": {"$ref": "#/$defs/count"}, "last": {"$ref": "#/$defs/name"}
+      }
+    },
+    "asset": {
+      "type": "object", "additionalProperties": false, "required": ["id", "kind", "place", "units", "cost", "job", "trip", "sinceMs", "last", "workedMs"],
+      "properties": {
+        "id": {"$ref": "#/$defs/word"}, "kind": {"$ref": "#/$defs/name"}, "place": {"$ref": "#/$defs/word"}, "units": {"$ref": "#/$defs/count"}, "cost": {"$ref": "#/$defs/count"},
+        "job": {"$ref": "#/$defs/word"}, "trip": {"$ref": "#/$defs/word"}, "sinceMs": {"$ref": "#/$defs/count"}, "last": {"$ref": "#/$defs/name"},
+        "workedMs": {"$ref": "#/$defs/count"}
+      }
+    },
+    "way": {"enum": ["held", "sold", "used", "made-into", "given", "taxed", "paid-out", "returned", "wasted", "lost", "unexplained", "overdrawn"]},
+    "end": {
+      "type": "object", "additionalProperties": false, "required": ["end", "name", "what", "item", "job", "place", "lot", "amount", "count", "entries"],
+      "properties": {
+        "end": {"$ref": "#/$defs/way"}, "name": {"$ref": "#/$defs/name"}, "what": {"$ref": "#/$defs/word"}, "item": {"$ref": "#/$defs/word"},
+        "job": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"}, "lot": {"$ref": "#/$defs/word"}, "amount": {"$ref": "#/$defs/signed"},
+        "count": {"$ref": "#/$defs/count"}, "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "origin": {
+      "type": "object", "additionalProperties": false, "required": ["key", "opening", "added", "ends", "count", "entries"],
+      "properties": {
+        "key": {"$ref": "#/$defs/key"}, "opening": {"$ref": "#/$defs/signed"}, "added": {"$ref": "#/$defs/signed"},
+        "ends": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/end"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest-amount"}]}}
+        },
+        "count": {"$ref": "#/$defs/count"}, "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "lots": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object", "additionalProperties": false, "required": ["count", "names"],
+          "properties": {"count": {"$ref": "#/$defs/count"}, "names": {"type": "array", "items": {"$ref": "#/$defs/name"}, "minItems": 1, "maxItems": 8}}
+        }
+      ]
+    },
+    "finding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "what", "job", "item", "place", "party", "unit", "amount", "sinceMs", "lots", "asks", "count", "entries"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "better-bid", "cheaper-source", "idle-ship", "idle-time", "losing-route", "loss", "no-purpose", "old-claim", "over-budget", "still-credits", "still-stock",
+            "unexplained", "unfinished-job", "unpriced-input", "unresolved"
+          ]
+        },
+        "what": {"$ref": "#/$defs/says"}, "job": {"$ref": "#/$defs/word"}, "item": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"},
+        "party": {"$ref": "#/$defs/word"}, "unit": {"$ref": "#/$defs/unit"}, "amount": {"$ref": "#/$defs/whole"}, "sinceMs": {"$ref": "#/$defs/count"},
+        "lots": {"$ref": "#/$defs/lots"}, "asks": {"$ref": "#/$defs/text"}, "count": {"$ref": "#/$defs/count"}, "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "check": {
+      "type": "object", "additionalProperties": false, "required": ["id", "holds", "left", "right"],
+      "properties": {
+        "id": {
+          "enum": [
+            "credits-in-and-out", "goods-in-and-out", "results-of-all-jobs", "gaps-of-all-jobs", "costs-still-held", "every-origin-has-its-ends",
+            "what-each-job-was-handed", "what-each-trip-took-and-gave", "hours-of-all-ships"
+          ]
+        },
+        "holds": {"const": true}, "left": {"$ref": "#/$defs/signed"}, "right": {"$ref": "#/$defs/signed"}
+      }
+    },
+    "flows": {
+      "type": "object", "additionalProperties": false,
+      "required": [
+        "format", "entity", "source", "epoch", "period", "entries", "undated", "gaps", "went", "jobs", "handed", "lots", "hours", "stock", "assets", "origins", "findings",
+        "checks"
+      ],
+      "properties": {
+        "format": {"const": "gaiap-flows/1"}, "entity": {"$ref": "#/$defs/name"}, "source": {"$ref": "#/$defs/name"}, "epoch": {"$ref": "#/$defs/name"},
+        "period": {"$ref": "#/$defs/period"}, "entries": {"$ref": "#/$defs/count"}, "undated": {"$ref": "#/$defs/names"}, "gaps": {"$ref": "#/$defs/gaps"},
+        "went": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/went"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "jobs": {"type": "array", "items": {"$ref": "#/$defs/job"}},
+        "handed": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/handed"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "lots": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/lot"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "hours": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/hours"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest-ms"}]}}
+        },
+        "stock": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/shelf"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "assets": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/asset"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "origins": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/origin"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "findings": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/finding"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}, "minItems": 9, "maxItems": 9}
+      }
+    },
+    "asked": {
+      "type": "object", "additionalProperties": false, "minProperties": 1, "maxProperties": 2,
+      "properties": {"trace": {"$ref": "#/$defs/name"}, "origin": {"$ref": "#/$defs/key"}, "end": {"$ref": "#/$defs/way"}, "purpose": {"$ref": "#/$defs/name"}}
+    },
+    "cell": {
+      "type": "object", "additionalProperties": false, "required": ["account", "place", "item", "lot", "purpose", "party"],
+      "properties": {
+        "account": {"$ref": "#/$defs/name"}, "place": {"$ref": "#/$defs/word"}, "item": {"$ref": "#/$defs/word"}, "lot": {"$ref": "#/$defs/word"},
+        "purpose": {"$ref": "#/$defs/word"}, "party": {"$ref": "#/$defs/word"}
+      }
+    },
+    "move": {
+      "type": "object", "additionalProperties": false, "required": ["unit", "amount", "from", "to"],
+      "properties": {"unit": {"$ref": "#/$defs/unit"}, "amount": {"$ref": "#/$defs/count"}, "from": {"$ref": "#/$defs/cell"}, "to": {"$ref": "#/$defs/cell"}}
+    },
+    "entry": {
+      "type": "object", "additionalProperties": false, "required": ["id", "kind", "atMs", "evidence", "moves"],
+      "properties": {
+        "id": {"$ref": "#/$defs/name"}, "kind": {"$ref": "#/$defs/name"}, "atMs": {"$ref": "#/$defs/count"}, "evidence": {"$ref": "#/$defs/names"},
+        "moves": {"type": "array", "items": {"$ref": "#/$defs/move"}}
+      }
+    },
+    "start": {
+      "type": "object", "additionalProperties": false, "required": ["key", "amount", "entry", "atMs", "evidence"],
+      "properties": {
+        "key": {"$ref": "#/$defs/key"}, "amount": {"$ref": "#/$defs/signed"}, "entry": {"$ref": "#/$defs/name"}, "atMs": {"$ref": "#/$defs/count"},
+        "evidence": {"$ref": "#/$defs/names"}
+      }
+    },
+    "spot": {
+      "type": "object", "additionalProperties": false, "required": ["name", "what", "place", "lot"],
+      "properties": {"name": {"$ref": "#/$defs/name"}, "what": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"}, "lot": {"$ref": "#/$defs/word"}}
+    },
+    "step": {
+      "type": "object", "additionalProperties": false, "required": ["entry", "atMs", "unit", "amount", "of", "job", "from", "to"],
+      "properties": {
+        "entry": {"$ref": "#/$defs/name"}, "atMs": {"$ref": "#/$defs/count"}, "unit": {"$ref": "#/$defs/unit"}, "amount": {"$ref": "#/$defs/signed"},
+        "of": {"$ref": "#/$defs/count"}, "job": {"$ref": "#/$defs/word"}, "from": {"$ref": "#/$defs/spot"}, "to": {"$ref": "#/$defs/spot"}
+      }
+    },
+    "outcome": {
+      "type": "object", "additionalProperties": false,
+      "required": ["end", "name", "what", "item", "job", "place", "lot", "amount", "unit", "of", "received", "count", "entries"],
+      "properties": {
+        "end": {"$ref": "#/$defs/way"}, "name": {"$ref": "#/$defs/name"}, "what": {"$ref": "#/$defs/word"}, "item": {"$ref": "#/$defs/word"},
+        "job": {"$ref": "#/$defs/word"}, "place": {"$ref": "#/$defs/word"}, "lot": {"$ref": "#/$defs/word"}, "amount": {"$ref": "#/$defs/signed"},
+        "unit": {"$ref": "#/$defs/unit"}, "of": {"$ref": "#/$defs/sum"}, "received": {"$ref": "#/$defs/sum"}, "count": {"$ref": "#/$defs/count"},
+        "entries": {"$ref": "#/$defs/entries"}
+      }
+    },
+    "trace": {
+      "type": "object", "additionalProperties": false, "required": ["format", "entity", "source", "epoch", "period", "asked", "entry", "starts", "back", "ahead", "ends"],
+      "properties": {
+        "format": {"const": "gaiap-trace/1"}, "entity": {"$ref": "#/$defs/name"}, "source": {"$ref": "#/$defs/name"}, "epoch": {"$ref": "#/$defs/name"},
+        "period": {"$ref": "#/$defs/period"}, "asked": {"$ref": "#/$defs/asked"}, "entry": {"anyOf": [{"$ref": "#/$defs/entry"}, {"type": "null"}]},
+        "starts": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/start"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "back": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/step"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "ahead": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/step"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        },
+        "ends": {
+          "type": "object", "additionalProperties": false, "required": ["rows", "rest"],
+          "properties": {"rows": {"type": "array", "items": {"$ref": "#/$defs/outcome"}}, "rest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rest"}]}}
+        }
+      }
+    }
+  }
+}

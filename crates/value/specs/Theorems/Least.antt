@@ -1,0 +1,132 @@
+from Rattle.tally.specs use IfSome
+from Rattle.value.specs.Plans use Within, Works, asked, made, spent, used
+from Rattle.value.specs.Rents use outlay, rent, worth
+from Rattle.value.types use plan-Need as Need, plan-Source as Source
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use cond, eqb
+from native.List use get_or
+from native.Nat use mul-le-mul_left, mul-le-mul_right, mul-sub
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+abbrev over : (prices : List ℕ) (amounts : ℕ → ℕ) → ℕ
+over [] _ = 0
+over (price ∷ prices) amounts = price * amounts zero + over prices (λ good. amounts (suc good))
+
+over-most : (prices : List ℕ) (one other : ℕ → ℕ) → ((good : ℕ) → one good ≤ other good) → over prices one ≤ over prices other
+over-most [] one other below = omega
+over-most (price ∷ prices) one other below =
+    omega (mul-le-mul_left price (below zero),
+      over-most prices (λ good. one (suc good)) (λ good. other (suc good)) (λ good. below (suc good)))
+
+over-same : (prices : List ℕ) (one other : ℕ → ℕ) → ((good : ℕ) → one good ≡ other good) → over prices one ≡ over prices other
+over-same [] one other same = refl
+over-same (price ∷ prices) one other same =
+    grind (same zero, over-same prices (λ good. one (suc good)) (λ good. other (suc good)) (λ good. same (suc good)))
+
+over-none : (prices : List ℕ) → ◌≡◌ {A = ℕ} (over prices (λ _. 0)) 0
+over-none [] = refl
+over-none (price ∷ prices) = omega (over-none prices)
+
+over-add : (prices : List ℕ) (one other : ℕ → ℕ)
+    → over prices (λ good. one good + other good) ≡ over prices one + over prices other
+over-add [] one other = omega
+over-add (price ∷ prices) one other = omega (over-add prices (λ good. one (suc good)) (λ good. other (suc good)))
+
+over-times : (prices : List ℕ) (one : ℕ → ℕ) (times : ℕ) → over prices (λ good. one good * times) ≡ over prices one * times
+over-times [] one times = omega
+over-times (price ∷ prices) one times = omega (over-times prices (λ good. one (suc good)) times)
+
+over-one : (prices : List ℕ) (at amount : ℕ) → over prices (λ good. cond (eqb at good) amount 0) ≡ get_or prices at 0 * amount
+over-one [] at amount = grind
+over-one (price ∷ prices) zero amount =
+    grind (over-same prices (λ good. cond (eqb zero (suc good)) amount 0) (λ _. 0) (λ good. grind), over-none prices)
+over-one (price ∷ prices) (suc at) amount =
+    grind (over-same prices (λ good. cond (eqb (suc at) (suc good)) amount 0) (λ good. cond (eqb at good) amount 0) (λ good. grind),
+      over-one prices at amount)
+
+over-asked : (prices : List ℕ) (needs : List Need) → over prices (λ good. asked good needs) ≡ worth prices needs
+over-asked prices [] = over-none prices
+over-asked prices (need ∷ needs) =
+    omega (over-add prices (λ good. cond (eqb need.good good) need.units 0) (λ good. asked good needs),
+      over-one prices need.good need.units, over-asked prices needs)
+
+abbrev brought : (prices : List ℕ) → List Source → List ℕ → ℕ
+brought _ [] _ = 0
+brought _ (_ ∷ _) [] = 0
+brought prices (source ∷ sources) (run ∷ runs) = get_or prices source.good 0 * (source.gives * run) + brought prices sources runs
+
+abbrev eaten : (prices : List ℕ) → List Source → List ℕ → ℕ
+eaten _ [] _ = 0
+eaten _ (_ ∷ _) [] = 0
+eaten prices (source ∷ sources) (run ∷ runs) = worth prices source.needs * run + eaten prices sources runs
+
+over-made : (prices : List ℕ) (sources : List Source) (runs : List ℕ)
+    → over prices (λ good. made good sources runs) ≡ brought prices sources runs
+over-made prices [] runs = over-none prices
+over-made prices (source ∷ sources) [] = over-none prices
+over-made prices (source ∷ sources) (run ∷ runs) =
+    omega (over-add prices (λ good. cond (eqb source.good good) (source.gives * run) 0) (λ good. made good sources runs),
+      over-one prices source.good (source.gives * run), over-made prices sources runs)
+
+over-used : (prices : List ℕ) (sources : List Source) (runs : List ℕ)
+    → over prices (λ good. used good sources runs) ≡ eaten prices sources runs
+over-used prices [] runs = over-none prices
+over-used prices (source ∷ sources) [] = over-none prices
+over-used prices (source ∷ sources) (run ∷ runs) =
+    omega (over-add prices (λ good. asked good source.needs * run) (λ good. used good sources runs),
+      over-times prices (λ good. asked good source.needs) run,
+      ap (λ n. n * run) (over-asked prices source.needs), over-used prices sources runs)
+
+abbrev pub Margin : (prices : List ℕ) (grid rents : ℕ) → List Source → Type 0
+Margin prices grid rents sources = (parts : ℕ) (runs : List ℕ)
+    → Within parts sources runs
+    → brought prices sources runs ≤ grid * spent sources runs + eaten prices sources runs + rents * parts
+
+pub margin-none : (prices : List ℕ) (grid : ℕ) → Margin prices grid 0 []
+margin-none prices grid parts [] within = omega
+margin-none prices grid parts (run ∷ runs) within = absurd within
+
+margin-one : (prices : List ℕ) (grid own rents : ℕ) (source : Source) (sources : List Source)
+    → ((parts run : ℕ) → IfSome source.most (λ most. source.gives * run ≤ most * parts) → rent prices grid source * run ≤ own * parts)
+    → Margin prices grid rents sources
+    → Margin prices grid (own + rents) (source ∷ sources)
+margin-one prices grid own rents source sources pays margin parts [] within = absurd within
+margin-one prices grid own rents source sources pays margin parts (run ∷ runs) within =
+    let single : get_or prices source.good 0 * source.gives * run ≤ (outlay prices grid source + rent prices grid source) * run =
+      mul-le-mul_right run omega in
+    omega (single, pays parts run within.0, margin parts runs within.1)
+
+pub margin-free : (prices : List ℕ) (grid rents : ℕ) (source : Source) (sources : List Source)
+    → rent prices grid source ≡ 0
+    → Margin prices grid rents sources
+    → Margin prices grid rents (source ∷ sources)
+margin-free prices grid rents source sources free margin =
+    let same : 0 + rents ≡ rents = omega in
+    rw same at (margin-one prices grid 0 rents source sources (λ parts run _. rw free omega) margin)
+
+pub margin-paid : (prices : List ℕ) (grid each most rents : ℕ) (source : Source) (sources : List Source)
+    → source.most ≡ some most
+    → rent prices grid source ≤ each * source.gives
+    → Margin prices grid rents sources
+    → Margin prices grid (each * most + rents) (source ∷ sources)
+margin-paid prices grid each most rents source sources capped paid =
+    margin-one prices grid (each * most) rents source sources (λ parts run within.
+      let enough : source.gives * run ≤ most * parts = rw capped at within in
+      omega (mul-le-mul_right run paid, mul-le-mul_left each enough))
+
+clipped : (income rents parts outlay : ℕ) → income * parts ≤ outlay + rents * parts → (income - rents) * parts ≤ outlay
+clipped income rents parts outlay enough = omega (mul-sub parts income rents, enough)
+
+pub least : (prices : List ℕ) (grid rents parts target units : ℕ) (sources : List Source) (runs : List ℕ)
+    → Margin prices grid rents sources
+    → Works parts 0 target units sources runs
+    → (get_or prices target 0 * units - rents) * parts ≤ grid * spent sources runs
+least prices grid rents parts target units sources runs margin (within, enough) =
+    let wanted : ℕ → ℕ = λ good. cond (eqb target good) (units * parts) 0 in
+    let balance : over prices (λ good. used good sources runs + wanted good) ≤ over prices (λ good. made good sources runs) =
+      over-most prices (λ good. used good sources runs + wanted good) (λ good. made good sources runs) (λ good. omega (enough good)) in
+    clipped (get_or prices target 0 * units) rents parts (grid * spent sources runs)
+      (omega (balance, over-add prices (λ good. used good sources runs) wanted, over-one prices target (units * parts),
+        over-used prices sources runs, over-made prices sources runs, margin parts runs within))

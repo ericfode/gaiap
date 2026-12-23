@@ -1,0 +1,63 @@
+from Rattle.posting.types use books-Move as Move
+from Rattle.tally.specs.Lists use sum
+from Rattle.tally.specs.Shares use shared
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use Bool, cond, eqb, false, length, ◌&&◌
+from native.List use get_or
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub joined : List ℕ → List ℕ → List ℕ
+joined [] parts = parts
+joined (amount ∷ amounts) [] = amount ∷ amounts
+joined (amount ∷ amounts) (part ∷ parts) = (amount + part) ∷ joined amounts parts
+
+abbrev pub reduced : List ℕ → List ℕ → List ℕ
+reduced [] _ = []
+reduced (amount ∷ amounts) [] = amount ∷ amounts
+reduced (amount ∷ amounts) (part ∷ parts) = (amount - part) ∷ reduced amounts parts
+
+abbrev pub only_one : (origin amount : ℕ) → List ℕ
+only_one zero amount = amount ∷ []
+only_one (suc origin) amount = 0 ∷ only_one origin amount
+
+abbrev pub tank : (cell : ℕ) → List (List ℕ) → List ℕ
+tank _ [] = []
+tank zero (held ∷ _) = held
+tank (suc cell) (_ ∷ tanks) = tank cell tanks
+
+abbrev pub changed : (cell : ℕ) (change : List ℕ → List ℕ) → List (List ℕ) → List (List ℕ)
+changed _ _ [] = []
+changed zero change (held ∷ tanks) = change held ∷ tanks
+changed (suc cell) change (held ∷ tanks) = held ∷ changed cell change tanks
+
+abbrev pub poured : (Source : ℕ → Bool) (origin : Move → ℕ) → Move → List (List ℕ) → List (List ℕ)
+poured Source origin move tanks =
+    let parts = shared move.amount (tank move.from tanks) in
+    cond (Source move.from)
+      (changed move.to (λ held. joined held (only_one (origin move) move.amount)) tanks)
+      (changed move.to (λ held. joined held parts) (changed move.from (λ held. reduced held parts) tanks))
+
+abbrev pub flowed : (Source : ℕ → Bool) (origin : Move → ℕ) → List Move → List (List ℕ) → List (List ℕ)
+flowed _ _ [] tanks = tanks
+flowed Source origin (move ∷ moves) tanks = flowed Source origin moves (poured Source origin move tanks)
+
+abbrev pub Draws : List (List ℕ) → Move → Type 0
+Draws tanks move =
+    (move.from < length tanks) × (0 < sum (tank move.from tanks)) × (move.amount ≤ sum (tank move.from tanks))
+
+abbrev pub Covered : (Source : ℕ → Bool) (origin : Move → ℕ) → List Move → List (List ℕ) → Type 0
+Covered _ _ [] _ = Unit
+Covered Source origin (move ∷ moves) tanks =
+    (move.to < length tanks)
+    × (Source move.from ≡ false → Draws tanks move)
+    × Covered Source origin moves (poured Source origin move tanks)
+
+abbrev pub came : (Source : ℕ → Bool) (origin : Move → ℕ) (one : ℕ) → List Move → ℕ
+came _ _ _ [] = 0
+came Source origin one (move ∷ moves) =
+    cond (Source move.from && eqb (origin move) one) move.amount 0 + came Source origin one moves
+
+abbrev pub everywhere : (one : ℕ) → List (List ℕ) → ℕ
+everywhere _ [] = 0
+everywhere one (held ∷ tanks) = get_or held one 0 + everywhere one tanks

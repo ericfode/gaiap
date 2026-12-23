@@ -1,0 +1,34 @@
+pub fn crc32(bytes: &[u8]) -> u32
+    ensures { result ≡ specs.crc32 bytes.now }
+{
+    let table = table();
+    let mut sum = 0xffffffff;
+    for &byte in bytes {
+        sum = table[((sum ^ byte as u32) & 255) as usize] ^ (sum >> 8);
+    }
+    sum ^ 0xffffffff
+}
+
+fn table() -> [u32; 256]
+    ensures { specs.IsCrcTable 256 result }
+{
+    let mut table = [0; 256];
+    let mut at = 0;
+    while at < 256 {
+        table[at] = turned(at as u32);
+        at += 1;
+    }
+    table
+}
+
+fn turned(start: u32) -> u32
+    ensures { result ≡ specs.crc_steps 8 start }
+{
+    let mut sum = start;
+    let mut left = 8u32;
+    while left > 0 {
+        sum = if sum & 1 == 1 { (sum >> 1) ^ 0xedb88320 } else { sum >> 1 };
+        left -= 1;
+    }
+    sum
+}

@@ -1,0 +1,54 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "604800000",
+  "knownByMs": "604800000"
+ },
+ "prior": null,
+ "materiality": "1000",
+ "places": [
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  }
+ ],
+ "parties": [
+  {
+   "id": "pilot-1",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-3",
+   "kind": "member"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "lantern-works",
+   "kind": "related"
+  }
+ ]
+}

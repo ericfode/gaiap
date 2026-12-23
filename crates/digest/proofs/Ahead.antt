@@ -1,0 +1,311 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Ahead ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Joins use
+    bound_some, built_amount, built_parts, built_sized, either_way, plus_at, sized_back, sized_front
+from Rattle.digest.crate.proofs.Members use paired
+from Rattle.digest.crate.proofs.Openings use
+    after, joins, nothing_left, reading_far_parts, reading_fork_parts, reading_sized, reading_tip_parts
+from Rattle.digest.crate.proofs.Readings use failed_one, gave_one
+from Rattle.digest.crate.proofs.Shapes use half_bounds, leaves_of_shape, shape_fork, shape_tip
+from Rattle.digest.specs.Claims use
+    AllSized, Apart, Before, Behind, Found, HashedBuilding, HashedReading, Level, amount, nodes_of, total
+from Rattle.digest.specs.Tree use
+    Node, Opened, Passed, Shape, ahead, ahead_of, all_fit, bind, built, first, first_at, fork, half, is_near, leaf_count,
+    noted, pair_bytes, passed_on, passing, plus_each, reading, rebuilt, shape, skipped, sums_added, tip
+from native.Bool use eqb
+from native.List use drop, drop-drop, drop-take, get_or, length, replicate, take, take-add, take-length, take-take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub passing_shut : (whole : Shape) (from : ℕ) (opened : List Opened) (shut : List Node) (sums : List ℕ) (out : List (List ℕ)) →
+    is_near (from + leaf_count whole) opened ≡ false →
+    passing whole from opened shut sums out ≡ skipped opened shut sums out
+unfolding passing
+passing_shut tip from opened shut sums out far =
+    ap (λ is. cond is (noted from opened shut sums out) (skipped opened shut sums out)) far
+passing_shut (fork left right) from opened shut sums out far =
+    ap (λ is. cond is
+        (bind (passing left from opened shut sums out) λ l. passing right (from + leaf_count left) l.1 l.2 l.0 l.3)
+        (skipped opened shut sums out)) far
+
+pub passing_tip : (from : ℕ) (opened : List Opened) (shut : List Node) (sums : List ℕ) (out : List (List ℕ)) →
+    is_near (from + 1) opened ≡ true → passing tip from opened shut sums out ≡ noted from opened shut sums out
+unfolding passing
+passing_tip from opened shut sums out near =
+    ap (λ is. cond is (noted from opened shut sums out) (skipped opened shut sums out)) near
+
+pub passing_fork : (left right : Shape) (from : ℕ) (opened : List Opened) (shut : List Node) (sums : List ℕ)
+    (out : List (List ℕ)) → is_near (from + leaf_count (fork left right)) opened ≡ true →
+    passing (fork left right) from opened shut sums out
+    ≡ bind (passing left from opened shut sums out) λ l. passing right (from + leaf_count left) l.1 l.2 l.0 l.3
+unfolding passing
+passing_fork left right from opened shut sums out near =
+    ap (λ is. cond is
+        (bind (passing left from opened shut sums out) λ l. passing right (from + leaf_count left) l.1 l.2 l.0 l.3)
+        (skipped opened shut sums out)) near
+
+passing_halves : (count size from : ℕ) (opened : List Opened) (shut : List Node) (sums : List ℕ) (out : List (List ℕ)) →
+    2 ≤ count → size ≡ half count → is_near (from + count) opened ≡ true →
+    passing (shape count) from opened shut sums out
+    ≡ bind (passing (shape size) from opened shut sums out) λ l. passing (shape (count - size)) (from + size) l.1 l.2 l.0 l.3
+passing_halves count size from opened shut sums out large same near =
+    let bounds = half_bounds count large in
+    let left = shape (half count) in
+    let right = shape (count - half count) in
+    let left_size : leaf_count left ≡ half count = leaves_of_shape (half count) bounds.0 in
+    let right_size : leaf_count right ≡ count - half count = leaves_of_shape (count - half count) (omega bounds) in
+    let whole : from + (leaf_count left + leaf_count right) ≡ from + count = omega (left_size, right_size, bounds) in
+    ap (λ shape. passing shape from opened shut sums out) (shape_fork count large)
+    ∙ passing_fork left right from opened shut sums out (ap (λ n. is_near n opened) whole ∙ near)
+    ∙ ap (λ n. bind (passing left from opened shut sums out) λ l. passing right (from + n) l.1 l.2 l.0 l.3) left_size
+    ∙ ap (λ n. bind (passing (shape n) from opened shut sums out) λ l. passing (shape (count - n)) (from + n) l.1 l.2 l.0 l.3)
+        (sym same)
+
+went_on : {result : Option (List ℕ)} {sums : List ℕ} {opened : List Opened} {shut : List Node} {out : List (List ℕ)}
+    {made : Option Passed} → passed_on result opened shut out ≡ made → result ≡ some sums → made ≡ some (sums, opened, shut, out)
+went_on {opened = opened} {shut = shut} {out = out} same is = sym same ∙ ap (λ r. passed_on r opened shut out) is
+
+stopped : {result : Option (List ℕ)} {opened : List Opened} {shut : List Node} {out : List (List ℕ)} {made : Option Passed} →
+    passed_on result opened shut out ≡ made → result ≡ none → made ≡ none
+stopped {opened = opened} {shut = shut} {out = out} same is = sym same ∙ ap (λ r. passed_on r opened shut out) is
+
+pub tree-pass-returns-in_err-node {𝓁} : needs.tree-pass-returns-in_err-node-goal {𝓁}
+tree-pass-returns-in_err-node known =
+    let opened = known.args.opened.old.now in
+    let far : is_near (known.args.from + leaf_count (shape known.args.count)) opened ≡ false =
+        ap (λ n. is_near (known.args.from + n) opened) (leaves_of_shape known.args.count known.requires.0)
+        ∙ sym known.near.ensures.value ∙ known.if-not-near.is in
+    sym (passing_shut (shape known.args.count) known.args.from opened known.args.shut.old.now known.args.sums
+            known.args.out.old far
+        ∙ rw (failed_one known.first-node.ensures.value known.in_err-node.is) refl)
+
+pub tree-pass-returns-then-not-near {𝓁} : needs.tree-pass-returns-then-not-near-goal {𝓁}
+tree-pass-returns-then-not-near known =
+    let opened = known.args.opened.old.now in
+    let far : is_near (known.args.from + leaf_count (shape known.args.count)) opened ≡ false =
+        ap (λ n. is_near (known.args.from + n) opened) (leaves_of_shape known.args.count known.requires.0)
+        ∙ sym known.near.ensures.value ∙ known.if-not-near.is in
+    sym (passing_shut (shape known.args.count) known.args.from opened known.args.shut.old.now known.args.sums
+            known.args.out.old far
+        ∙ rw (gave_one known.first-node.ensures.value known.in_ok-node.is, known.end-opened, known.end-out,
+            known.added.ensures.value) refl)
+
+pub tree-pass-returns-in_err-node-2 {𝓁} : needs.tree-pass-returns-in_err-node-2-goal {𝓁}
+tree-pass-returns-in_err-node-2 known =
+    let opened = known.args.opened.old.now in
+    let near : is_near (known.args.from + 1) opened ≡ true =
+        ap (λ n. is_near (known.args.from + n) opened) (sym known.if-count-eq1.is)
+        ∙ sym known.near.ensures.value ∙ known.if-not-near.is in
+    let whole : shape known.args.count ≡ tip = ap shape known.if-count-eq1.is ∙ shape_tip in
+    sym (ap (λ shape. passing shape known.args.from opened known.args.shut.old.now known.args.sums known.args.out.old) whole
+        ∙ passing_tip known.args.from opened known.args.shut.old.now known.args.sums known.args.out.old near
+        ∙ rw (failed_one known.seen-node.ensures.value known.in_err-node-2.is) refl)
+
+pub tree-pass-returns-then-count-eq1 {𝓁} : needs.tree-pass-returns-then-count-eq1-goal {𝓁}
+tree-pass-returns-then-count-eq1 known =
+    let opened = known.args.opened.old.now in
+    let near : is_near (known.args.from + 1) opened ≡ true =
+        ap (λ n. is_near (known.args.from + n) opened) (sym known.if-count-eq1.is)
+        ∙ sym known.near.ensures.value ∙ known.if-not-near.is in
+    let whole : shape known.args.count ≡ tip = ap shape known.if-count-eq1.is ∙ shape_tip in
+    sym (ap (λ shape. passing shape known.args.from opened known.args.shut.old.now known.args.sums known.args.out.old) whole
+        ∙ passing_tip known.args.from opened known.args.shut.old.now known.args.sums known.args.out.old near
+        ∙ rw (gave_one known.seen-node.ensures.value known.in_ok-node-2.is, known.end-shut, known.push.ensures.value,
+            known.added-then-count-eq1.ensures.value) refl)
+
+pub tree-pass-returns-in_err-middle {𝓁} : needs.tree-pass-returns-in_err-middle-goal {𝓁}
+tree-pass-returns-in_err-middle known =
+    let large : 2 ≤ known.args.count = omega (known.requires, known.if-count-eq1.is) in
+    let near = sym known.near.ensures.value ∙ known.if-not-near.is in
+    sym (passing_halves known.args.count known.half-size.result known.args.from known.args.opened.old.now
+            known.args.shut.old.now known.args.sums known.args.out.old large known.half-size.ensures.value near
+        ∙ rw (stopped known.pass-middle.ensures.value known.in_err-middle.is) refl)
+
+pub tree-pass-returns {𝓁} : needs.tree-pass-returns-goal {𝓁}
+tree-pass-returns known =
+    let large : 2 ≤ known.args.count = omega (known.requires, known.if-count-eq1.is) in
+    let near = sym known.near.ensures.value ∙ known.if-not-near.is in
+    sym (passing_halves known.args.count known.half-size.result known.args.from known.args.opened.old.now
+            known.args.shut.old.now known.args.sums known.args.out.old large known.half-size.ensures.value near
+        ∙ rw (went_on known.pass-middle.ensures.value known.in_ok-middle.is) (sym known.pass.ensures.value))
+
+total_append : (i : ℕ) (one other : List Node) → total i (one ++ other) ≡ total i one + total i other
+total_append i [] other = omega
+total_append i (node ∷ one) other = omega (total_append i one other)
+
+levelled : (i from size : ℕ) (leaves part : List Node) (node : Node) (sums more : List ℕ) →
+    part ≡ take size (drop from leaves) → amount i node ≡ total i part → get_or sums i 0 ≡ total i (take from leaves) →
+    get_or more i 0 ≡ get_or sums i 0 + amount i node → get_or more i 0 ≡ total i (take (from + size) leaves)
+levelled i from size leaves part node sums more same held level step =
+    let split : total i (take (from + size) leaves) ≡ total i (take from leaves) + total i (take size (drop from leaves)) =
+        ap (λ list. total i list) (take-add from size leaves) ∙ total_append i (take from leaves) (take size (drop from leaves)) in
+    let here : total i part ≡ total i (take size (drop from leaves)) = ap (λ list. total i list) same in
+    omega (split, here, held, level, step)
+
+fitting : (sums more : List ℕ) (fit : Bool) (opened : List Opened) (shut : List Node) (out : List (List ℕ)) {gone : Passed} →
+    passed_on (cond fit (some (plus_each sums more)) none) opened shut out ≡ some gone →
+    (gone.0 ≡ plus_each sums more) × (gone.1 ≡ opened) × (gone.2 ≡ shut) × (gone.3 ≡ out)
+fitting sums more false opened shut out same = absurd grind_qf
+fitting sums more true opened shut out {gone} same =
+    let kept : some (plus_each sums more, opened, shut, out) ≡ some gone = same in
+    (cc, cc, cc, cc)
+
+stepped : (sums : List ℕ) (node : Node) (opened : List Opened) (shut : List Node) (out : List (List ℕ)) {gone : Passed} →
+    passed_on (sums_added sums node.sums) opened shut out ≡ some gone →
+    ((i : ℕ) → get_or gone.0 i 0 ≡ get_or sums i 0 + amount i node) × (gone.1 ≡ opened) × (gone.2 ≡ shut) × (gone.3 ≡ out)
+unfolding sums_added
+stepped sums node opened shut out same =
+    let parts = fitting sums node.sums (all_fit (plus_each sums node.sums)) opened shut out same in
+    (λ i. ap (λ list. get_or list i 0) parts.0 ∙ plus_at sums node.sums i, parts.1, parts.2, parts.3)
+
+behind_next : (leaves : List Node) (done : List Opened) (out : List (List ℕ)) (next : Opened) (sums : List ℕ) →
+    Behind leaves done out → Level sums next.at leaves → Behind leaves (done ++ [ next ]) (out ++ [ sums ])
+behind_next leaves [] [] next sums _ level = (level, tt)
+behind_next leaves [] (_ ∷ _) next sums behind _ = absurd behind
+behind_next leaves (_ ∷ _) [] next sums behind _ = absurd behind
+behind_next leaves (_ ∷ done) (_ ∷ out) next sums behind level =
+    (behind.0, behind_next leaves done out next sums behind.1 level)
+
+abbrev Went : List Node → List Opened → ℕ → Found → Passed → Type 0
+Went leaves all upto found gone =
+    (gone.1 ≡ found.1) × (gone.2 ≡ found.2) × Level gone.0 upto leaves
+    × (done : List Opened) × Behind leaves done gone.3 × (done ++ found.1 ≡ all)
+
+noted_first : (next : Opened) (from : ℕ) (rest : List Opened) (shut : List Node) (sums : List ℕ) (out : List (List ℕ)) →
+    next.at ≡ from → noted from (next ∷ rest) shut sums out ≡ passed_on (sums_added sums next.node.sums) rest shut (out ++ [ sums ])
+noted_first next from rest shut sums out here =
+    let test : eqb next.at from ≡ true = grind in
+    ap (λ is. bind {A = Node × List Opened} (cond is (some (next.node, rest)) none) λ found.
+        passed_on (sums_added sums found.0.sums) found.1 shut (out ++ [ sums ])) test
+
+went_tip : (from : ℕ) (opened : List Opened) (shut part leaves : List Node) (sums : List ℕ) (out : List (List ℕ))
+    (all : List Opened) {found : Found} {gone : Passed} → part ≡ take 1 (drop from leaves) →
+    is_near (from + 1) opened ≡ true → built tip part ≡ some found.0 → reading tip from opened shut ≡ some found →
+    passing tip from opened shut sums out ≡ some gone → Level sums from leaves →
+    (done : List Opened) → Behind leaves done out → done ++ opened ≡ all → Went leaves all (from + 1) found gone
+went_tip from opened shut part leaves sums out all {found} {gone} slice near made same walked level done behind rest =
+    let parts = reading_tip_parts from opened shut near same in
+    let next = parts.0 in
+    let step = stepped sums next.node found.1 shut (out ++ [ sums ])
+        (sym (noted_first next from found.1 shut sums out parts.2) ∙ ap (λ list. noted from list shut sums out) (sym parts.1)
+            ∙ sym (passing_tip from opened shut sums out near) ∙ walked) in
+    let here : Level sums next.at leaves = rw parts.2 level in
+    (step.1, step.2 ∙ parts.4,
+        λ i. levelled i from 1 leaves part next.node sums gone.0 slice
+            (ap (λ node. amount i node) parts.3 ∙ built_amount tip part i made) (level i) (step.0 i),
+        done ++ [ next ], rw step.3 (behind_next leaves done out next sums behind here),
+        append_assoc done [ next ] found.1 ∙ ap (λ list. done ++ list) (sym parts.1) ∙ rest)
+
+went_shut : (whole : Shape) (from : ℕ) (opened : List Opened) (shut part leaves : List Node) (sums : List ℕ)
+    (out : List (List ℕ)) (all : List Opened) {found : Found} {gone : Passed} → part ≡ take (leaf_count whole) (drop from leaves) →
+    is_near (from + leaf_count whole) opened ≡ false → built whole part ≡ some found.0 →
+    reading whole from opened shut ≡ some found → passing whole from opened shut sums out ≡ some gone → Level sums from leaves →
+    (done : List Opened) → Behind leaves done out → done ++ opened ≡ all → Went leaves all (from + leaf_count whole) found gone
+went_shut whole from opened shut part leaves sums out all {found} {gone} slice far made same walked level done behind rest =
+    let parts = reading_far_parts whole from opened shut far same in
+    let step = stepped sums found.0 opened found.2 out
+        (ap (λ list. skipped opened list sums out) (sym parts.1) ∙ sym (passing_shut whole from opened shut sums out far)
+            ∙ walked) in
+    (step.1 ∙ parts.0, step.2,
+        λ i. levelled i from (leaf_count whole) leaves part found.0 sums gone.0 slice (built_amount whole part i made) (level i)
+            (step.0 i),
+        done, rw step.3 behind, ap (λ list. done ++ list) (sym parts.0) ∙ rest)
+
+slice_front : (k more from : ℕ) (part leaves : List Node) → part ≡ take (k + more) (drop from leaves) →
+    take k part ≡ take k (drop from leaves)
+slice_front k more from part leaves slice =
+    ap (λ list. take k list) slice ∙ take-take k (k + more) (drop from leaves) ∙ ap (λ n. take n (drop from leaves)) omega
+
+slice_back : (k more from : ℕ) (part leaves : List Node) → part ≡ take (k + more) (drop from leaves) →
+    drop k part ≡ take more (drop (from + k) leaves)
+slice_back k more from part leaves slice =
+    ap (λ list. drop k list) slice ∙ drop-take k (k + more) (drop from leaves)
+    ∙ ap (λ n. take n (drop k (drop from leaves))) omega ∙ ap (λ list. take more list) (drop-drop k from leaves)
+
+passing_went : (whole : Shape) (from : ℕ) (opened : List Opened) (shut part leaves : List Node) (sums : List ℕ)
+    (out : List (List ℕ)) (all : List Opened) {found : Found} {gone : Passed} →
+    part ≡ take (leaf_count whole) (drop from leaves) → AllSized part → AllSized (nodes_of opened) → AllSized shut →
+    built whole part ≡ some found.0 → reading whole from opened shut ≡ some found →
+    Apart (HashedBuilding whole part) (HashedReading whole from opened shut) →
+    passing whole from opened shut sums out ≡ some gone → Level sums from leaves →
+    (done : List Opened) → Behind leaves done out → done ++ opened ≡ all → Went leaves all (from + leaf_count whole) found gone
+passing_went tip from opened shut part leaves sums out all slice sized seen closed made same apart walked level done behind rest =
+    elim (either_way (is_near (from + 1) opened)) [
+      | inl near ↦ went_tip from opened shut part leaves sums out all slice near made same walked level done behind rest
+      | inr far ↦ went_shut tip from opened shut part leaves sums out all slice far made same walked level done behind rest
+    ]
+passing_went (fork left right) from opened shut part leaves sums out all {found} {gone} slice sized seen closed made same apart
+        walked level done behind rest =
+    elim (either_way (is_near (from + leaf_count (fork left right)) opened)) [
+      | inl near ↦
+          let k = leaf_count left in
+          let more = leaf_count right in
+          let a = built_parts left right part made in
+          let b = reading_fork_parts left right from opened shut near same in
+          let l = b.0 in
+          let r = b.1 in
+          let front = reading_sized left from opened shut seen closed b.2 in
+          let back = reading_sized right (from + k) l.1 l.2 front.1 front.2 b.3 in
+          let pair = paired a.0 a.1 l.0 r.0
+              (built_sized left (take k part) (sized_front k part sized) a.2)
+              (built_sized right (drop k part) (sized_back k part sized) a.3)
+              front.0 back.0 a.4 b.4
+              (apart (pair_bytes a.0 a.1) (pair_bytes l.0 r.0)
+                  (inr (inr (joins (built left (take k part)) (built right (drop k part)) a.2 a.3)))
+                  (near, inr (after (reading left from opened shut) _ b.2
+                      (inr (after (reading right (from + k) l.1 l.2) _ b.3 refl))))) in
+          let steps = bound_some (passing left from opened shut sums out) _
+              (sym (passing_fork left right from opened shut sums out near) ∙ walked) in
+          let middle = steps.0 in
+          let one = passing_went left from opened shut (take k part) leaves sums out all
+              (slice_front k more from part leaves slice) (sized_front k part sized) seen closed
+              (a.2 ∙ ap some pair.0) b.2 (λ x y here there. apart x y (inl here) (near, inl there)) steps.1 level done behind rest in
+          let walk : passing right (from + k) l.1 l.2 middle.0 middle.3 ≡ some gone =
+              ap (λ list. passing right (from + k) list l.2 middle.0 middle.3) (sym one.0)
+              ∙ ap (λ list. passing right (from + k) middle.1 list middle.0 middle.3) (sym one.1) ∙ steps.2 in
+          let other = passing_went right (from + k) l.1 l.2 (drop k part) leaves middle.0 middle.3 all
+              (slice_back k more from part leaves slice) (sized_back k part sized) front.1 front.2
+              (a.3 ∙ ap some pair.1) b.3
+              (λ x y here there. apart x y (inr (inl here))
+                  (near, inr (after (reading left from opened shut) _ b.2 (inl there))))
+              walk one.2 one.3 one.4 one.5 in
+          let upto : from + k + more ≡ from + (k + more) = omega in
+          (other.0 ∙ b.5, other.1 ∙ b.6, rw upto at other.2, other.3, other.4, ap (λ list. other.3 ++ list) (sym b.5) ∙ other.5)
+      | inr far ↦
+          went_shut (fork left right) from opened shut part leaves sums out all slice far made same walked level done behind rest
+    ]
+
+zeros : (leaves : List Node) → Level (replicate 5 0) 0 leaves
+unfolding replicate
+zeros leaves zero = refl
+zeros leaves (suc zero) = refl
+zeros leaves (suc (suc zero)) = refl
+zeros leaves (suc (suc (suc zero))) = refl
+zeros leaves (suc (suc (suc (suc zero)))) = refl
+zeros leaves (suc (suc (suc (suc (suc i))))) = refl
+
+listed : (made : Option Passed) {found : List (List ℕ)} → ahead_of made ≡ some found →
+    (gone : Passed) × (made ≡ some gone) × (gone.3 ≡ found)
+listed none same = absurd grind_qf
+listed (some gone) same = (gone, refl, cc)
+
+pub ahead_before : (count : ℕ) (opened : List Opened) (shut : List Node) (result : Option (List (List ℕ))) →
+    AllSized (nodes_of opened) → AllSized shut → result ≡ ahead count opened shut → Before result count opened shut
+ahead_before zero opened shut result seen closed is found given node whole leaves sized size made apart = absurd grind_qf
+ahead_before (suc less) opened shut result seen closed is found given node whole leaves sized size made apart =
+    let whole_shape = shape (suc less) in
+    let own = listed (passing whole_shape 0 opened shut (replicate 5 0) []) (sym is ∙ given) in
+    let count : leaf_count whole_shape ≡ suc less = leaves_of_shape (suc less) omega in
+    let slice : leaves ≡ take (leaf_count whole_shape) (drop 0 leaves) =
+        sym (ap (λ n. take n leaves) (count ∙ sym size) ∙ take-length leaves) in
+    let went = passing_went whole_shape 0 opened shut leaves leaves (replicate 5 0) [] opened slice sized seen closed
+        (ap (λ n. built (shape n) leaves) (sym size) ∙ made) (nothing_left (reading whole_shape 0 opened shut) whole) apart own.1
+        (zeros leaves) [] tt refl in
+    let all : went.3 ≡ opened = sym (append-nil went.3) ∙ went.5 in
+    rw (← own.2, ← all) went.4

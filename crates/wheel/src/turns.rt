@@ -1,0 +1,298 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::policy::{Policy, WHOLE};
+use tally::queues::clear;
+use wire::R;
+use crate::aims::{planned, spared};
+use crate::flows::{Change, Flow, Past};
+use crate::holds::{Hold, holds};
+use crate::laws::{Facts, More, Share, Sum, Verdict, closes, kept, left, payback, share, split, verdict};
+use crate::views::View;
+use crate::worth::{Left, Scale, Unpriced, total};
+
+pub struct Put<'a> {
+    pub lot: &'a str,
+    pub item: &'a str,
+    pub at: u64,
+    pub price: u64,
+    pub shelf: u64,
+    pub replaces: u64,
+}
+
+pub struct Growth {
+    pub parts: More,
+    pub total: i128,
+    pub spared: i128,
+    pub steady: i64,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Behind {
+    pub hours: i128,
+    pub worth: i128,
+    pub due: i128,
+}
+
+pub struct Turn<'a> {
+    pub lines: Left<'a>,
+    pub sum: Sum,
+    pub left: i64,
+    pub old: i128,
+    pub traded: i128,
+    pub put: Vec<Put<'a>>,
+    pub put_in: u64,
+    pub ready: Vec<(&'a str, u64)>,
+    pub share: Share,
+    pub unpaid: i128,
+    pub hours: u64,
+    pub behind: Behind,
+    pub more: Option<Growth>,
+    pub payback: Option<u128>,
+    pub forecast: Option<u128>,
+    pub sound: bool,
+    pub idle: Vec<(&'a str, &'a str, u64)>,
+    pub leaks: Vec<(&'static str, i128)>,
+    pub holds: Option<Hold>,
+    pub missing: Unpriced<'a>,
+    pub verdict: Verdict,
+    pub reason: &'static str,
+}
+
+#[derive(Default)]
+struct Memory<'a> {
+    owed: BTreeMap<&'a str, u64>,
+    goods: BTreeMap<&'a str, i128>,
+    savings: i128,
+    outside: i128,
+    once: i128,
+    cash: i128,
+}
+
+struct Settled<'a> {
+    put: Vec<Put<'a>>,
+    back: i128,
+    goods: i128,
+    old: i128,
+    traded: i128,
+}
+
+pub fn turns<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>]) -> R<Vec<Turn<'a>>> {
+    let mut out: Vec<Turn<'a>> = Vec::new();
+    let mut memory = Memory { cash: past.cash - past.flows.iter().map(|flow| flow.purse).sum::<i128>(), ..Memory::default() };
+    for at in 0..past.flows.len() {
+        let savings = memory.savings;
+        let mut turn = weigh(past, policy, views, at, &out, &mut memory)?;
+        if at > 0 {
+            let early: i128 = turn.put.iter().filter(|row| works(past, policy, row.lot, &past.flows[at]) == Some(true)).map(|row| more(row) as i128).sum();
+            compare(past, policy, views, at, &out, savings >= 0 && savings + turn.left.max(0) as i128 >= early, (memory.outside, memory.once), &mut turn)?;
+        }
+        out.push(turn);
+    }
+    Ok(out)
+}
+
+fn weigh<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>], at: usize, earlier: &[Turn<'a>], memory: &mut Memory<'a>) -> R<Turn<'a>> {
+    let (flow, view) = (&past.flows[at], &views[at]);
+    let lines = Scale { work: flow, past, view, prices: view.prices }.now()?;
+    let (settled, out) = (settle(past, flow, &lines, memory)?, flow.out + lines.out);
+    let put_in: u64 = settled.put.iter().map(more).sum();
+    let sum = Sum {
+        received: cr(lines.received)?, paid: cr(lines.paid)?, stock: cr(lines.stock)?, lost: cr(lines.lost)?,
+        once: cr(lines.once + settled.old - settled.traded + total(&flow.once))?, outside: cr(total(&flow.outside))?, put: cr(put_in as i128)?, out: cr(out)?,
+        credits: cr(flow.purse)?, claims: cr(flow.claims)?, debts: cr(flow.debts)?, goods: cr(settled.goods)?, back: cr(settled.back)?,
+    };
+    if !closes(&sum) { return Err(format!("The turn up to {} does not add up: {} + {} + {} is not {} + {} + {}", flow.to, left(&sum), sum.once, sum.outside, sum.put, sum.out, kept(&sum))); }
+    let left = cr(left(&sum))?;
+    let share = share(put_in, left, cr(memory.savings)?);
+    let rest = memory.savings + left as i128 - put_in as i128;
+    memory.savings = if rest > 0 { (rest - out.max(0)).max(0) } else { rest };
+    memory.outside += total(&flow.outside);
+    memory.once += sum.once as i128;
+    memory.cash += flow.purse;
+    let bought: i128 = flow.added.values().map(|added| added.amount).sum();
+    let ready = ready(past, at, earlier, &settled.put);
+    let hours = u64::try_from(flow.hours.values().sum::<i128>()).map_err(|_| format!("The turn up to {} has less than no time at work", flow.to))?;
+    let sound = flow.gaps * WHOLE as i128 <= flow.turnover * policy.limits.unexplained as i128;
+    let idle = idle(past, policy, at, earlier);
+    Ok(Turn {
+        left, old: settled.old, traded: settled.traded, put_in, ready, share, unpaid: (-memory.savings).max(0), hours, behind: Behind::default(), more: None, payback: None, forecast: None, sound, leaks: leaks(flow, &lines, &idle), idle,
+        holds: holds(past, policy, view, at, memory.cash - flow.aside + bought)?, missing: BTreeMap::new(), verdict: Verdict::Unknown, reason: if sound { "first" } else { "gaps" }, put: settled.put, sum, lines,
+    })
+}
+
+fn compare<'a, 'p>(past: &'p Past<'a>, policy: &Policy, views: &'p [View<'a, 'p>], at: usize, earlier: &[Turn<'a>], paid: bool, (outside, once): (i128, i128), turn: &mut Turn<'a>) -> R<()> {
+    let (flow, old, before, least) = (&past.flows[at], &past.flows[at - 1], &earlier[at - 1], policy.materiality as i128);
+    let same = Scale { work: flow, past, view: &views[at - 1], prices: views[at].same }.before(&turn.lines, views[at].prices)?;
+    let earned = (before.left as i128 + before.lines.lost).max(0);
+    let parts = split(before.left, cr(same.over())?, turn.left, cr(earned)?, before.hours, turn.hours).ok_or_else(|| format!("The turn up to {} has too many hours to compare", flow.to))?;
+    let service = spared(policy, old, flow);
+    let rest = parts.hours + parts.usage + same.lost - before.lines.lost - service;
+    let flown = turn.hours as i128 - before.hours as i128 - fresh(earlier.iter().flat_map(|turn| turn.put.iter()).chain(&turn.put), old, flow);
+    let (behind, back) = caught_up(before, flown, grounded(old, flow).min(-flown).max(0), rest);
+    turn.behind = behind;
+    let losses = (before.lines.lost - same.lost).max(0) + back;
+    let more = Growth { parts, total: turn.left as i128 - before.left as i128, spared: losses + service, steady: cr(parts.hours + parts.usage - losses - service)? };
+    let unpriced: i128 = same.missing.values().map(|amount| amount.abs()).sum();
+    let needed = unpriced > 0 && turn.left > 0 && more.total > least && (more.steady as i128 - least).abs() <= unpriced;
+    let part = |state: bool| sum(before.ready.iter().filter(|row| works(past, policy, row.0, flow) == Some(state)));
+    let ready = sum(&before.ready);
+    let (rests, seen) = (2 * part(false) > ready, ready > 0 && 2 * part(true) >= ready);
+    let known = turn.sound && before.sound;
+    turn.verdict = verdict(&Facts { known: known && !needed, left: turn.left, before: before.left, growth: more.steady, least: policy.materiality, works: !rests, paid });
+    turn.reason = match turn.verdict {
+        Verdict::Unknown => if known { "price" } else { "gaps" },
+        Verdict::RunsDown => most(&[("costs", turn.lines.paid - turn.lines.received), ("losses", turn.lines.lost), ("stock", -turn.lines.stock)]),
+        Verdict::Slows => {
+            let lost = same.lost - before.lines.lost;
+            most(&[("losses", lost), ("prices", -parts.prices), ("hours", -parts.hours), ("use", -parts.usage - lost.max(0))])
+        }
+        Verdict::Stands => {
+            let paper = turn.lines.received - turn.lines.paid - before.lines.received + before.lines.paid;
+            if rests { "idle" } else if paper > least && turn.lines.stock < -least { "stock" } else if parts.prices < -least { "prices" }
+                else if parts.hours > least && parts.usage < -least { "use" } else { turn.holds.as_ref().map(|hold| hold.by).unwrap_or("same") }
+        }
+        Verdict::Lifted => if more.steady as i128 > least { "idle" } else { most(&[("prices", parts.prices), ("losses", losses), ("service", service)]) },
+        Verdict::Pushed => most(&[("savings", 0), ("outside", outside), ("once", once)]),
+        Verdict::Turns => if parts.hours > parts.usage { "hours" } else { "use" },
+    };
+    turn.missing = same.missing;
+    if seen {
+        turn.payback = payback(ready, more.steady);
+        if let Some(each) = planned(policy, past, old, &before.ready) { turn.forecast = payback(ready, cr(each)?); }
+    }
+    turn.more = Some(more);
+    Ok(())
+}
+
+fn caught_up(before: &Turn, flown: i128, gone: i128, rest: i128) -> (Behind, i128) {
+    let Behind { hours, worth, due } = before.behind;
+    let again = flown.clamp(0, hours);
+    let part = if again > 0 { worth * again / hours } else { 0 };
+    let back = rest.clamp(0, due + part);
+    let took = (before.left as i128 + before.lines.lost + before.lines.paid).max(0);
+    let fell = if gone > 0 { (-rest * gone / -flown).clamp(0, took * gone / before.hours as i128) } else { 0 };
+    (Behind { hours: hours - again + gone, worth: worth - part + fell, due: (due + part - back).min(part) }, back)
+}
+
+fn hours<'a>(flow: &Flow<'a>, lot: &'a str) -> i128 { flow.hours.get(lot).copied().unwrap_or(0) }
+
+fn fresh<'r, 'a: 'r>(puts: impl Iterator<Item = &'r Put<'a>>, old: &Flow<'a>, now: &Flow<'a>) -> i128 {
+    let mut lots: BTreeMap<&'a str, (i128, i128)> = BTreeMap::new();
+    for row in puts {
+        let lot = lots.entry(row.lot).or_default();
+        *lot = (lot.0 + more(row) as i128, lot.1 + row.price as i128);
+    }
+    lots.into_iter().map(|(lot, (more, price))| (hours(now, lot) - hours(old, lot)).max(0) * more / price).sum()
+}
+
+fn grounded<'a>(old: &Flow<'a>, now: &Flow<'a>) -> i128 {
+    let gone = old.things.iter().chain(&now.things).filter(|((kind, _, _), units)| matches!(kind, Change::Lost | Change::Missing) && **units > 0);
+    let lots: BTreeSet<&'a str> = gone.map(|((_, lot, _), _)| *lot).collect();
+    lots.into_iter().map(|lot| (hours(old, lot) - hours(now, lot)).max(0)).sum()
+}
+
+pub fn more(put: &Put) -> u64 { put.price - put.shelf - put.replaces }
+
+pub fn cr(amount: i128) -> R<i64> { i64::try_from(amount).map_err(|_| format!("{amount} is too large an amount")) }
+
+fn most(rows: &[(&'static str, i128)]) -> &'static str {
+    let mut best = rows[0];
+    for row in rows { if row.1 > best.1 { best = *row; } }
+    best.0
+}
+
+fn settle<'a>(past: &Past<'a>, flow: &Flow<'a>, lines: &Left<'a>, memory: &mut Memory<'a>) -> R<Settled<'a>> {
+    let ship = |lot: &'a str| past.became.get(lot).copied().unwrap_or(lot);
+    let kind = |lot: &'a str| past.gear.get(ship(lot)).copied().unwrap_or("");
+    let key = |lot: &'a str, item: &'a str| if !item.is_empty() { item } else if kind(lot).is_empty() { lot } else { kind(lot) };
+    let row = |lot: &'a str, item: &'a str, amount: i128| -> R<Put<'a>> {
+        let at = flow.added.get(&(item, lot)).or_else(|| flow.added.get(&(kind(lot), ship(lot)))).map_or(flow.to, |added| added.at);
+        Ok(Put { lot: ship(lot), item: if item.is_empty() { kind(lot) } else { item }, at, price: whole(amount)?, shelf: 0, replaces: 0 })
+    };
+    let mut puts: BTreeMap<&'a str, Vec<Put<'a>>> = BTreeMap::new();
+    let mut nets: BTreeMap<&'a str, i128> = BTreeMap::from([("", flow.unfinished)]);
+    let mut olds: BTreeMap<&'a str, i128> = BTreeMap::new();
+    let mut fits: BTreeMap<&'a str, Vec<(&'a str, Put<'a>, u64)>> = BTreeMap::new();
+    for ((item, lot), added) in flow.added.iter().filter(|(_, added)| added.amount > 0) { puts.entry(key(*lot, *item)).or_default().push(row(*lot, *item, added.amount)?); }
+    for (lot, amount) in &flow.wasted { *nets.entry(key(*lot, "")).or_default() -= amount; }
+    for ((kind, lot, (item, _)), worth) in &lines.worths {
+        let sign = if matches!(kind, Change::Lost | Change::Missing | Change::Shared) { -1 } else { 1 };
+        match kind {
+            Change::Fitted | Change::Built if worth.all() > 0 => {
+                *olds.entry(*item).or_default() -= worth.old;
+                let name = if *kind == Change::Built { "" } else { *item };
+                fits.entry(*item).or_default().push((key(*lot, name), row(*lot, name, worth.all())?, whole(worth.again)?));
+            }
+            Change::Fitted | Change::Built => {}
+            Change::Lost | Change::Missing if !lot.is_empty() => *nets.entry(*item).or_default() -= worth.all(),
+            _ if !lot.is_empty() => if worth.all() > 0 { puts.entry(*item).or_default().push(row(*lot, *item, worth.all())?) },
+            _ => {
+                *nets.entry(*item).or_default() += sign * worth.again;
+                *olds.entry(*item).or_default() += sign * worth.old;
+            }
+        }
+    }
+    for (item, mut rows) in fits {
+        rows.sort_by_key(|(_, row, _)| (row.at, row.lot));
+        let (net, all) = (nets.entry(item).or_default(), rows.iter().map(|(_, _, again)| *again as i128).sum::<i128>());
+        let new = (*net).clamp(0, all);
+        *net -= new;
+        let (covers, _) = clear(&rows.iter().map(|(_, _, again)| *again).collect::<Vec<u64>>(), whole(all - new)?);
+        for ((key, row, _), cover) in rows.into_iter().zip(covers) { puts.entry(key).or_default().push(Put { shelf: cover, ..row }); }
+    }
+    let mut out = Settled { put: Vec::new(), back: 0, goods: 0, old: 0, traded: 0 };
+    for (item, more) in olds {
+        let held = memory.goods.entry(item).or_default();
+        let after = *held + more;
+        out.goods += after.max(0) - *held;
+        out.old += (-after).max(0);
+        *held = after.max(0);
+    }
+    for key in puts.keys().chain(nets.keys()).copied().collect::<BTreeSet<&'a str>>() {
+        let (net, mut parts) = (nets.get(key).copied().unwrap_or(0), puts.remove(key).unwrap_or_default());
+        if net > 0 { parts.push(Put { lot: "", item: key, at: flow.to, price: whole(net)?, shelf: 0, replaces: 0 }); }
+        parts.sort_by_key(|part| (part.at, part.lot));
+        let owed = memory.owed.entry(key).or_default();
+        let (covers, rest) = clear(&parts.iter().map(more).collect::<Vec<u64>>(), *owed + whole((-net).max(0))?);
+        for (part, cover) in parts.iter_mut().zip(covers) { part.replaces = cover; }
+        out.back += rest as i128 - *owed as i128;
+        *owed = rest;
+        out.put.extend(parts);
+    }
+    out.put.sort_by_key(|row| (row.at, row.lot, row.item));
+    let sold = flow.once.iter().filter(|(line, _)| line.name == "equipment-sold").map(|(_, deal)| deal.amount).sum::<i128>().max(0);
+    let (covers, rest) = clear(&out.put.iter().map(|row| if row.lot.is_empty() { 0 } else { more(row) }).collect::<Vec<u64>>(), whole(sold)?);
+    for (row, cover) in out.put.iter_mut().zip(covers) { row.replaces += cover; }
+    out.traded = sold - rest as i128;
+    Ok(out)
+}
+
+fn whole(amount: i128) -> R<u64> { u64::try_from(amount).map_err(|_| format!("{amount} is too large an amount")) }
+
+pub fn works<'a>(past: &Past<'a>, policy: &Policy, lot: &'a str, flow: &Flow<'a>) -> Option<bool> {
+    if flow.hours.get(lot).copied().unwrap_or(0) > 0 || flow.busy.contains(lot) { return Some(true); }
+    if !past.there(lot, flow) { return None; }
+    let kind = past.gear.get(lot).copied();
+    let watched = past.marked.iter().any(|other| past.gear.get(other).copied() == kind) || policy.ways.iter().any(|way| way.ship.as_deref() == kind);
+    if watched { Some(false) } else if past.home.get(lot).is_some_and(|place| flow.serves(*place)) { Some(true) } else { None }
+}
+
+fn ready<'a>(past: &Past<'a>, at: usize, earlier: &[Turn<'a>], put: &[Put<'a>]) -> Vec<(&'a str, u64)> {
+    let flow = &past.flows[at];
+    let since = |row: &&Put<'a>| past.began.get(row.lot).copied().filter(|begin| *begin <= flow.to);
+    let old = earlier.iter().flat_map(|turn| turn.put.iter()).filter(|row| since(row).is_some_and(|begin| begin > flow.from));
+    put.iter().filter(|row| row.lot.is_empty() || since(row).is_some()).chain(old).map(|row| (row.lot, row.price - row.replaces)).collect()
+}
+
+pub fn sum<'r, 'a: 'r>(ready: impl IntoIterator<Item = &'r (&'a str, u64)>) -> u64 { ready.into_iter().map(|row| row.1).sum() }
+
+fn idle<'a>(past: &Past<'a>, policy: &Policy, at: usize, earlier: &[Turn<'a>]) -> Vec<(&'a str, &'a str, u64)> {
+    let mut out: BTreeMap<(&'a str, &'a str), u64> = BTreeMap::new();
+    for row in earlier.iter().flat_map(|turn| turn.put.iter()).filter(|row| works(past, policy, row.lot, &past.flows[at]) == Some(false)) { *out.entry((row.lot, row.item)).or_default() += row.price; }
+    out.into_iter().map(|((lot, item), price)| (lot, item, price)).collect()
+}
+
+fn leaks(flow: &Flow, lines: &Left, idle: &[(&str, &str, u64)]) -> Vec<(&'static str, i128)> {
+    let paid = |name: &str| flow.paid.iter().filter(|(line, _)| line.name == name).map(|(_, deal)| deal.amount).sum::<i128>();
+    let cash: i128 = flow.once.iter().filter(|(line, _)| line.name == "loss").map(|(_, deal)| -deal.amount).sum();
+    vec![("losses", lines.lost + cash), ("fees", paid("fee")), ("tolls", paid("toll")), ("tax", paid("tax")), ("gaps", flow.gaps), ("idle", idle.iter().map(|row| row.2 as i128).sum())]
+}

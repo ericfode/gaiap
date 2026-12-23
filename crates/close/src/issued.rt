@@ -1,0 +1,51 @@
+use std::collections::BTreeMap;
+use wire::{J, R};
+use crate::audit::{Check, num, rows, single, word};
+use crate::frame::Frame;
+use crate::statement::FORMAT;
+
+pub fn fits(f: &Frame, last: &J) -> R<()> {
+    if word(last, "format") != FORMAT { return Err("The prior statement has another format".to_string()); }
+    if word(last, "entity") != f.j.entity || word(last, "epoch") != f.j.epoch {
+        return Err("The prior statement is about another entity or epoch".to_string());
+    }
+    let want = f.p.prior.ok_or_else(|| "The policy names no prior period, and a prior statement was given".to_string())?;
+    for (key, value) in [("fromMs", want.from), ("toMs", want.to), ("knownByMs", want.known)] {
+        if num(last.at("period")?, key)? == value as i128 { continue; }
+        return Err(format!("The prior statement has another {key} than the prior period of the policy"));
+    }
+    Ok(())
+}
+
+pub fn check(doc: &J, last: &J) -> R<Check> {
+    let mut check = Check::new("prior-statement-comes-out-again");
+    for (section, key) in [("position", "closing"), ("performance", "amount"), ("equity", "amount")] {
+        let mut told: BTreeMap<[&str; 2], i128> = BTreeMap::new();
+        for row in lines(last, section)? { told.insert(names(row), num(row, key)?); }
+        for row in lines(doc, section)? {
+            let own = names(row);
+            check.same(&own.join(":"), told.remove(&own).unwrap_or(0), num(row.at("prior")?, "then")?);
+        }
+        for (own, amount) in told { check.same(&own.join(":"), amount, 0); }
+    }
+    let goods = |row: &J| [word(row, "item"), word(row, "place")].join(":");
+    let mut then: BTreeMap<String, [i128; 2]> = BTreeMap::new();
+    for row in rows(doc, "resources")? {
+        let own = row.at("prior")?.at("then")?;
+        then.insert(goods(row), [num(own, "closing")?, num(own, "cost")?]);
+    }
+    for row in rows(last, "resources")?.iter().filter(|row| single(row)) {
+        let part = goods(row);
+        let [closing, cost] = then.get(&part).copied().unwrap_or([0; 2]);
+        check.same(&part, num(row, "closing")?, closing);
+        check.same(&part, num(row.at("cost")?, "closing")?, cost);
+    }
+    check.same("net", num(last.at("result")?, "net")?, num(doc.at("result")?.at("prior")?.at("then")?, "net")?);
+    Ok(check)
+}
+
+fn lines<'a>(doc: &'a J, section: &str) -> R<impl Iterator<Item = &'a J>> {
+    Ok(rows(doc, section)?.iter().filter(|row| word(row, "line") != "corrections"))
+}
+
+fn names(row: &J) -> [&str; 2] { [word(row, "element"), word(row, "line")] }

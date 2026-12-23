@@ -1,0 +1,225 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{Cell, NONE, Sym};
+use ledger::write::{big, clock};
+use wire::{J, R, obj, s};
+use crate::engine::{NO, Step};
+use crate::labels::{Turned, Way};
+use crate::refs::Sum;
+use crate::report::{by_name, end, head, list, word};
+use crate::roles::{self, End};
+use crate::scope::Kind;
+use crate::table::Facts;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    Entry(usize),
+    Origin(u32),
+    End(End, Option<Sym>),
+}
+
+type Cells = BTreeMap<(u32, u32), (i128, u64)>;
+type Side<'a> = (&'a str, &'a str, Sym, Sym);
+type Told<'a> = (usize, Sym, Sym, Side<'a>, Side<'a>);
+
+#[derive(Debug, Default)]
+struct Trail<'a> {
+    starts: BTreeMap<(usize, u32), i128>,
+    back: BTreeMap<usize, i128>,
+    ahead: BTreeMap<usize, i128>,
+    ends: BTreeMap<Way<'a>, Sum>,
+}
+
+pub fn document(facts: &Facts, ask: Ask, words: Vec<(&'static str, &str)>, most: usize) -> R<J> {
+    let mut trail = Trail::default();
+    match ask {
+        Ask::Entry(rank) => { trail.look_back(facts, ask)?; trail.look_ahead(facts, rank)?; }
+        Ask::Origin(origin) => trail.follow(facts, origin),
+        Ask::End(end, job) => { trail.look_back(facts, ask)?; trail.gather(facts, end, job); }
+    }
+    let entry = if let Ask::Entry(rank) = ask { moved(facts, rank) } else { J::Null };
+    let steps = |carried: &BTreeMap<usize, i128>| list(&lines(facts, carried), most, "cr", |row| credits(facts, row.0.1, row.1), |row| step(facts, row));
+    let sold = trail.sold(facts);
+    let starts: Vec<((usize, u32), i128)> = trail.starts.into_iter().filter(|row| row.1 != 0).collect();
+    let mut ends: Vec<(&Way, &Sum)> = trail.ends.iter().filter(|row| row.1.amount != 0).collect();
+    by_name(facts, &mut ends);
+    let mut out = head(facts.scope, "gaiap-trace/1");
+    out.extend([("asked", obj(words.into_iter().map(|(name, text)| (name, s(text))).collect())), ("entry", entry),
+        ("starts", list(&starts, most, "cr", |row| credits(facts, facts.labels.origins[row.0.1 as usize].origin.unit, row.1), |row| start(facts, row.0, row.1))),
+        ("back", steps(&trail.back)), ("ahead", steps(&trail.ahead)),
+        ("ends", list(&ends, most, "cr", |row| credits(facts, row.0.unit, row.1.amount), |row| outcome(facts, row.0, row.1, sold.get(row.0))))]);
+    Ok(obj(out))
+}
+
+fn credits(facts: &Facts, unit: Sym, amount: i128) -> Option<i128> { if facts.scope.text(unit) == "cr" { Some(amount) } else { None } }
+
+fn part(cell: &mut (i128, u64), amount: u64) -> R<i128> {
+    if amount == 0 { return Ok(0); }
+    let cut = cell.1.checked_sub(amount).zip(u64::try_from(cell.0.unsigned_abs()).ok()).and_then(|(rest, asked)| tally::split(asked, &[amount, rest])).ok_or_else(|| "The trail does not add up".to_string())?;
+    let mine = cell.0.signum() * cut[0] as i128;
+    *cell = (cell.0 - mine, cell.1 - amount);
+    Ok(mine)
+}
+
+fn born(turned: &Turned, colour: u32) -> u64 { if turned.born.0 == colour { turned.born.1 } else { 0 } }
+
+impl<'a> Trail<'a> {
+    fn follow(&mut self, facts: &Facts<'a, '_>, origin: u32) {
+        let labels = &facts.labels;
+        for (at, turned) in labels.tape.iter().enumerate().filter(|row| facts.scope.inside(row.1.step.rank)) {
+            let size: i128 = turned.strands.iter().filter(|strand| labels.label(strand.0).origin == origin).map(|strand| strand.2 as i128).sum();
+            if size > 0 { self.ahead.insert(at, size); }
+            let new = turned.step.from == NO || facts.tanks.end(turned.step.from).is_none();
+            if new && turned.born.1 > 0 && labels.label(turned.born.0).origin == origin { *self.starts.entry((turned.step.rank, origin)).or_insert(0) += turned.born.1 as i128; }
+        }
+        self.ends = labels.ends.iter().filter(|row| row.0.0 == origin).map(|row| (row.0.1, row.1.clone())).collect();
+    }
+
+    fn look_ahead(&mut self, facts: &Facts<'a, '_>, rank: usize) -> R<()> {
+        let labels = &facts.labels;
+        let mut cells = Cells::new();
+        for (at, turned) in labels.tape.iter().enumerate() {
+            let (step, mut lands, mut asked) = (turned.step, BTreeMap::<u32, (i128, u64)>::new(), 0);
+            for (old, new, amount) in &turned.strands {
+                let from = part(cells.entry((step.from, *old)).or_default(), amount - born(turned, *old))?;
+                if from > 0 && facts.tanks.end(step.from).is_some() { self.ends.entry(labels.way(step.from, labels.label(*old).owner)).or_default().refs.note(step.rank, from as u64); }
+                let size = if step.rank == rank { *amount as i128 } else { from };
+                let land = lands.entry(*new).or_default();
+                (land.0, land.1, asked) = (land.0 + size, land.1 + amount, asked + size);
+            }
+            if asked > 0 { self.ahead.insert(at, asked); }
+            for (colour, amount) in &turned.filled {
+                let size = part(lands.entry(*colour).or_default(), *amount)?;
+                self.end(Way { end: End::Overdrawn, ..labels.way(step.to, labels.label(*colour).owner) }, step.rank, size);
+            }
+            for (colour, land) in lands {
+                if step.to == NO { self.end(labels.way_out(&step, labels.label(colour).owner), step.rank, land.0); continue; }
+                let cell = cells.entry((step.to, colour)).or_default();
+                (cell.0, cell.1) = (cell.0 + land.0, cell.1 + land.1);
+                if facts.tanks.end(step.to).is_some() { self.ends.entry(labels.way(step.to, labels.label(colour).owner)).or_default().refs.note(step.rank, land.0 as u64); }
+            }
+        }
+        for ((tank, colour), cell) in cells.into_iter().filter(|row| row.1.0 > 0) {
+            self.ends.entry(labels.rests(tank, labels.label(colour).owner)).or_default().amount += cell.0;
+        }
+        Ok(())
+    }
+
+    fn end(&mut self, way: Way<'a>, rank: usize, size: i128) { self.ends.entry(way).or_default().add(rank, size); }
+
+    fn look_back(&mut self, facts: &Facts<'a, '_>, ask: Ask) -> R<()> {
+        let (labels, tanks) = (&facts.labels, facts.tanks);
+        let wants = |end: End, colour: u32| if let Ask::End(asked, job) = ask { asked == end && job.is_none_or(|job| labels.label(colour).owner == job) } else { false };
+        let mut cells = Cells::new();
+        for (tank, pot) in facts.pots.iter().enumerate() {
+            for (colour, amount) in &pot.parts {
+                let asked = tanks.end(tank as u32).is_none() && wants(End::Held, *colour);
+                cells.insert((tank as u32, *colour), (if asked { *amount as i128 } else { 0 }, *amount));
+            }
+        }
+        for (at, turned) in labels.tape.iter().enumerate().rev() {
+            let step = turned.step;
+            let within = facts.scope.inside(step.rank);
+            let (goes, leaves) = (tanks.end(step.to), if step.from == NO { None } else { tanks.end(step.from) });
+            let (mut lands, mut asked) = (BTreeMap::<u32, Vec<(u32, u64)>>::new(), 0);
+            for (old, new, amount) in &turned.strands { lands.entry(*new).or_default().push((*old, *amount)); }
+            for (new, strands) in lands {
+                let whole: u64 = strands.iter().map(|strand| strand.1).sum();
+                let filled = turned.filled.iter().find(|part| part.0 == new).map(|part| part.1).unwrap_or(0);
+                let mut size = if step.to == NO { 0 } else { part(cells.entry((step.to, new)).or_default(), whole - filled)? };
+                if within && wants(End::Overdrawn, new) { size += filled as i128; }
+                if within && goes.is_some_and(|end| wants(end, new)) { size += whole as i128; }
+                if ask == Ask::Entry(step.rank) { size = whole as i128; }
+                let mut open = (size, whole);
+                for (old, amount) in strands {
+                    let mut mine = (part(&mut open, amount)?, amount);
+                    if within && leaves.is_some_and(|end| wants(end, old)) { mine.0 -= amount as i128; }
+                    asked += mine.0;
+                    let first = part(&mut mine, born(turned, old))?;
+                    if first != 0 { *self.starts.entry((step.rank, labels.label(old).origin)).or_insert(0) += first; }
+                    let cell = cells.entry((step.from, old)).or_default();
+                    (cell.0, cell.1) = (cell.0 + mine.0, cell.1 + mine.1);
+                }
+            }
+            if asked != 0 { self.back.insert(at, asked); }
+        }
+        if cells.values().any(|cell| *cell != (0, 0)) { return Err("The trail does not add up: it does not end where the books begin".to_string()); }
+        Ok(())
+    }
+
+    fn gather(&mut self, facts: &Facts<'a, '_>, end: End, job: Option<Sym>) {
+        let mut rows: BTreeMap<Way<'a>, Vec<&Sum>> = BTreeMap::new();
+        for ((_, way), sum) in facts.labels.ends.iter().filter(|row| row.0.1.end == end && job.is_none_or(|job| row.0.1.job == job)) { rows.entry(*way).or_default().push(sum); }
+        self.ends = rows.into_iter().map(|(way, sums)| (way, Sum::of(sums.into_iter()))).collect();
+    }
+
+    fn sold(&self, facts: &Facts<'a, '_>) -> BTreeMap<Way<'a>, (i128, i128)> {
+        let (scope, labels) = (facts.scope, &facts.labels);
+        let mut sales: BTreeMap<Way<'a>, BTreeSet<usize>> = BTreeMap::new();
+        for turned in self.ahead.keys().chain(self.back.keys()).map(|at| &labels.tape[*at]).filter(|turned| facts.tanks.end(turned.step.to) == Some(End::Sold)) {
+            for strand in &turned.strands { sales.entry(labels.way(turned.step.to, labels.label(strand.1).owner)).or_default().insert(turned.step.rank); }
+        }
+        sales.into_iter().map(|(way, ranks)| {
+            let (mut of, mut received) = (0, 0);
+            for m in ranks.iter().flat_map(|rank| scope.entry(*rank).moves.iter()) {
+                for (cell, amount) in [(m.from, -(m.amount as i128)), (m.to, m.amount as i128)].into_iter().filter(|side| scope.item(side.0) == way.item) {
+                    if scope.class(cell).code == "revenue:goods" { received -= amount; }
+                    if scope.cell(cell).unit == way.unit && roles::end(scope.class(cell)) == End::Sold { of += amount; }
+                }
+            }
+            (way, (of, received))
+        }).collect()
+    }
+}
+
+fn lines<'a>(facts: &Facts<'a, '_>, carried: &BTreeMap<usize, i128>) -> Vec<(Told<'a>, i128, i128)> {
+    let tape = &facts.labels.tape;
+    let ranks: BTreeSet<usize> = carried.keys().map(|at| tape[*at].step.rank).collect();
+    let (mut places, mut out): (BTreeMap<Told<'a>, usize>, Vec<(Told<'a>, i128, i128)>) = (BTreeMap::new(), Vec::new());
+    for (at, turned) in tape.iter().enumerate().filter(|row| ranks.contains(&row.1.step.rank)) {
+        let told = told(facts, &turned.step);
+        let place = *places.entry(told).or_insert(out.len());
+        if place == out.len() { out.push((told, 0, 0)); }
+        let row = &mut out[place];
+        (row.1, row.2) = (row.1 + carried.get(&at).copied().unwrap_or(0), row.2 + turned.step.amount as i128);
+    }
+    out.retain(|row| row.1 != 0);
+    out
+}
+
+fn told<'a>(facts: &Facts<'a, '_>, step: &Step) -> Told<'a> {
+    let (scope, entry) = (facts.scope, facts.scope.entry(step.rank));
+    let m = &entry.moves[step.index];
+    let side = |tank: u32, outside: &'a str| {
+        if tank == NO { return (outside, "", NONE, NONE); }
+        let (key, way) = (facts.tanks.key(tank), facts.labels.way(tank, NONE));
+        (way.name, way.what, key.place, key.lot)
+    };
+    (step.rank, scope.cell(m.to).unit, scope.job(entry, m), side(step.from, facts.labels.how(step)), side(step.to, End::Returned.name()))
+}
+
+fn start(facts: &Facts, at: (usize, u32), amount: i128) -> J {
+    let entry = facts.scope.entry(at.0);
+    obj(vec![("key", s(&facts.key(at.1))), ("amount", big(amount)), ("entry", s(facts.scope.id(at.0))), ("atMs", clock(entry.effective)), ("evidence", evidence(facts, at.0))])
+}
+
+fn evidence(facts: &Facts, rank: usize) -> J { J::Arr(facts.scope.entry(rank).evidence.iter().map(|id| s(facts.scope.text(*id))).collect()) }
+
+fn step(facts: &Facts, ((rank, unit, job, from, to), amount, of): &(Told, i128, i128)) -> J {
+    let scope = facts.scope;
+    let side = |side: &Side| obj(vec![("name", s(side.0)), ("what", word(&facts.maybe(side.1))), ("place", word(&facts.named(side.2))), ("lot", word(&facts.named(side.3)))]);
+    obj(vec![("entry", s(scope.id(*rank))), ("atMs", clock(scope.entry(*rank).effective)), ("unit", s(scope.text(*unit))), ("amount", big(*amount)), ("of", big(*of)),
+        ("job", word(&facts.named(*job))), ("from", side(from)), ("to", side(to))])
+}
+
+fn outcome(facts: &Facts, way: &Way, sum: &Sum, sold: Option<&(i128, i128)>) -> J {
+    end(facts, way, sum, vec![("unit", s(facts.scope.text(way.unit))), ("of", sold.map(|row| big(row.0)).unwrap_or(J::Null)), ("received", sold.map(|row| big(row.1)).unwrap_or(J::Null))])
+}
+
+fn moved(facts: &Facts, rank: usize) -> J {
+    let (scope, entry) = (facts.scope, facts.scope.entry(rank));
+    let side = |cell: Cell| obj(vec![("account", s(scope.text(cell.account))), ("place", word(&facts.named(cell.at.place))), ("item", word(&facts.named(cell.at.item))),
+        ("lot", word(&facts.named(cell.at.lot))), ("purpose", word(&facts.named(cell.at.purpose))), ("party", word(&facts.named(cell.at.party)))]);
+    let moves = entry.moves.iter().filter(|m| scope.kind(m.to) != Kind::Paper)
+        .map(|m| obj(vec![("unit", s(scope.text(scope.cell(m.to).unit))), ("amount", big(m.amount as i128)), ("from", side(scope.cell(m.from))), ("to", side(scope.cell(m.to)))])).collect();
+    obj(vec![("id", s(scope.id(rank))), ("kind", s(scope.text(entry.kind))), ("atMs", clock(entry.effective)), ("evidence", evidence(facts, rank)), ("moves", J::Arr(moves))])
+}

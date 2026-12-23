@@ -1,0 +1,23 @@
+from Rattle.posting.specs.Boundaries use within
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleGenerated.Prelude use Bool, cond, eqb, pos, true, ℤ, ◌&&◌, ◌+ℤ◌
+from RattleIntegers.Integer use neg_ℤ
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub added : (value : ℕ → ℤ) → List ℕ → ℤ
+added _ [] = pos 0
+added value (line ∷ lines) = value line +ℤ added value lines
+
+abbrev pub times : (line : ℕ) → List ℕ → ℕ
+times _ [] = 0
+times line (one ∷ lines) = cond (eqb line one) 1 0 + times line lines
+
+abbrev pub Once : (Here : ℕ → Bool) (line : ℕ → ℕ) → List ℕ → Type 0
+Once Here line lines = (cell : ℕ) → Here cell ≡ true → times (line cell) lines ≡ 1
+
+abbrev pub debit : (Here : ℕ → Bool) (line : ℕ → ℕ) (one : ℕ) → List ℤ → ℤ
+debit Here line one amounts = within (λ cell. Here cell && eqb (line cell) one) amounts
+
+abbrev pub credit : (Here : ℕ → Bool) (line : ℕ → ℕ) (one : ℕ) → List ℤ → ℤ
+credit Here line one amounts = neg_ℤ (debit Here line one amounts)

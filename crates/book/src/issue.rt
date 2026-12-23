@@ -1,0 +1,99 @@
+use std::collections::BTreeMap;
+use ledger::chart::UNEXPLAINED;
+use ledger::model::{Basis, Dims, Entry, Journal, Move, NONE, NOWHERE, Sym};
+use wire::R;
+use crate::books::Step;
+use crate::event::Event;
+use crate::words::KINDS;
+
+pub struct Chain {
+    pub event: usize,
+    pub root: Sym,
+    pub fresh: bool,
+    pub booked: Vec<Step>,
+    at: Dims,
+    entry: Sym,
+    revision: u64,
+}
+
+pub struct Gap {
+    root: Sym,
+    chain: Sym,
+    entry: Sym,
+    since: u64,
+    inward: bool,
+    left: u64,
+}
+
+pub type Gaps = BTreeMap<u32, Vec<Gap>>;
+
+const PROOFS: usize = 8;
+
+impl Chain {
+    pub fn new(event: usize, root: Sym) -> Chain {
+        Chain { event, root, fresh: true, booked: Vec::new(), at: NOWHERE, entry: NONE, revision: 0 }
+    }
+
+    pub fn issue(&mut self, j: &mut Journal, gaps: &mut Gaps, e: &Event, steps: Vec<Step>, now: u64, late: &[(u64, Sym)]) -> R<()> {
+        let news = change(&self.booked, &steps);
+        self.booked = steps;
+        if news.is_empty() { return Ok(()); }
+        if !self.booked.is_empty() { self.at = e.at; }
+        let kind = match j.find(self.entry) { Some(first) => first.kind, None => j.names.intern(KINDS[e.kind].name) };
+        let id = if self.fresh { e.id } else {
+            let name = format!("{}/r{}", j.text(e.id), self.revision + 1);
+            j.names.intern(&name)
+        };
+        let before = &late[..late.partition_point(|row| row.0 <= e.effective)];
+        let evidence = if self.fresh { e.evidence.clone() } else { before[before.len().saturating_sub(PROOFS)..].iter().map(|row| row.1).collect() };
+        let mut moves = Vec::new();
+        for step in news { write(j, gaps, e, id, step, &mut moves); }
+        j.add(Entry { id, kind, effective: Some(e.effective), observed: e.observed, admitted: Some(now), revision: self.revision + 1, corrects: self.entry,
+            evidence, at: self.at, moves })?;
+        self.revision += 1;
+        self.entry = id;
+        self.fresh = false;
+        Ok(())
+    }
+}
+
+fn write(j: &mut Journal, gaps: &mut Gaps, e: &Event, id: Sym, step: Step, out: &mut Vec<Move>) {
+    let Step { mut amount, from, to, basis } = step;
+    let gap = |cell: u32| UNEXPLAINED.contains(&j.class(cell).code);
+    let inward = gap(from);
+    if inward == gap(to) {
+        out.push(Move { amount, from, to, basis, clears: NONE });
+        return;
+    }
+    let open = gaps.entry(if inward { from } else { to }).or_insert_with(Vec::new);
+    for own in [true, false] {
+        for old in open.iter_mut().filter(|old| (old.chain == e.root) == own && old.inward != inward && old.since <= e.effective && old.entry != id) {
+            let part = amount.min(old.left);
+            if part == 0 { continue; }
+            out.push(Move { amount: part, from, to, basis, clears: old.root });
+            old.left -= part;
+            amount -= part;
+        }
+    }
+    open.retain(|old| old.left > 0);
+    if amount == 0 { return; }
+    let root = format!("{}:{}", j.text(id), out.len());
+    let at = open.partition_point(|old| old.since <= e.effective);
+    open.insert(at, Gap { root: j.names.intern(&root), chain: e.root, entry: id, since: e.effective, inward, left: amount });
+    out.push(Move { amount, from, to, basis, clears: NONE });
+}
+
+pub fn change(old: &[Step], new: &[Step]) -> Vec<Step> {
+    if old == new { return Vec::new(); }
+    let (mut net, mut known): (Vec<(Step, i128)>, BTreeMap<(u32, u32, Basis), usize>) = (Vec::new(), BTreeMap::new());
+    for (steps, sign) in [(old, -1i128), (new, 1i128)] {
+        for step in steps {
+            let at = *known.entry((step.from, step.to, step.basis)).or_insert(net.len());
+            if at == net.len() { net.push((*step, 0)); }
+            net[at].1 += sign * step.amount as i128;
+        }
+    }
+    let less = net.iter().filter(|row| row.1 < 0).map(|(step, sum)| Step { amount: sum.unsigned_abs() as u64, from: step.to, to: step.from, ..*step });
+    let more = net.iter().filter(|row| row.1 > 0).map(|(step, sum)| Step { amount: *sum as u64, ..*step });
+    less.chain(more).collect()
+}

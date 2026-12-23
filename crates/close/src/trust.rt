@@ -1,0 +1,92 @@
+use ledger::policy::WHOLE;
+use ledger::write::clock;
+use wire::{J, R, obj, s};
+use crate::counts::Counts;
+use crate::frame::Frame;
+use crate::gaps::Gap;
+use crate::rows::{known, list, sums};
+use crate::view::View;
+
+#[derive(Default)]
+pub struct Trust {
+    pub sound: bool,
+    pub share: Option<i128>,
+    pub limit: i128,
+    pub gaps: i128,
+    pub credits: [i128; 2],
+    pub goods: [i128; 2],
+    pub unknown: i128,
+    pub received: i128,
+    pub paid: i128,
+    pub counted: Vec<Counted>,
+    pub failing: Vec<&'static str>,
+}
+
+#[derive(Default)]
+pub struct Counted {
+    pub what: &'static str,
+    pub books: i128,
+    pub counted: i128,
+    pub first: Option<u64>,
+    pub last: Option<u64>,
+}
+
+impl Trust {
+    pub fn new(f: &Frame, now: &View, gaps: &[Gap], counts: &Counts) -> R<Trust> {
+        let mut out = Trust { limit: f.p.limits.unexplained as i128, ..Trust::default() };
+        for gap in gaps.iter().filter(|gap| now.during(gap.at)) {
+            let Some(worth) = gap.worth else {
+                out.unknown += 1;
+                continue;
+            };
+            let sides = if gap.shelf.item.is_none() { &mut out.credits } else { &mut out.goods };
+            sides[usize::from(!gap.found)] += worth;
+            out.gaps += worth;
+        }
+        for flow in &now.flows { if flow.inward { out.received += flow.amount; } else { out.paid += flow.amount; } }
+        let moved = out.received + out.paid;
+        let part = out.gaps.checked_mul(WHOLE as i128).ok_or("The gaps are too large")?;
+        out.share = if part == 0 { Some(0) } else if moved > 0 { Some((part + moved - 1) / moved) } else { None };
+        for what in ["credits", "goods", "equipment"] { out.counted.extend(Counted::new(what, counts)); }
+        Ok(out)
+    }
+
+    pub fn judge(&mut self, failing: Vec<&'static str>) {
+        self.sound = failing.is_empty() && self.share.is_some_and(|share| share <= self.limit);
+        self.failing = failing;
+    }
+
+    pub fn status(&self) -> &'static str { if self.sound { "sound" } else { "unsure" } }
+
+    pub fn show(&self) -> J {
+        let sides = |[found, missing]: [i128; 2]| obj(sums(&[("found", found), ("missing", missing)]));
+        let mut row = vec![("status", s(self.status())), ("share", known(self.share))];
+        row.extend(sums(&[("limit", self.limit), ("gaps", self.gaps)]));
+        row.extend([("credits", sides(self.credits)), ("goods", sides(self.goods))]);
+        row.extend(sums(&[("unknown", self.unknown), ("received", self.received), ("paid", self.paid)]));
+        row.push(("counted", J::Arr(self.counted.iter().map(Counted::show).collect())));
+        row.push(("failing", list(self.failing.iter().copied())));
+        obj(row)
+    }
+}
+
+impl Counted {
+    fn new(what: &'static str, counts: &Counts) -> Option<Counted> {
+        let mut sum = Counted { what, ..Counted::default() };
+        for spot in counts.spots.values().filter(|spot| spot.what() == what) {
+            sum.books += spot.cost;
+            if spot.sure() { sum.counted += spot.cost; }
+            let last = spot.times.last().copied();
+            sum.first = sum.first.into_iter().chain(last).min();
+            sum.last = sum.last.max(last);
+        }
+        Some(sum).filter(|sum| sum.books != 0 || sum.last.is_some())
+    }
+
+    fn show(&self) -> J {
+        let mut row = vec![("what", s(self.what))];
+        row.extend(sums(&[("books", self.books), ("counted", self.counted)]));
+        row.extend([("firstMs", clock(self.first)), ("lastMs", clock(self.last))]);
+        obj(row)
+    }
+}

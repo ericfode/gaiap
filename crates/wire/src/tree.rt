@@ -1,0 +1,180 @@
+use crate::{R, Sheet};
+
+#[derive(Debug, Clone)]
+pub enum J {
+    Null,
+    Bool(bool),
+    Num(i128),
+    Str(String),
+    Arr(Vec<J>),
+    Obj(Vec<(String, J)>),
+}
+
+pub fn obj(fields: Vec<(&str, J)>) -> J {
+    let mut pairs = Vec::new();
+    for (key, value) in fields {
+        pairs.push((key.to_string(), value));
+    }
+    J::Obj(pairs)
+}
+
+pub fn s(text: &str) -> J { J::Str(text.to_string()) }
+pub fn n(value: i128) -> J { J::Num(value) }
+
+pub fn parse(input: &str) -> R<J> { Ok(Sheet::new().read(input)?.tree()) }
+
+impl J {
+    pub fn at(&self, name: &str) -> R<&J> {
+        self.get(name).ok_or_else(|| format!("Missing field {name}"))
+    }
+
+    pub fn get(&self, name: &str) -> Option<&J> {
+        if let J::Obj(fields) = self {
+            for (key, value) in fields {
+                if key.as_str() == name { return Some(value); }
+            }
+        }
+        None
+    }
+
+    pub fn only(&self, keys: &[&str]) -> R<()> {
+        if let J::Obj(fields) = self {
+            for (k, _) in fields {
+                if !keys.contains(&k.as_str()) {
+                    return Err(format!("Unexpected field {k}"));
+                }
+            }
+            return Ok(());
+        }
+        Err("Expected an object".to_string())
+    }
+
+    pub fn tag(&self) -> R<(&str, &J)> {
+        if let J::Obj(fields) = self {
+            if fields.len() == 1 {
+                return Ok((fields[0].0.as_str(), &fields[0].1));
+            }
+        }
+        Err("Expected a single-key object".to_string())
+    }
+
+    pub fn is_null(&self) -> bool {
+        matches!(self, J::Null)
+    }
+
+    pub fn text(&self) -> R<&str> {
+        match self {
+            J::Str(value) => Ok(value.as_str()),
+            _ => Err("Expected a string".to_string()),
+        }
+    }
+
+    pub fn nat(&self) -> R<u64> {
+        let value = self.int()?;
+        if value < 0 || value > i64::MAX as i128 {
+            return Err("Expected an integer from 0 through 9223372036854775807".to_string());
+        }
+        Ok(value as u64)
+    }
+
+    pub fn int(&self) -> R<i128> {
+        match self {
+            J::Num(value) => Ok(*value),
+            _ => Err("Expected an integer".to_string()),
+        }
+    }
+
+    pub fn flag(&self) -> R<bool> {
+        match self {
+            J::Bool(value) => Ok(*value),
+            _ => Err("Expected a boolean".to_string()),
+        }
+    }
+
+    pub fn list(&self) -> R<&[J]> {
+        match self {
+            J::Arr(values) => Ok(values.as_slice()),
+            _ => Err("Expected an array".to_string()),
+        }
+    }
+
+    pub fn same(&self, other: &J) -> bool {
+        match (self, other) {
+            (J::Null, J::Null) => true,
+            (J::Bool(a), J::Bool(b)) => a == b,
+            (J::Num(a), J::Num(b)) => a == b,
+            (J::Str(a), J::Str(b)) => a == b,
+            (J::Arr(a), J::Arr(b)) => {
+                if a.len() != b.len() { return false; }
+                for i in 0..a.len() {
+                    if !a[i].same(&b[i]) { return false; }
+                }
+                true
+            }
+            (J::Obj(a), J::Obj(b)) => {
+                if a.len() != b.len() { return false; }
+                for (key, v) in a {
+                    match other.get(key.as_str()) {
+                        Some(w) if v.same(w) => {}
+                        _ => return false,
+                    }
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn render(&self) -> String {
+        let mut out = String::new();
+        self.write(&mut out);
+        out
+    }
+
+    fn write(&self, out: &mut String) {
+        match self {
+            J::Null => out.push_str("null"),
+            J::Bool(x) => out.push_str(if *x { "true" } else { "false" }),
+            J::Num(x) => out.push_str(&x.to_string()),
+            J::Str(x) => quote(out, x.as_str()),
+            J::Arr(items) => {
+                out.push('[');
+                for (i, item) in items.iter().enumerate() {
+                    if i != 0 { out.push(','); }
+                    item.write(out);
+                }
+                out.push(']');
+            }
+            J::Obj(fields) => {
+                out.push('{');
+                for (i, (key, value)) in fields.iter().enumerate() {
+                    if i != 0 { out.push(','); }
+                    quote(out, key.as_str());
+                    out.push(':');
+                    value.write(out);
+                }
+                out.push('}');
+            }
+        }
+    }
+}
+
+pub fn quote(out: &mut String, value: &str) {
+    out.push('"');
+    let mut clean = 0;
+    for (at, byte) in value.bytes().enumerate() {
+        if byte >= b' ' && byte != b'"' && byte != b'\\' { continue; }
+        out.push_str(&value[clean..at]);
+        clean = at + 1;
+        match byte {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            _ => out.push_str(&format!("\\u{:04x}", byte)),
+        }
+    }
+    out.push_str(&value[clean..]);
+    out.push('"');
+}

@@ -1,0 +1,233 @@
+use ledger::chart::code;
+use ledger::model::{Dims, NONE, Sym, require};
+use tally::{release, split};
+use wire::R;
+use crate::assets::install;
+use crate::books::{Books, Lot};
+use crate::event::{Aim, Event, Hold, TERMS, Thing};
+use crate::facts::give_back;
+use crate::money::{aim, aims, deal, kind, pot, share, shares, takers, takes, till};
+use crate::trade::{bare, entrust, lift, worst};
+use crate::words::{BUILD, BUSY, CLAIMS, CUSTODY, PLANT, PRODUCT, RUN, SHELLS, UNRESOLVED, shell};
+
+pub fn begin(b: &mut Books, e: &Event) -> R<()> {
+    let (id, d, shell) = (b.at.lot, &e.deed, shell(b.text(e.deed.word))?);
+    require(!b.lot(id).is_some_and(|lot| lot.open), "").map_err(|_| format!("{} has begun already", b.text(id)))?;
+    require(d.with.is_none() || shell <= RUN, "Only a job, a trip or a building site has a ship or a machine")?;
+    require(d.recipe.is_none() || !d.makes.is_empty(), "Say in makes what this recipe gives")?;
+    let one = d.things.len() == 1 && d.things[0].units == Some(1) && d.cash.is_empty();
+    require(shell != PLANT || one, "An asset begins as one unit of one item")?;
+    let item = if shell == PLANT { d.things[0].item } else { NONE };
+    let at = Dims { item, lot: NONE, ..b.at };
+    b.put(id, Lot { shell, open: true, missing: false, at, with: d.with, recipe: d.recipe, doubt: (0, 1), since: b.now, due: d.due });
+    if shell < PLANT {
+        let mark = b.count(&format!("memo:open:{}", SHELLS[shell].name), Dims { lot: id, ..at })?;
+        b.set(mark, 1)?;
+    }
+    if !d.with.is_none() {
+        require(b.live(d.with)?.shell == PLANT, "").map_err(|_| format!("{} is no ship or machine", b.text(d.with)))?;
+        busy(b, d.with, at, true)?;
+    }
+    amend(b, e)?;
+    for g in &d.things { load(b, g, d.from, id, shell)?; }
+    for line in &d.cash {
+        let from = till(b, line.own, d.from)?;
+        let place = b.dims(from).place;
+        let to = match shell {
+            UNRESOLVED => b.money("asset:restricted", Dims { place, lot: id, ..at })?,
+            _ if shell > PLANT => pot(b, id, NONE)?,
+            _ => b.money("asset:restricted", Dims { lot: id, ..at })?,
+        };
+        require(from != to, "A move needs two different holdings")?;
+        b.step(line.amount.unwrap_or(0), from, to, b.basis);
+    }
+    Ok(())
+}
+
+fn load(b: &mut Books, g: &Thing, from: Option<Hold>, id: Sym, shell: usize) -> R<()> {
+    if shell == CUSTODY { return entrust(b, g, id, true); }
+    let from = b.held(g.own, from);
+    let (out, into) = (b.pool(from, g.item)?, b.store(Hold { place: from.place, lot: id }, g.item)?);
+    b.carry(&out, &into, g.units.unwrap_or(0))
+}
+
+fn busy(b: &mut Books, ship: Sym, at: Dims, more: bool) -> R<()> {
+    let cell = b.count(BUSY, Dims { lot: ship, ..at })?;
+    b.set(cell, if more { b.has(cell) + 1 } else { b.has(cell).saturating_sub(1) })
+}
+
+pub fn amend(b: &mut Books, e: &Event) -> R<()> {
+    let (id, d) = (b.at.lot, &e.deed);
+    if b.lot(id).is_none() && d.makes.is_empty() && d.terms.iter().all(|term| term.is_none()) {
+        let owed: Vec<u32> = b.of(id, "").into_iter().filter(|cell| CLAIMS.contains(&b.code(*cell))).collect();
+        let party = b.at.party.or(owed.first().map(|cell| b.dims(*cell).party).unwrap_or(NONE));
+        require(owed.iter().any(|cell| b.dims(*cell).party == party), "").map_err(|_| format!("{} is no open claim or debt", b.text(id)))?;
+        require(!b.at.party.is_none() || owed.iter().all(|cell| b.dims(*cell).party == party), "").map_err(|_| format!("{} is open with several parties. Say in party with whom", b.text(id)))?;
+        return falls(b, Dims { lot: id, party, ..b.at }, d.due);
+    }
+    let lot = b.live(id)?;
+    let at = Dims { lot: id, ..lot.at };
+    for ((_, account), term) in TERMS.iter().zip(d.terms) {
+        if let Some(now) = term {
+            let cell = b.money(account, at)?;
+            b.set(cell, now)?;
+        }
+    }
+    if !d.makes.is_empty() {
+        require(lot.shell <= BUILD, "Only a job or a building site says what it makes")?;
+        for cell in b.of(id, PRODUCT) { b.set(cell, 0)?; }
+        for g in &d.makes {
+            let cell = product(b, &lot, g.item, at)?;
+            b.set(cell, b.has(cell) + g.units.unwrap_or(0))?;
+        }
+    }
+    if d.due.is_some() { b.put(id, Lot { due: d.due, ..lot }); }
+    falls(b, at, d.due)
+}
+
+fn falls(b: &mut Books, at: Dims, due: Option<u64>) -> R<()> {
+    let Some(time) = due else { return Ok(()) };
+    let clock = b.j.names.intern("clock");
+    let mark = b.cell(clock, "memo:due", at)?;
+    b.set(mark, time)
+}
+
+fn product(b: &mut Books, lot: &Lot, item: Sym, at: Dims) -> R<u32> {
+    let account = if lot.recipe.is_none() { PRODUCT.to_string() } else { format!("{PRODUCT}:{}", b.text(lot.recipe)) };
+    let unit = b.units(item).0;
+    b.cell(unit, &account, at)
+}
+
+pub fn consume(b: &mut Books, e: &Event) -> R<()> {
+    let into = aims(b, &e.deed.into)?;
+    let weights: Vec<u64> = into.iter().map(|line| line.weight.unwrap_or(if into.len() == 1 { 1 } else { 0 })).collect();
+    require(into.iter().all(|line| line.amount.is_none()), "The books work out this cost. Leave the amount out")?;
+    for g in &e.deed.things {
+        let shares = split(g.units.unwrap_or(0), &weights).ok_or_else(|| "Goods with several uses need weights".to_string())?;
+        for (line, units) in into.iter().zip(shares) {
+            let (cost, out, at) = takes(b, line, g.item)?;
+            for (pool, load) in lift(b, &Thing { units: Some(units), ..*g }, e.deed.from)? {
+                b.leave(&pool, load, cost, out, at)?;
+                if line.aim == Aim::Lot { taint(b, line.to, (load.blank, load.units))?; }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn taint(b: &mut Books, id: Sym, doubt: (u64, u64)) -> R<()> {
+    let lot = b.live(id)?;
+    let doubt = worst(lot.doubt, doubt);
+    if doubt != lot.doubt { b.put(id, Lot { doubt, ..lot }); }
+    Ok(())
+}
+
+pub fn finish(b: &mut Books, e: &Event) -> R<()> {
+    let (id, d, lot) = (b.at.lot, &e.deed, b.live(b.at.lot)?);
+    let shell = &SHELLS[lot.shell];
+    require(!shell.made.is_empty(), "").map_err(|_| format!("{} makes nothing", b.text(id)))?;
+    require(d.last || lot.shell != PLANT, "").map_err(|_| format!("{} is one asset. Taking it apart is final", b.text(id)))?;
+    let inside = Hold { place: b.at.place, lot: id };
+    let cost = pot(b, id, NONE)?;
+    for g in &d.used {
+        for (pool, load) in lift(b, g, Some(inside))? {
+            b.leave(&pool, load, cost, shell.used, Dims { lot: id, ..b.fill(g.own) })?;
+            taint(b, id, (load.blank, load.units))?;
+        }
+    }
+    if lot.shell == PLANT { apart(b, id, "out:spent", Dims { lot: id, ..b.at })?; }
+    let (pots, doubt) = (b.pots(id), b.live(id)?.doubt);
+    let takers = takers(&d.things, &d.into, true);
+    let all = pots.iter().map(|pot| b.has(*pot)).sum();
+    let now = match d.left {
+        None => all,
+        Some(left) => {
+            let come: u64 = takers.iter().filter_map(|taker| taker.1).sum();
+            release(all, come + left, come).unwrap_or(all)
+        }
+    };
+    require(!takers.is_empty() || now == 0, "").map_err(|_| format!("{} has collected cost. Say in into where it goes", b.text(id)))?;
+    let parts = share(&takers, Some(now))?;
+    for (g, part) in d.things.iter().zip(&parts) {
+        let way = b.text(g.how.or(d.word)).to_string();
+        let way = if way.is_empty() { shell.made.to_string() } else { way };
+        let units = g.units.unwrap_or(0);
+        require(d.to.is_some() || !g.own.place.is_none() || !g.own.lot.is_none() || lot.shell <= BUILD, "Say in to where the goods land")?;
+        let pool = if g.asset { install(b, g, d.to)? } else { b.pool(b.held(g.own, d.to), g.item)? };
+        if way == "landed" {
+            require(!g.asset, "An asset cannot be landed. Use move")?;
+            let hold = b.pool(inside, g.item)?;
+            b.carry(&hold, &pool, units)?;
+        }
+        deal(b, &pots, *part, |_, _| Ok(pool.cost))?;
+        if way != "landed" { b.arrive(&pool, &format!("in:{way}"), Dims { lot: id, ..b.fill(g.own) }, units, bare(units, doubt))?; }
+        let mark = product(b, &lot, g.item, Dims { lot: id, ..lot.at })?;
+        b.set(mark, b.has(mark).saturating_sub(units))?;
+    }
+    for (line, part) in d.into.iter().zip(&parts[d.things.len()..]) { sink(b, line, &pots, *part)?; }
+    if d.last { end(b, id)?; }
+    Ok(())
+}
+
+fn apart(b: &mut Books, id: Sym, out: &str, at: Dims) -> R<()> {
+    for pool in b.inside(id)? {
+        let load = b.take(&pool, b.has(pool.units))?;
+        b.out(&pool, load, out, at)?;
+        taint(b, id, (load.blank, load.units))?;
+    }
+    Ok(())
+}
+
+pub fn sink(b: &mut Books, line: &crate::event::Line, pots: &[u32], amount: u64) -> R<()> {
+    if line.aim == Aim::Kind { return deal(b, pots, amount, |b, pot| kind(b, pot, b.fill(line.own))); }
+    let cell = aim(b, line, NONE)?.0;
+    if line.aim == Aim::Lot {
+        let doubt = b.live(b.at.lot)?.doubt;
+        taint(b, line.to, doubt)?;
+    }
+    deal(b, pots, amount, |_, _| Ok(cell))
+}
+
+pub fn close(b: &mut Books, e: &Event) -> R<()> {
+    let (id, d, lot) = (b.at.lot, &e.deed, b.live(b.at.lot)?);
+    if lot.shell == UNRESOLVED { return give_back(b, id); }
+    if lot.shell == CUSTODY {
+        for cell in b.of(id, "held:custody") {
+            let owner = b.cell(b.j.cells[cell as usize].unit, "custody:owner", b.dims(cell))?;
+            b.step(b.has(cell), cell, owner, b.basis);
+        }
+    } else if lot.shell == PLANT && !d.into.is_empty() {
+        let (_, out, at) = takes(b, &d.into[0], NONE)?;
+        apart(b, id, out, at)?;
+    } else {
+        for pool in b.inside(id)? {
+            let to = d.to.ok_or_else(|| format!("Say in to where the {} goes", b.text(pool.item)))?;
+            let to = b.pool(to, pool.item)?;
+            b.carry(&pool, &to, b.has(pool.units))?;
+        }
+    }
+    for cell in b.of(id, "asset:restricted") {
+        let line = d.cash.first().ok_or_else(|| "Say in cash where the money set aside goes".to_string())?;
+        let to = till(b, line.own, None)?;
+        require(line.amount.is_none_or(|amount| amount == b.has(cell)), "").map_err(|_| format!("{} still holds {}", b.text(id), b.has(cell)))?;
+        b.step(b.has(cell), cell, to, b.basis);
+    }
+    let pots = b.pots(id);
+    require(pots.is_empty() || !d.into.is_empty(), "").map_err(|_| format!("{} has collected cost. Say in into where it goes", b.text(id)))?;
+    let parts = share(&shares(&d.into), Some(pots.iter().map(|pot| b.has(*pot)).sum()))?;
+    for (line, part) in d.into.iter().zip(parts) { sink(b, line, &pots, part)?; }
+    end(b, id)
+}
+
+pub fn end(b: &mut Books, id: Sym) -> R<()> {
+    let lot = b.live(id)?;
+    let left = b.inside(id)?;
+    if let Some(pool) = left.first() { return Err(format!("{} still holds {} {}", b.text(id), b.has(pool.units), b.text(pool.item))); }
+    if let Some(cell) = b.of(id, "asset:").first() { return Err(format!("{} still holds {} in {}", b.text(id), b.has(*cell), b.account(*cell))); }
+    for cell in b.of(id, "memo:") {
+        if !["memo:counted", "memo:unknown", "memo:contra"].contains(&code(b.account(cell))) && b.account(cell) != BUSY { b.set(cell, 0)?; }
+    }
+    if !lot.with.is_none() { busy(b, lot.with, lot.at, false)?; }
+    b.put(id, Lot { open: false, ..lot });
+    Ok(())
+}

@@ -1,0 +1,447 @@
+from Rattle.judge.specs.History use Coherent, Every, History, Joined, Near, counter, grown, in_period, is_some, total
+from Rattle.judge.specs.Readable use Refusal, sights_rise
+from Rattle.judge.specs.Reach use Below, ceiling, floor, least_from, most, most_from, plus
+from Rattle.judge.specs.Slots use backwards, earlier, first_of, flaw, inside, later_than, outside, row, same, stayed
+from Rattle.judge.specs.Theorems.Gaps use Known, first_of-none, flawless, no-inside, no-outside, stayed-none
+from Rattle.judge.specs.Theorems.Regions use
+    Region, claimed-counted, counted-claimed, grown-more, grown-until, grown_before, later, later-less, later-same,
+    region-empty, region-joined
+from Rattle.judge.specs.Theorems.Shown use Shows
+from Rattle.judge.specs.Theorems.Steps use closed, passes, stops, tail, tail-is
+from Rattle.judge.specs.Theorems.Totals use every-any, every-both, total-le, total-none, total-pair-le, total-same
+from Rattle.judge.types use
+    Act, Backwards, Disorder, Flaw, JoinedLater, JoinedUnseen, Moment, Period, Sight, Slot, Trouble, Trust
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Some, [], cond, false, inl, inr, ltb, not, refl, true, ℕ, ⊤, ◌&&◌, ◌+◌, ◌-◌,
+    ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Clocks : Period → List Act → Type 0
+Clocks p acts = Every (λ act. Near p.slack act.at act.booked) acts
+
+abbrev pub Covers : (metric : ℕ) → List Act → Type 0
+Covers metric acts = Every (λ act. act.metric ≡ metric → act.counted ≤ act.claimed) acts
+
+abbrev pub Exhausts : (metric : ℕ) → List Act → Type 0
+Exhausts metric acts = Every (λ act. act.metric ≡ metric → act.claimed ≤ act.counted) acts
+
+pub before-now : (metric who last : ℕ) (history : History)
+    → counter metric who last history ≡ total (grown_before metric who (last + 1)) history.acts
+before-now metric who last history =
+    total-same (grown metric who last) (grown_before metric who (last + 1)) history.acts (every-any history.acts)
+        (λ act _. grown-until metric who last act)
+
+pub later-shrinks : (metric : ℕ) (p : Period) (who from next : ℕ) (history : History) → from ≤ next
+    → total (later metric p history.member who next) history.acts ≤ total (later metric p history.member who from) history.acts
+later-shrinks metric p who from next history ordered =
+    total-le (later metric p history.member who next) (later metric p history.member who from) history.acts
+        (every-any history.acts) (λ act _. later-less metric p history.member who from next ordered act)
+
+pub region-floor : (metric : ℕ) (p : Period) (who from next : ℕ) (history : History) → from ≤ next
+    → Clocks p history.acts → Covers metric history.acts → Region p (history.member who) from next true
+    → total (grown_before metric who next) history.acts + total (later metric p history.member who next) history.acts
+        ≤ total (grown_before metric who from) history.acts + total (later metric p history.member who from) history.acts
+region-floor metric p who from next history ordered clocks covers counts =
+    total-pair-le (grown_before metric who next) (later metric p history.member who next)
+        (grown_before metric who from) (later metric p history.member who from) history.acts
+        (every-both history.acts clocks covers)
+        (λ act facts. counted-claimed metric p history.member who from next ordered counts act facts.0 facts.1)
+
+pub least-cases : (only : Bool) (rise : ℕ) (away : Option Moment)
+    → (least_from only (Some rise) away ≡ 0) ⊎ ((only ≡ true) × (away ≡ None) × (least_from only (Some rise) away ≡ rise))
+least-cases true _ None = inr (refl, refl, refl)
+least-cases false _ None = inl refl
+least-cases _ _ (Some _) = inl refl
+
+pub away-next : (p : Period) (first from : ℕ) (sight : Sight) (stay : ℕ → Option ℕ) (away : Option Moment)
+    → stay sight.at ≡ sight.since → Coherent stay
+    → (away ≡ None → Region p stay from first true)
+    → first_of away (outside p first sight) ≡ None → Region p stay from (sight.at + 1) true
+away-next p first from sight stay away ends coherent pending none =
+  let both = first_of-none away (outside p first sight) none in
+  region-joined p stay from first (sight.at + 1) true (pending both.0)
+      (λ at booked lower upper near.
+        let there = no-outside p first sight.at sight.since stay both.1 ends coherent at booked lower omega near in
+        grind there)
+
+pub count-now : (metric who : ℕ) (history : History) (sight : Sight) (count : ℕ) → Shows metric who history sight
+    → sight.count ≡ Some count → count ≡ total (grown_before metric who (sight.at + 1)) history.acts
+count-now metric who history sight count show seen = sym (show.1 count seen) ∙ before-now metric who sight.at history
+
+pub row-floor : (metric : ℕ) (p : Period) (trust : Trust) (who : ℕ) (history : History)
+    → Clocks p history.acts → (trust.only_this ≡ true → Covers metric history.acts) → Coherent (history.member who)
+    → (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment) (slots : List Slot)
+    → row p who first was base from here away sights ≡ Ok slots
+    → Every (Shows metric who history) sights
+    → from ≤ first → base ≡ total (grown_before metric who from) history.acts
+    → (away ≡ None → Region p (history.member who) from first true)
+    → floor trust slots ≤ total (later metric p history.member who from) history.acts
+row-floor metric p trust who history clocks covers coherent [] first was base from here away slots fine _ _ _ _ = grind fine
+row-floor metric p trust who history clocks covers coherent (sight ∷ sights) first was base from here away slots fine
+    (show, shows) ordered counted pending =
+  let split = passes p who first was base from here away sight sights slots fine in
+  let facts = flawless first was base sight split.0 in
+  let next = away-next p first from sight (history.member who) away show.0 coherent pending in
+  elim split.1 [
+      inl skip ↦
+        row-floor metric p trust who history clocks covers coherent sights (sight.at + 1) sight.since base from
+            (first_of here (inside p first was sight)) (first_of away (outside p first sight)) slots skip.1 shows
+            (omega (ordered, facts.0)) counted next
+    | inr (count, rest, seen, is, fine_rest) ↦
+        let counted_now = count-now metric who history sight count show seen in
+        let more = row-floor metric p trust who history clocks covers coherent sights (sight.at + 1) sight.since count (sight.at + 1)
+              None None rest fine_rest shows omega counted_now (λ _. region-empty p (history.member who) (sight.at + 1) true) in
+        elim (least-cases trust.only_this (count - base) (first_of away (outside p first sight))) [
+            inl nothing ↦
+              let less = later-shrinks metric p who from (sight.at + 1) history (omega (ordered, facts.0)) in
+              rw is (omega (nothing, more, less))
+          | inr (only, none, all) ↦
+              let whole = region-floor metric p who from (sight.at + 1) history (omega (ordered, facts.0)) clocks (covers only) (next none) in
+              let rising = facts.2 count seen in
+              rw is (omega (all, more, whole, rising, counted, counted_now))
+        ]
+  ]
+
+abbrev pub Ordered : (first : ℕ) → List Sight → Type 0
+Ordered _ [] = ⊤
+Ordered first (sight ∷ sights) = (first ≤ sight.at) × Ordered (sight.at + 1) sights
+
+abbrev pub Past : (first : ℕ) (was : Option ℕ) → (stay : ℕ → Option ℕ) → Type 0
+Past first was stay = (first ≡ 0 → was ≡ None) × ((at : ℕ) → at + 1 ≡ first → stay at ≡ was)
+
+abbrev pub Remembered : (first : ℕ) (was : Option ℕ) → (stay : ℕ → Option ℕ) → List Sight → Type 0
+Remembered first was stay sights =
+    (at since : ℕ) → first ≤ at → stay at ≡ Some since → (was ≡ Some since) ⊎ Joined since sights
+
+pub row-ordered : (p : Period) (who : ℕ) (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    (slots : List Slot) → row p who first was base from here away sights ≡ Ok slots → Ordered first sights
+row-ordered _ _ [] _ _ _ _ _ _ _ _ = tt
+row-ordered p who (sight ∷ sights) first was base from here away slots fine =
+  let split = passes p who first was base from here away sight sights slots fine in
+  let facts = flawless first was base sight split.0 in
+  (facts.0, elim split.1 [
+      inl skip ↦ row-ordered p who sights (sight.at + 1) sight.since base from
+          (first_of here (inside p first was sight)) (first_of away (outside p first sight)) slots skip.1
+    | inr (count, rest, _, _, fine_rest) ↦
+        row-ordered p who sights (sight.at + 1) sight.since count (sight.at + 1) None None rest fine_rest
+  ])
+
+pub was-before : (first : ℕ) (was : Option ℕ) (stay : ℕ → Option ℕ) (since : ℕ) → Past first was stay → Coherent stay
+    → was ≡ Some since → since < first
+was-before zero was stay since past coherent here = absurd (grind (past.0 refl, here))
+was-before (suc last) was stay since past coherent here =
+  let bound = (coherent last since (past.1 last omega ∙ here)).0 in omega bound
+
+pub joined-there : (metric who : ℕ) (history : History) (since : ℕ) (sights : List Sight) (first : ℕ)
+    → Ordered first sights → Every (Shows metric who history) sights → Joined since sights
+    → (at : ℕ) × (first ≤ at) × (history.member who at ≡ Some since)
+joined-there _ _ _ _ [] _ _ _ joined = absurd joined
+joined-there metric who history since (sight ∷ sights) first (lower, order) (show, shows) joined =
+  elim joined [
+      inl now ↦ (sight.at, lower, show.0 ∙ now)
+    | inr after ↦
+        let there = joined-there metric who history since sights (sight.at + 1) order shows after in
+        (there.0, omega (lower, there.1), there.2)
+  ]
+
+pub known-now : (metric who : ℕ) (history : History) (sight : Sight) (sights : List Sight) (first : ℕ) (was : Option ℕ)
+    → Coherent (history.member who) → Ordered first (sight ∷ sights) → Every (Shows metric who history) (sight ∷ sights)
+    → Remembered first was (history.member who) (sight ∷ sights)
+    → Known first sight.at was sight.since (history.member who)
+known-now metric who history sight sights first was coherent order (show, shows) remembered at since lower upper here =
+  elim (remembered at since lower here) [
+      inl still ↦ inl still
+    | inr joined ↦ elim joined [
+          inl now ↦ inr now
+        | inr after ↦
+            let there = joined-there metric who history since sights (sight.at + 1) order.1 shows after in
+            let start = (coherent at since here).0 in
+            inr (sym show.0 ∙ (coherent there.0 since there.2).1 sight.at (omega (start, upper)) (omega there.1))
+      ]
+  ]
+
+pub remembered-next : (metric who : ℕ) (history : History) (sight : Sight) (sights : List Sight) (first : ℕ) (was : Option ℕ)
+    → Coherent (history.member who) → first ≤ sight.at → Shows metric who history sight → Past first was (history.member who)
+    → Remembered first was (history.member who) (sight ∷ sights)
+    → Remembered (sight.at + 1) sight.since (history.member who) sights
+remembered-next metric who history sight sights first was coherent order show past remembered at since lower here =
+  elim (remembered at since (omega (order, lower)) here) [
+      inl still ↦
+        let start = was-before first was (history.member who) since past coherent still in
+        inl (sym show.0 ∙ (coherent at since here).1 sight.at (omega (start, order)) (omega lower))
+    | inr joined ↦ joined
+  ]
+
+pub past-next : (stay : ℕ → Option ℕ) (last : ℕ) (since : Option ℕ) → stay last ≡ since → Past (last + 1) since stay
+past-next stay last since ends = (λ none. absurd (omega none), λ at next. ap stay (omega next) ∙ ends)
+
+pub region-ceiling : (metric : ℕ) (p : Period) (who from next : ℕ) (history : History) → from ≤ next
+    → Exhausts metric history.acts
+    → total (grown_before metric who from) history.acts + total (later metric p history.member who from) history.acts
+        ≤ total (grown_before metric who next) history.acts + total (later metric p history.member who next) history.acts
+region-ceiling metric p who from next history ordered exhausts =
+    total-pair-le (grown_before metric who from) (later metric p history.member who from)
+        (grown_before metric who next) (later metric p history.member who next) history.acts exhausts
+        (λ act all. claimed-counted metric p history.member who from next ordered act all)
+
+pub region-none : (metric : ℕ) (p : Period) (who from next : ℕ) (history : History) → Clocks p history.acts
+    → Region p (history.member who) from next false
+    → total (later metric p history.member who from) history.acts ≤ total (later metric p history.member who next) history.acts
+region-none metric p who from next history clocks never =
+    total-le (later metric p history.member who from) (later metric p history.member who next) history.acts clocks
+        (λ act near. later-same metric p history.member who from next never act near)
+
+pub here-next : (p : Period) (first from : ℕ) (was : Option ℕ) (sight : Sight) (stay : ℕ → Option ℕ) (here : Option Moment)
+    → stay sight.at ≡ sight.since → Coherent stay → Known first sight.at was sight.since stay
+    → (here ≡ None → Region p stay from first false)
+    → first_of here (inside p first was sight) ≡ None → Region p stay from (sight.at + 1) false
+here-next p first from was sight stay here ends coherent known pending none =
+  let both = first_of-none here (inside p first was sight) none in
+  region-joined p stay from first (sight.at + 1) false (pending both.0) (after both.1)
+  where
+    after : inside p first was sight ≡ None → Region p stay first (sight.at + 1) false
+    after closed at booked lower upper near = apart (in_period p booked) (stay at) refl refl
+      where
+        apart : (counts : Bool) (seen : Option ℕ) → in_period p booked ≡ counts → stay at ≡ seen → (counts && is_some seen) ≡ false
+        apart false _ _ _ = refl
+        apart true None _ _ = refl
+        apart true (Some since) counts seen =
+          absurd (no-inside p first was sight.at sight.since stay closed ends coherent known at booked since lower omega near seen counts)
+
+pub tail-none : (p : Period) (first from : ℕ) (was : Option ℕ) (stay : ℕ → Option ℕ)
+    → Remembered first was stay [] → Region p stay from first false → stayed p was first (p.until + p.slack + 1) ≡ None
+    → (at booked : ℕ) → from ≤ at → Near p.slack at booked → (in_period p booked && is_some (stay at)) ≡ false
+tail-none p first from was stay remembered pending closed at booked lower near =
+  let cases : (at < first) ⊎ (first ≤ at) = omega in
+  elim cases [ inl before ↦ pending at booked lower before near | inr after ↦ apart after (in_period p booked) (stay at) refl refl ]
+  where
+    apart : first ≤ at → (counts : Bool) (seen : Option ℕ) → in_period p booked ≡ counts → stay at ≡ seen → (counts && is_some seen) ≡ false
+    apart _ false _ _ _ = refl
+    apart _ true None _ _ = refl
+    apart after true (Some since) counts seen =
+      elim (remembered at since after seen) [
+          inl still ↦
+            absurd (stayed-none p was first (p.until + p.slack + 1) at booked since closed still after (grind (counts, near)) near counts)
+        | inr joined ↦ absurd joined
+      ]
+
+pub most-cases : (every : Bool) (rise : Option ℕ) (here : Option Moment)
+    → ((here ≡ None) × (most_from every rise here ≡ Some 0))
+      ⊎ (((every ≡ true) × (most_from every rise here ≡ rise)) ⊎ (most_from every rise here ≡ None))
+most-cases _ _ None = inl (refl, refl)
+most-cases true _ (Some _) = inr (inl (refl, refl))
+most-cases false _ (Some _) = inr (inr refl)
+
+pub below-plus : (one : ℕ) (other : Option ℕ) (amount rest : ℕ) → Below other rest → amount ≤ one + rest
+    → Below (plus (Some one) other) amount
+below-plus _ None _ _ _ _ = tt
+below-plus one (Some other) amount rest under within = omega (under, within)
+
+pub below-step : (trust : Trust) (slots rest : List Slot) (slot : Slot) (room : Option ℕ) (amount : ℕ)
+    → slots ≡ slot ∷ rest → most trust slot ≡ room → Below (plus room (ceiling trust rest)) amount
+    → Below (ceiling trust slots) amount
+below-step trust slots rest slot room amount is same below = rw (is, same) below
+
+pub later-none : (metric : ℕ) (p : Period) (who from : ℕ) (history : History) → Clocks p history.acts
+    → ((at booked : ℕ) → from ≤ at → Near p.slack at booked → (in_period p booked && is_some (history.member who at)) ≡ false)
+    → total (later metric p history.member who from) history.acts ≡ 0
+later-none metric p who from history clocks never =
+    total-none (later metric p history.member who from) history.acts clocks (λ act near. grind (never act.at act.booked, near))
+
+pub tail-ceiling : (metric : ℕ) (p : Period) (trust : Trust) (who : ℕ) (history : History)
+    → Clocks p history.acts → (first : ℕ) (was : Option ℕ) (from : ℕ) (here : Option Moment) (slot : Slot)
+    → slot.rise ≡ None → slot.inside ≡ first_of here (stayed p was first (p.until + p.slack + 1))
+    → Remembered first was (history.member who) [] → (here ≡ None → Region p (history.member who) from first false)
+    → Below (ceiling trust [ slot ]) (total (later metric p history.member who from) history.acts)
+tail-ceiling metric p trust who history clocks first was from here slot rise inside remembered pending =
+  elim (most-cases trust.all_of_this slot.rise slot.inside) [
+      inl (none, nil) ↦
+        let both = first_of-none here (stayed p was first (p.until + p.slack + 1)) (sym inside ∙ none) in
+        let nothing = later-none metric p who from history clocks
+              (tail-none p first from was (history.member who) remembered (pending both.0) both.1) in
+        below-step trust [ slot ] [] slot (Some 0) (total (later metric p history.member who from) history.acts) refl nil (omega nothing)
+    | inr rest ↦ elim rest [
+          inl (_, same) ↦
+            below-step trust [ slot ] [] slot None (total (later metric p history.member who from) history.acts) refl (same ∙ rise) tt
+        | inr free ↦
+            below-step trust [ slot ] [] slot None (total (later metric p history.member who from) history.acts) refl free tt
+      ]
+  ]
+
+pub row-ceiling : (metric : ℕ) (p : Period) (trust : Trust) (who : ℕ) (history : History)
+    → Clocks p history.acts → (trust.all_of_this ≡ true → Exhausts metric history.acts) → Coherent (history.member who)
+    → (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment) (slots : List Slot)
+    → row p who first was base from here away sights ≡ Ok slots
+    → Every (Shows metric who history) sights
+    → from ≤ first → base ≡ total (grown_before metric who from) history.acts
+    → Past first was (history.member who) → Remembered first was (history.member who) sights
+    → (here ≡ None → Region p (history.member who) from first false)
+    → Below (ceiling trust slots) (total (later metric p history.member who from) history.acts)
+row-ceiling metric p trust who history clocks exhausts coherent [] first was base from here away slots fine
+    _ _ _ _ remembered pending =
+  let slot = tail p who first was from here away in
+  rw (tail-is p who first was base from here away slots fine)
+      (tail-ceiling metric p trust who history clocks first was from here slot refl refl remembered pending)
+row-ceiling metric p trust who history clocks exhausts coherent (sight ∷ sights) first was base from here away slots fine
+    (show, shows) ordered counted past remembered pending =
+  let split = passes p who first was base from here away sight sights slots fine in
+  let facts = flawless first was base sight split.0 in
+  let order = row-ordered p who (sight ∷ sights) first was base from here away slots fine in
+  let known = known-now metric who history sight sights first was coherent order (show, shows) remembered in
+  let next = here-next p first from was sight (history.member who) here show.0 coherent known pending in
+  let past_now = past-next (history.member who) sight.at sight.since show.0 in
+  let remembered_now = remembered-next metric who history sight sights first was coherent facts.0 show past remembered in
+  elim split.1 [
+      inl skip ↦
+        row-ceiling metric p trust who history clocks exhausts coherent sights (sight.at + 1) sight.since base from
+            (first_of here (inside p first was sight)) (first_of away (outside p first sight)) slots skip.1 shows
+            (omega (ordered, facts.0)) counted past_now remembered_now next
+    | inr (count, rest, seen, is, fine_rest) ↦
+        let counted_now = count-now metric who history sight count show seen in
+        let more = row-ceiling metric p trust who history clocks exhausts coherent sights (sight.at + 1) sight.since count (sight.at + 1)
+              None None rest fine_rest shows omega counted_now past_now remembered_now
+              (λ _. region-empty p (history.member who) (sight.at + 1) false) in
+        let slot = closed who base from (first_of here (inside p first was sight)) (first_of away (outside p first sight)) count in
+        let amount = total (later metric p history.member who from) history.acts in
+        let after = total (later metric p history.member who (sight.at + 1)) history.acts in
+        elim (most-cases trust.all_of_this slot.rise slot.inside) [
+            inl (none, nil) ↦
+              let same = region-none metric p who from (sight.at + 1) history clocks (next none) in
+              below-step trust slots rest slot (Some 0) amount is nil (below-plus 0 (ceiling trust rest) amount after more (omega same))
+          | inr others ↦ elim others [
+                inl (every, same) ↦
+                  let whole = region-ceiling metric p who from (sight.at + 1) history (omega (ordered, facts.0)) (exhausts every) in
+                  below-step trust slots rest slot (Some (count - base)) amount is same
+                      (below-plus (count - base) (ceiling trust rest) amount after more (omega (whole, counted, counted_now)))
+              | inr free ↦ below-step trust slots rest slot None amount is free tt
+            ]
+        ]
+  ]
+
+abbrev pub Wrong : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count : Option ℕ) → Flaw → Type 0
+Wrong first was base at since count wrong =
+    ((wrong ≡ Disorder) × (at < first))
+      ⊎ (((wrong ≡ JoinedLater) × (from : ℕ) × (since ≡ Some from) × (at < from))
+        ⊎ (((wrong ≡ JoinedUnseen) × (from : ℕ) × (since ≡ Some from) × (from < first) × (first ≤ at) × (was ≢ Some from))
+          ⊎ ((wrong ≡ Backwards) × (seen : ℕ) × (count ≡ Some seen) × (seen < base) × (first ≤ at))))
+
+pub same-or-other : (was : Option ℕ) (from : ℕ) → (was ≡ Some from) ⊎ ((was ≢ Some from) × (same was (Some from) ≡ false))
+same-or-other None from = inr (λ is. absurd (grind is), refl)
+same-or-other (Some old) from =
+  let cases : (old ≡ from) ⊎ ((old < from) ⊎ (from < old)) = omega in
+  elim cases [ inl is ↦ inl (ap Some is) | inr other ↦ inr (λ is. absurd (grind (is, other)), grind other) ]
+
+pub count-wrong : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count : Option ℕ) (wrong : Flaw)
+    → first ≤ at → backwards base count ≡ Some wrong → Wrong first was base at since count wrong
+count-wrong _ _ _ _ _ None _ _ found = absurd (grind found)
+count-wrong first was base at since (Some seen) wrong order found =
+  let cases : (seen < base) ⊎ (base ≤ seen) = omega in
+  elim cases [ inl less ↦ inr (inr (inr (grind (found, less), seen, refl, less, order))) | inr fine ↦ absurd (grind (found, fine)) ]
+
+pub flaw-parts : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count : Option ℕ) (wrong : Flaw)
+    → cond (ltb at first) (Some Disorder)
+        (cond (later_than since at) (Some JoinedLater)
+            (cond (earlier since first && not (same was since)) (Some JoinedUnseen) (backwards base count))) ≡ Some wrong
+    → Wrong first was base at since count wrong
+flaw-parts first was base at None count wrong found =
+  let cases : (at < first) ⊎ (first ≤ at) = omega in
+  elim cases [
+      inl early ↦ inl (grind (found, early), early)
+    | inr fine ↦ count-wrong first was base at None count wrong fine (grind (found, fine))
+  ]
+flaw-parts first was base at (Some from) count wrong found =
+  let cases : (at < first) ⊎ ((first ≤ at) × ((at < from) ⊎ ((from ≤ at) × ((from < first) ⊎ (first ≤ from))))) = grind in
+  elim cases [
+      inl early ↦ inl (grind (found, early), early)
+    | inr (fine, more) ↦ elim more [
+          inl late ↦ inr (inl (grind (found, fine, late), from, refl, late))
+        | inr (joined, rest) ↦ elim rest [
+              inr new ↦ count-wrong first was base at (Some from) count wrong fine (grind (found, fine, joined, new))
+            | inl old ↦ elim (same-or-other was from) [
+                  inl is ↦ count-wrong first was base at (Some from) count wrong fine (grind (found, fine, joined, old, is))
+                | inr other ↦ inr (inr (inl (grind (found, fine, joined, old, other.1), from, refl, old, fine, other.0)))
+              ]
+          ]
+      ]
+  ]
+
+pub flaw-honest : (metric who : ℕ) (history : History) (sight : Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (wrong : Flaw)
+    → Coherent (history.member who) → Shows metric who history sight → Past first was (history.member who)
+    → from ≤ first → base ≡ total (grown_before metric who from) history.acts
+    → Wrong first was base sight.at sight.since sight.count wrong → wrong ≡ Disorder
+flaw-honest metric who history sight first was base from wrong coherent show past ordered counted fault =
+  elim fault [
+      inl (disorder, _) ↦ disorder
+    | inr rest ↦ elim rest [
+          inl (_, since, joined, late) ↦ absurd (omega ((coherent sight.at since (show.0 ∙ joined)).0, late))
+        | inr others ↦ elim others [
+              inl (_, since, joined, old, order, unseen) ↦
+                let last : (at : ℕ) × (at + 1 ≡ first) = (first - 1, omega old) in
+                let stayed_on = (coherent sight.at since (show.0 ∙ joined)).1 last.0 (omega (old, last.1)) (omega (order, last.1)) in
+                absurd (unseen (sym (past.1 last.0 last.1) ∙ stayed_on))
+            | inr (_, count, seen, less, order) ↦
+                let now = count-now metric who history sight count show seen in
+                let grows = total-le (grown_before metric who from) (grown_before metric who (sight.at + 1)) history.acts
+                      (every-any history.acts) (λ act _. grown-more metric who from (sight.at + 1) (omega (ordered, order)) act) in
+                absurd (omega (now, grows, less, counted))
+          ]
+      ]
+  ]
+
+pub row-honest : (metric : ℕ) (p : Period) (who : ℕ) (history : History) → Coherent (history.member who)
+    → (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment) (trouble : Trouble)
+    → row p who first was base from here away sights ≡ Err trouble
+    → Every (Shows metric who history) sights → Past first was (history.member who)
+    → from ≤ first → base ≡ total (grown_before metric who from) history.acts
+    → trouble.flaw ≡ Disorder
+row-honest _ _ _ _ _ [] _ _ _ _ _ _ _ fails _ _ _ _ = absurd (grind fails)
+row-honest metric p who history coherent (sight ∷ sights) first was base from here away trouble fails (show, shows) past ordered counted =
+  elim (stops p who first was base from here away sight sights trouble fails) [
+      inl (wrong, found, same_flaw) ↦
+        same_flaw ∙ flaw-honest metric who history sight first was base from wrong coherent show past ordered counted
+          (flaw-parts first was base sight.at sight.since sight.count wrong found)
+    | inr (fine, more) ↦
+        let facts = flawless first was base sight fine in
+        let past_now = past-next (history.member who) sight.at sight.since show.0 in
+        elim more [
+            inl (_, rest) ↦
+              row-honest metric p who history coherent sights (sight.at + 1) sight.since base from
+                  (first_of here (inside p first was sight)) (first_of away (outside p first sight)) trouble rest shows past_now
+                  (omega (ordered, facts.0)) counted
+          | inr (count, seen, rest) ↦
+              row-honest metric p who history coherent sights (sight.at + 1) sight.since count (sight.at + 1) None None trouble rest
+                  shows past_now omega (count-now metric who history sight count show seen)
+        ]
+  ]
+
+pub wrong-unread : (first : ℕ) (was : Option ℕ) (base at : ℕ) (since count : Option ℕ) (wrong : Flaw)
+    → Wrong first was base at since count wrong → Refusal wrong → (wrong ≡ Disorder) × (at < first)
+wrong-unread _ _ _ _ _ _ _ (inl early) _ = early
+wrong-unread _ _ _ _ _ _ _ (inr (inl late)) (inl other) = absurd (grind (late.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inl late)) (inr other) = absurd (grind (late.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inr (inl unseen))) (inl other) = absurd (grind (unseen.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inr (inl unseen))) (inr other) = absurd (grind (unseen.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inr (inr fell))) (inl other) = absurd (grind (fell.0, other))
+wrong-unread _ _ _ _ _ _ _ (inr (inr (inr fell))) (inr other) = absurd (grind (fell.0, other))
+
+pub row-unread : (p : Period) (who : ℕ) (sights : List Sight) (first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    (trouble : Trouble) → row p who first was base from here away sights ≡ Err trouble → Refusal trouble.flaw
+    → (trouble.flaw ≡ Disorder) × (sights_rise first sights ≡ false)
+row-unread _ _ [] _ _ _ _ _ _ _ fails _ = absurd (grind fails)
+row-unread p who (sight ∷ sights) first was base from here away trouble fails refusal =
+  elim (stops p who first was base from here away sight sights trouble fails) [
+      inl (wrong, found, same_flaw) ↦
+        let early = wrong-unread first was base sight.at sight.since sight.count wrong
+              (flaw-parts first was base sight.at sight.since sight.count wrong found) (subst Refusal same_flaw refusal) in
+        (same_flaw ∙ early.0, grind early.1)
+    | inr (_, more) ↦ elim more [
+          inl (_, rest) ↦
+            let there = row-unread p who sights (sight.at + 1) sight.since base from
+                  (first_of here (inside p first was sight)) (first_of away (outside p first sight)) trouble rest refusal in
+            (there.0, grind there.1)
+        | inr (count, _, rest) ↦
+            let there = row-unread p who sights (sight.at + 1) sight.since count (sight.at + 1) None None trouble rest refusal in
+            (there.0, grind there.1)
+      ]
+  ]

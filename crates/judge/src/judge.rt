@@ -1,0 +1,125 @@
+use crate::looks::unsorted;
+use crate::{Act, Claim, Files, Flaw, Found, LIMIT, Outcome, Range, Slot, Spot, Story, Trouble, Trust};
+
+fn whole(amount: u128) -> Option<i128>
+    ensures some { (end : ℤ) → result ≡ Some end → end ≡ pos amount }
+    ensures none { result ≡ None → 2 ^ 120 < amount }
+{
+    if amount <= LIMIT as u128 { Some(amount as i128) } else { None }
+}
+
+impl Flaw {
+    fn is_conflict(self) -> bool
+        ensures refusal { result ≡ false → specs.Refusal self }
+        ensures conflict { result ≡ true → ¬ specs.Refusal self }
+    {
+        match self {
+            Flaw::Disorder | Flaw::TooLarge => false,
+            Flaw::Backwards | Flaw::JoinedLater | Flaw::JoinedUnseen | Flaw::Disagree => true,
+        }
+    }
+}
+
+impl Trust {
+    fn range(self, lows: &[Slot], highs: &[Slot]) -> Option<Range>
+        ensures some { (range : _) → result ≡ Some range → specs.Spans range (specs.floor self lows.now) (specs.ceiling self highs.now) }
+        ensures none { result ≡ None → specs.Unfit self lows.now highs.now }
+    {
+        let low = whole(self.floor(lows))?;
+        let high = match self.ceiling(highs) { None => None, Some(most) => Some(whole(most)?) };
+        Range::between(Some(low), high)
+    }
+}
+
+impl Files {
+    fn crew(&self, high: bool) -> Result<Vec<Slot>, Trouble>
+        ensures { result ≡ specs.crew_in self.now high }
+    {
+        self.period().slots(self.trust, &self.rows(high))
+    }
+
+    fn range(&self) -> Result<Range, Trouble>
+        ensures ok { (range : _) → result ≡ Ok range → specs.Gathers self.now range }
+        ensures err { (trouble : _) → result ≡ Err trouble → specs.Stops self.now trouble }
+    {
+        if let Some(trouble) = unsorted(&self.pilots) {
+            return Err(trouble);
+        }
+        let lows = self.crew(false)?;
+        let highs = self.crew(true)?;
+        let Some(mut range) = self.trust.range(&lows, &highs) else {
+            return Err(Trouble { spot: Spot::Whole, flaw: Flaw::TooLarge });
+        };
+        let period = self.period();
+        let mut last = self.metric;
+        for list in &self.lists {
+            let spot = Spot::Listing(list.metric);
+            if list.metric <= last {
+                return Err(Trouble { spot, flaw: Flaw::Disorder });
+            }
+            let slots = period.entries(&list.posts);
+            let Some(here) = list.trust.range(&slots, &slots) else {
+                return Err(Trouble { spot, flaw: Flaw::TooLarge });
+            };
+            let Some(both) = range.meet(here) else {
+                return Err(Trouble { spot, flaw: Flaw::Disagree });
+            };
+            range = both;
+            last = list.metric;
+        }
+        Ok(range)
+    }
+
+    fn needs_high(&self, amount: u128) -> bool
+        ensures { result ≡ specs.needs_high self.now.trust (specs.crew_in self.now false) amount }
+    {
+        match self.crew(false) {
+            Ok(slots) => match self.trust.ceiling(&slots) { None => false, Some(most) => most < amount },
+            Err(_) => false,
+        }
+    }
+
+    fn tale(&self, high: bool, amount: u128) -> Vec<Act>
+        ensures { result ≡ specs.tale (specs.dated self.now high) amount }
+    {
+        let mut out = Vec::new();
+        if let Ok(slots) = self.crew(high) {
+            self.trust.tell(self.metric, &slots, amount, &mut out);
+        }
+        let period = self.period();
+        for list in &self.lists {
+            list.trust.tell(list.metric, &period.entries(&list.posts), amount, &mut out);
+        }
+        out
+    }
+
+    fn story(&self, claim: Claim, backed: Range, amount: Option<i128>) -> Option<Story>
+        requires { (found : ℤ) → amount ≡ Some found → specs.Close found }
+        ensures { result ≡ specs.narrate self.now claim backed amount }
+    {
+        let found = amount?;
+        let share = backed.part(claim.within(), found);
+        let high = self.needs_high(share.unsigned_abs());
+        Some(Story { amount: found, high, acts: self.tale(high, share.unsigned_abs()), secret: claim.secret(found - share) })
+    }
+
+    pub fn judge(&self, claim: Claim) -> Outcome
+        ensures concluded { specs.Concluded self.now claim result }
+    {
+        let backed = match self.range() {
+            Ok(range) => range,
+            Err(trouble) => return if trouble.flaw.is_conflict() { Outcome::Clash(trouble) } else { Outcome::Refused(trouble) },
+        };
+        let within = claim.within();
+        let Some(sum) = backed.plus(within) else {
+            return Outcome::Refused(Trouble { spot: Spot::Whole, flaw: Flaw::TooLarge });
+        };
+        let Some(range) = sum.meet(claim.before) else {
+            return Outcome::Clash(Trouble { spot: Spot::Whole, flaw: Flaw::Disagree });
+        };
+        let verdict = range.judge(claim.before, claim.says);
+        let agrees = self.story(claim, backed, range.agreeing(claim.says));
+        let differs = self.story(claim, backed, range.differing(claim.says));
+        Outcome::Judged(Found { verdict, range, agrees, differs })
+    }
+}

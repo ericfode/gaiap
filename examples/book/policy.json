@@ -1,0 +1,156 @@
+{
+ "format": "gaiap-policy/1",
+ "entity": "lantern",
+ "period": {
+  "fromMs": "0",
+  "toMs": "2592000000",
+  "knownByMs": "2592000000"
+ },
+ "materiality": "1000",
+ "purposes": [
+  {
+   "id": "plates",
+   "parent": null,
+   "title": "Plates",
+   "level": "standing",
+   "aim": "earn"
+  },
+  {
+   "id": "bring-ore",
+   "parent": null,
+   "title": "Bring ore",
+   "level": "standing",
+   "aim": "make"
+  },
+  {
+   "id": "smelt",
+   "parent": null,
+   "title": "Smelt",
+   "level": "standing",
+   "aim": "make"
+  },
+  {
+   "id": "sell-plates",
+   "parent": null,
+   "title": "Sell plates",
+   "level": "standing",
+   "aim": "earn"
+  },
+  {
+   "id": "guest-water",
+   "parent": null,
+   "title": "Guest water",
+   "level": "standing",
+   "aim": "serve"
+  },
+  {
+   "id": "search",
+   "parent": null,
+   "title": "Search",
+   "level": "standing",
+   "aim": "explore"
+  },
+  {
+   "id": "fleet",
+   "parent": null,
+   "title": "Fleet",
+   "level": "standing",
+   "aim": "build"
+  }
+ ],
+ "places": [
+  {
+   "id": "foundry",
+   "parent": null,
+   "kind": "refinery"
+  },
+  {
+   "id": "aurora",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "borealis",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "quarry",
+   "parent": null,
+   "kind": "station"
+  },
+  {
+   "id": "treasury",
+   "parent": null,
+   "kind": "account"
+  },
+  {
+   "id": "wallet:pilot-1",
+   "parent": "pilot-1",
+   "kind": "account"
+  },
+  {
+   "id": "hold:pilot-1",
+   "parent": "pilot-1",
+   "kind": "ship"
+  },
+  {
+   "id": "wallet:pilot-2",
+   "parent": "pilot-2",
+   "kind": "account"
+  },
+  {
+   "id": "hold:pilot-2",
+   "parent": "pilot-2",
+   "kind": "ship"
+  },
+  {
+   "id": "wallet:pilot-3",
+   "parent": "pilot-3",
+   "kind": "account"
+  },
+  {
+   "id": "hold:pilot-3",
+   "parent": "pilot-3",
+   "kind": "ship"
+  }
+ ],
+ "parties": [
+  {
+   "id": "pilot-1",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-2",
+   "kind": "member"
+  },
+  {
+   "id": "pilot-3",
+   "kind": "member"
+  },
+  {
+   "id": "vega",
+   "kind": "independent"
+  },
+  {
+   "id": "kestrel",
+   "kind": "independent"
+  },
+  {
+   "id": "yard",
+   "kind": "autonomous"
+  },
+  {
+   "id": "bank",
+   "kind": "autonomous"
+  },
+  {
+   "id": "insurer",
+   "kind": "autonomous"
+  },
+  {
+   "id": "empire",
+   "kind": "authority"
+  }
+ ]
+}

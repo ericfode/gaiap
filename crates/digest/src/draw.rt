@@ -1,0 +1,68 @@
+use crate::sha256::sha256;
+
+pub static SCALE: u128 = 1_000_000_000_000_000_000;
+
+pub fn sample(count: u64, part: u64, whole: u64, miss: u64, of: u64) -> Option<u64>
+    ensures { specs.Sampled result count part whole miss of }
+{
+    if count == 0 || part == 0 || whole < part || of <= miss {
+        return None;
+    }
+    let bad = (count as u128 * part as u128 + whole as u128 - 1) / whole as u128;
+    Some(enough(count, bad as u64, miss, of))
+}
+
+fn enough(count: u64, bad: u64, miss: u64, of: u64) -> u64
+    requires { 1 ≤ bad × bad ≤ count × miss < of }
+    ensures { specs.Enough count bad miss of result }
+{
+    let mut taken = 0;
+    let mut bound = SCALE;
+    while bound * of as u128 > miss as u128 * SCALE {
+        let left = (count - taken) as u128;
+        bound = (bound * (left - bad as u128) + left - 1) / left;
+        taken += 1;
+    }
+    taken
+}
+
+pub fn draw(seal: &[u8; 32], beacon: &[u8; 32], count: u64, size: u64) -> Option<Vec<u64>>
+    ensures { result ≡ specs.draw seal.now beacon.now count size }
+    ensures fair { specs.Fair result count size }
+{
+    if count < size {
+        return None;
+    }
+    let mut chosen = Vec::with_capacity(64);
+    let mut top = count - size;
+    while top < count {
+        let pick = (number(seal, beacon, top) % (top as u128 + 1)) as u64;
+        let next = if has(&chosen, pick) { top } else { pick };
+        chosen.push(next);
+        top += 1;
+    }
+    Some(chosen)
+}
+
+pub fn number(seal: &[u8; 32], beacon: &[u8; 32], turn: u64) -> u128
+    ensures { result ≡ specs.number seal.now beacon.now turn }
+{
+    let mut input = Vec::with_capacity(73);
+    input.push(8);
+    input.extend_from_slice(seal);
+    input.extend_from_slice(beacon);
+    input.extend_from_slice(&turn.to_be_bytes());
+    let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, ..] = sha256(&input);
+    u128::from_be_bytes([a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p])
+}
+
+fn has(list: &[u64], wanted: u64) -> bool
+    ensures { result ≡ specs.has wanted list.now }
+{
+    for &one in list {
+        if one == wanted {
+            return true;
+        }
+    }
+    false
+}

@@ -1,0 +1,101 @@
+from Rattle.judge.specs.Slots use before, first_of, flaw, inside, outside, row, stayed
+from Rattle.judge.types use Flaw, Moment, Period, Reading, Sight, Slot, Trouble
+from RattleGenerated.Prelude use
+    Err, List, None, Ok, Option, Result, Some, [], inl, inr, refl, ℕ, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌⊎◌
+
+pub before-fine : (slot : Slot) (result : Result (List Slot) Trouble) (slots : List Slot) → before slot result ≡ Ok slots
+    → (rest : List Slot) × (slots ≡ slot ∷ rest) × (result ≡ Ok rest)
+before-fine slot (Ok rest) slots fine = (rest, grind fine, refl)
+before-fine _ (Err _) _ fine = absurd (grind fine)
+
+pub step-fine : (found : Option Flaw) (count : Option ℕ) (trouble : Flaw → Trouble) (skip : Result (List Slot) Trouble)
+    (slot : ℕ → Slot) (follow : ℕ → Result (List Slot) Trouble) (slots : List Slot)
+    → elim found [
+          Some wrong ↦ Err (trouble wrong)
+        | None ↦ elim count [ None ↦ skip | Some count ↦ before (slot count) (follow count) ]
+      ] ≡ Ok slots
+    → (found ≡ None)
+      × (((count ≡ None) × (skip ≡ Ok slots))
+        ⊎ ((seen : ℕ) × (rest : List Slot) × (count ≡ Some seen) × (slots ≡ slot seen ∷ rest) × (follow seen ≡ Ok rest)))
+step-fine (Some _) _ _ _ _ _ _ fine = absurd (grind fine)
+step-fine None None _ _ _ _ _ fine = (refl, inl (refl, fine))
+step-fine None (Some seen) _ _ slot follow slots fine =
+  let split = before-fine (slot seen) (follow seen) slots fine
+  in (refl, inr (seen, split.0, refl, split.1, split.2))
+
+abbrev pub closed : (who base from : ℕ) (here away : Option Moment) (count : ℕ) → Slot
+closed who base from here away count =
+    record { who = who; from = from; rise = Some (count - base); inside = here; outside = away }
+
+abbrev pub Passes : Period → (who first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    → Sight → List Sight → List Slot → Type 0
+Passes p who first was base from here away sight sights slots =
+    ((sight.count ≡ None)
+        × (row p who (sight.at + 1) sight.since base from
+            (first_of here (inside p first was sight)) (first_of away (outside p first sight)) sights ≡ Ok slots))
+      ⊎ ((count : ℕ) × (rest : List Slot) × (sight.count ≡ Some count)
+        × (slots ≡ closed who base from (first_of here (inside p first was sight)) (first_of away (outside p first sight)) count ∷ rest)
+        × (row p who (sight.at + 1) sight.since count (sight.at + 1) None None sights ≡ Ok rest))
+
+pub passes : (p : Period) (who first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    (sight : Sight) (sights : List Sight) (slots : List Slot)
+    → row p who first was base from here away (sight ∷ sights) ≡ Ok slots
+    → (flaw first was base sight ≡ None) × Passes p who first was base from here away sight sights slots
+passes p who first was base from here away sight sights slots fine =
+  step-fine (flaw first was base sight) sight.count (λ wrong. record { spot = Reading who sight.at; flaw = wrong })
+      (row p who (sight.at + 1) sight.since base from
+          (first_of here (inside p first was sight)) (first_of away (outside p first sight)) sights)
+      (closed who base from (first_of here (inside p first was sight)) (first_of away (outside p first sight)))
+      (λ count. row p who (sight.at + 1) sight.since count (sight.at + 1) None None sights) slots fine
+
+abbrev pub tail : Period → (who first : ℕ) (was : Option ℕ) (from : ℕ) (here away : Option Moment) → Slot
+tail p who first was from here away =
+    record { who = who; from = from; rise = None; inside = first_of here (stayed p was first (p.until + p.slack + 1)); outside = away }
+
+pub tail-is : (p : Period) (who first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment) (slots : List Slot)
+    → row p who first was base from here away [] ≡ Ok slots → slots ≡ [ tail p who first was from here away ]
+tail-is p who first was base from here away slots fine = grind fine
+
+pub before-fails : (slot : Slot) (result : Result (List Slot) Trouble) (trouble : Trouble) → before slot result ≡ Err trouble
+    → result ≡ Err trouble
+before-fails _ (Ok _) _ fails = absurd (grind fails)
+before-fails _ (Err _) _ fails = fails
+
+pub step-fails : (found : Option Flaw) (count : Option ℕ) (wrap : Flaw → Trouble) (skip : Result (List Slot) Trouble)
+    (slot : ℕ → Slot) (follow : ℕ → Result (List Slot) Trouble) (trouble : Trouble)
+    → elim found [
+          Some wrong ↦ Err (wrap wrong)
+        | None ↦ elim count [ None ↦ skip | Some count ↦ before (slot count) (follow count) ]
+      ] ≡ Err trouble
+    → ((wrong : Flaw) × (found ≡ Some wrong) × (wrap wrong ≡ trouble))
+      ⊎ ((found ≡ None)
+        × (((count ≡ None) × (skip ≡ Err trouble)) ⊎ ((seen : ℕ) × (count ≡ Some seen) × (follow seen ≡ Err trouble))))
+step-fails (Some wrong) _ wrap _ _ _ trouble fails = inl (wrong, refl, grind fails)
+step-fails None None _ _ _ _ _ fails = inr (refl, inl (refl, fails))
+step-fails None (Some seen) _ _ slot follow trouble fails =
+  inr (refl, inr (seen, refl, before-fails (slot seen) (follow seen) trouble fails))
+
+abbrev pub Stops : Period → (who first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    → Sight → List Sight → Trouble → Type 0
+Stops p who first was base from here away sight sights trouble =
+    ((wrong : Flaw) × (flaw first was base sight ≡ Some wrong) × (trouble.flaw ≡ wrong))
+      ⊎ ((flaw first was base sight ≡ None)
+        × (((sight.count ≡ None)
+              × (row p who (sight.at + 1) sight.since base from
+                  (first_of here (inside p first was sight)) (first_of away (outside p first sight)) sights ≡ Err trouble))
+          ⊎ ((count : ℕ) × (sight.count ≡ Some count)
+              × (row p who (sight.at + 1) sight.since count (sight.at + 1) None None sights ≡ Err trouble))))
+
+pub stops : (p : Period) (who first : ℕ) (was : Option ℕ) (base from : ℕ) (here away : Option Moment)
+    (sight : Sight) (sights : List Sight) (trouble : Trouble)
+    → row p who first was base from here away (sight ∷ sights) ≡ Err trouble
+    → Stops p who first was base from here away sight sights trouble
+stops p who first was base from here away sight sights trouble fails =
+  elim (step-fails (flaw first was base sight) sight.count (λ wrong. record { spot = Reading who sight.at; flaw = wrong })
+      (row p who (sight.at + 1) sight.since base from
+          (first_of here (inside p first was sight)) (first_of away (outside p first sight)) sights)
+      (closed who base from (first_of here (inside p first was sight)) (first_of away (outside p first sight)))
+      (λ count. row p who (sight.at + 1) sight.since count (sight.at + 1) None None sights) trouble fails) [
+      inl (wrong, found, same) ↦ inl (wrong, found, grind same)
+    | inr rest ↦ inr rest
+  ]

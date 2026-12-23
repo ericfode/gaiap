@@ -1,0 +1,76 @@
+use std::collections::BTreeMap;
+use ledger::model::{NONE, Sym};
+use crate::refs::Refs;
+use crate::roles::Spot;
+use crate::scope::{Scope, WORKS};
+
+const HELD: [&str; 6] = ["asset:restricted", "asset:receivable", "asset:advance", "asset:lent", "memo:claimed", "memo:due"];
+
+#[derive(Debug, Clone)]
+pub struct Open<'a> {
+    pub kind: &'a str,
+    pub job: Sym,
+    pub party: Sym,
+    pub marks: i128,
+    pub aside: i128,
+    pub owed: i128,
+    pub noted: i128,
+    pub due: i128,
+    pub since: u64,
+    pub moved: u64,
+    pub refs: Refs,
+}
+
+impl Open<'_> {
+    pub fn live(&self) -> bool { self.marks > 0 || self.aside > 0 || self.owed > 0 || self.noted > 0 }
+
+    pub fn work(&self) -> bool { WORKS.contains(&self.kind) }
+
+    pub fn doubt(&self) -> bool { self.marks > 0 && ["unresolved", "uncertain"].contains(&self.kind) }
+}
+
+pub fn read<'a>(scope: &Scope<'a>) -> BTreeMap<(Sym, Sym), Open<'a>> {
+    let mut out: BTreeMap<(Sym, Sym), Open<'a>> = BTreeMap::new();
+    for rank in 0..scope.len() {
+        let (entry, time) = (scope.entry(rank), scope.time(rank));
+        for m in &entry.moves {
+            for (cell, sign) in [(m.from, -1i128), (m.to, 1i128)] {
+                let (code, at, word) = (scope.class(cell).code, scope.cell(cell).at, scope.detail(cell));
+                let mark = code == "memo:open" && !word.starts_with("busy") && !word.starts_with("product");
+                if !mark && !HELD.contains(&code) { continue; }
+                let row = out.entry((at.lot, if at.lot.is_none() { at.party } else { NONE })).or_insert(Open { kind: "", job: NONE, party: NONE, marks: 0, aside: 0, owed: 0,
+                    noted: 0, due: 0, since: time, moved: time, refs: Refs::default() });
+                let (rested, size) = (!row.live(), sign * m.amount as i128);
+                match code {
+                    "memo:open" => { row.marks += size; row.kind = word; }
+                    "asset:restricted" => row.aside += size,
+                    "memo:claimed" => row.noted += size,
+                    "memo:due" => row.due += size,
+                    _ => row.owed += size,
+                }
+                if rested { (row.since, row.moved, row.job, row.party, row.refs) = (time, time, scope.job(entry, m), NONE, Refs::default()); }
+                if sign < 0 && code != "memo:due" { row.moved = time; }
+                row.party = row.party.or(at.party).or(entry.at.party);
+                row.refs.note(rank, m.amount);
+            }
+        }
+    }
+    out
+}
+
+pub fn routes(scope: &Scope) -> BTreeMap<Sym, Vec<Sym>> {
+    let mut out: BTreeMap<Sym, Vec<Sym>> = BTreeMap::new();
+    for rank in 0..scope.len() {
+        let entry = scope.entry(rank);
+        for side in [false, true] {
+            for m in &entry.moves {
+                let (cell, lot) = (if side { m.to } else { m.from }, scope.lot(entry, m));
+                let place = scope.cell(cell).at.place;
+                if lot.is_none() || place.is_none() || !matches!(scope.spot(cell), Spot::Goods | Spot::Stock) { continue; }
+                let way = out.entry(lot).or_default();
+                if way.last() != Some(&place) { way.push(place); }
+            }
+        }
+    }
+    out
+}

@@ -1,0 +1,112 @@
+#![dialect(Rust)]
+
+use judge::{Claim, Files, Kind, Look, Looks, Outcome, Part, Period, Post, Posted, Range, Spot, Trust, Verdict};
+use wire::{J, R, file, n, parse, s};
+
+const KINDS: [Kind; 7] = [Kind::Profit, Kind::Cash, Kind::Debt, Kind::Custody, Kind::Gaps, Kind::Control, Kind::Unexplained];
+
+pub fn cli(args: &[String]) -> R<String> {
+    if args.len() != 1 { return Err("Usage: gaiap judge CALLS".to_string()); }
+    let mut told = String::new();
+    for line in file(&args[0])?.lines() {
+        told.push_str(&answer(parse(line)?.list()?)?.render());
+        told.push('\n');
+    }
+    Ok(told)
+}
+
+fn answer(call: &[J]) -> R<J> {
+    let mut it = files(&call[0])?;
+    if call.len() == 2 { return Ok(told(&it.judge(claim(&call[1])?))); }
+    let mut all = Vec::new();
+    for code in 0..8 {
+        it.trust = Trust { only_this: code & 1 > 0, all_of_this: code & 2 > 0, roster_complete: code & 4 > 0 };
+        all.push(told(&it.judge(Claim::plain(Range::natural()))));
+    }
+    Ok(J::Arr(all))
+}
+
+fn told(outcome: &Outcome) -> J {
+    match outcome {
+        Outcome::Judged(found) => J::Arr(vec![s(name(found.verdict)), end(found.range.low), end(found.range.high),
+            end(found.agrees.as_ref().map(|it| it.amount)), end(found.differs.as_ref().map(|it| it.amount))]),
+        Outcome::Clash(it) => J::Arr(vec![s("conflict"), s(it.flaw.name()), spot(it.spot)]),
+        Outcome::Refused(it) => J::Arr(vec![s("refused"), s(it.flaw.name()), spot(it.spot)]),
+    }
+}
+
+fn name(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Verified => "verified",
+        Verdict::Contradicted => "contradicted",
+        Verdict::Bounded => "bounded",
+        Verdict::Undetermined => "undetermined",
+    }
+}
+
+fn end(value: Option<i128>) -> J {
+    match value { None => J::Null, Some(value) => n(value) }
+}
+
+fn spot(it: Spot) -> J {
+    J::Arr(match it {
+        Spot::Whole => vec![s("whole")],
+        Spot::Pilot(who) => vec![s("pilot"), n(who as i128)],
+        Spot::Reading(who, at) => vec![s("reading"), n(who as i128), n(at as i128)],
+        Spot::Listing(metric) => vec![s("list"), n(metric as i128)],
+    })
+}
+
+fn files(value: &J) -> R<Files> {
+    let it = value.list()?;
+    let clock = it[1].list()?;
+    let period = Period { after: word(&clock[0])?, until: word(&clock[1])?, slack: word(&clock[2])? };
+    let mut pilots = Vec::new();
+    for pilot in it[3].list()? {
+        let pilot = pilot.list()?;
+        let mut looks = Vec::new();
+        for look in pilot[1].list()? {
+            let look = look.list()?;
+            looks.push(Look { sure: word(&look[0])?, last: word(&look[1])?, count: perhaps(&look[2])?, since: perhaps(&look[3])? });
+        }
+        pilots.push(Looks { who: word(&pilot[0])?, looks });
+    }
+    let mut lists = Vec::new();
+    for list in it[4].list()? {
+        let list = list.list()?;
+        let mut posts = Vec::new();
+        for post in list[2].list()? {
+            let post = post.list()?;
+            posts.push(Post { who: word(&post[0])?, at: word(&post[1])?, amount: word(&post[2])? });
+        }
+        lists.push(Posted { metric: word(&list[0])?, trust: trust(&list[1])?, posts });
+    }
+    Ok(Files { metric: word(&it[0])?, period, trust: trust(&it[2])?, pilots, lists })
+}
+
+fn trust(value: &J) -> R<Trust> {
+    let it = value.list()?;
+    Ok(Trust { only_this: it[0].flag()?, all_of_this: it[1].flag()?, roster_complete: it[2].flag()? })
+}
+
+fn claim(value: &J) -> R<Claim> {
+    let it = value.list()?;
+    let private = if it[0].is_null() { None } else { Some(Part { kind: KINDS[word(&it[0])? as usize], within: range(&it[1])? }) };
+    Ok(Claim { private, before: range(&it[2])?, says: range(&it[3])? })
+}
+
+fn range(value: &J) -> R<Range> {
+    let it = value.list()?;
+    let end = |value: &J| -> R<Option<i128>> { if value.is_null() { Ok(None) } else { Ok(Some(value.int()?)) } };
+    Range::between(end(&it[0])?, end(&it[1])?).ok_or_else(|| "No such range".to_string())
+}
+
+fn perhaps(value: &J) -> R<Option<u64>> {
+    if value.is_null() { Ok(None) } else { Ok(Some(word(value)?)) }
+}
+
+fn word(value: &J) -> R<u64> {
+    let value = value.int()?;
+    if value < 0 || value > u64::MAX as i128 { return Err(format!("{value} is no unsigned 64-bit number")); }
+    Ok(value as u64)
+}

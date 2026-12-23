@@ -1,0 +1,57 @@
+{
+ "policy.json": {
+  "values": {
+   "status": "sound",
+   "entity": "pilot-2",
+   "result": {
+    "net": 40000
+   },
+   "equity/closing": {
+    "amount": 200000
+   },
+   "performance/sales": {
+    "amount": 120000
+   },
+   "performance/cost-of-sales": {
+    "amount": 80000
+   },
+   "liquidity": {
+    "opening": 90000,
+    "closing": 130000,
+    "lowest": {
+     "amount": 10000,
+     "atMs": 86400000
+    }
+   },
+   "hours/ship:hauler-1": {
+    "working": 144000000
+   },
+   "purposes/sell-plates": {
+    "revenue": 120000,
+    "cost": 80000,
+    "net": 40000
+   },
+   "outcomes/sell-plates|plates-sold": {
+    "goal": 100,
+    "achieved": 100,
+    "state": "reached",
+    "cost": 80000
+   },
+   "resources/plate|foundry": {
+    "in": {
+     "bought": 100
+    },
+    "moved": -100,
+    "closing": 0
+   },
+   "resources/plate|aurora": {
+    "moved": 100,
+    "out": {
+     "sold": 100
+    },
+    "closing": 0
+   },
+   "questions/0": null
+  }
+ }
+}

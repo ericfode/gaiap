@@ -1,0 +1,129 @@
+use std::collections::BTreeMap;
+use ledger::chart::{CHART, Element};
+use ledger::model::{NONE, Sym};
+use wire::R;
+use crate::labels::Labels;
+use crate::pots::{Pot, plus, sum};
+use crate::roles::{End, Spot, end};
+use crate::scope::Scope;
+use crate::tick::Tick;
+
+pub const NO: u32 = u32::MAX;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Key<'a> {
+    pub spot: Spot,
+    pub class: usize,
+    pub unit: Sym,
+    pub detail: &'a str,
+    pub item: &'a str,
+    pub place: Sym,
+    pub lot: Sym,
+    pub job: Sym,
+    pub party: Sym,
+}
+
+pub struct Tanks<'a> {
+    pub keys: Vec<Key<'a>>,
+    of: Vec<u32>,
+    gaps: BTreeMap<(usize, usize), u32>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Step {
+    pub rank: usize,
+    pub index: usize,
+    pub from: u32,
+    pub to: u32,
+    pub amount: u64,
+    pub fresh: bool,
+}
+
+impl<'a> Tanks<'a> {
+    pub fn new(scope: &Scope<'a>) -> Tanks<'a> {
+        let mut seen: BTreeMap<Key<'a>, u32> = BTreeMap::new();
+        let mut tanks = Tanks { keys: Vec::new(), of: Vec::new(), gaps: BTreeMap::new() };
+        for cell in 0..scope.journal.cells.len() {
+            let Some(key) = key(scope, cell as u32) else { tanks.of.push(NO); continue };
+            let next = tanks.keys.len() as u32;
+            let at = *seen.entry(key).or_insert(next);
+            if at == next { tanks.keys.push(key); }
+            tanks.of.push(at);
+        }
+        for (at, gap) in scope.gaps.iter().filter(|row| row.1.missing) {
+            let (cell, element) = (gap.m.to, scope.class(gap.m.to).element);
+            if tanks.of[gap.m.from as usize] == NO && element != Element::Out { continue; }
+            let class = if element == Element::In { base("out:missing") } else { scope.journal.classes[cell as usize] };
+            tanks.gaps.insert(*at, tanks.keys.len() as u32);
+            tanks.keys.push(Key { spot: Spot::End, class, unit: scope.cell(cell).unit, detail: scope.detail(cell), item: scope.item(cell), place: NONE, lot: NONE, job: NONE, party: NONE });
+        }
+        tanks
+    }
+
+    pub fn pair(&self, scope: &Scope<'a>, rank: usize, index: usize) -> (u32, u32) {
+        let m = &scope.entry(rank).moves[index];
+        let (from, to) = (self.of[m.from as usize], self.of[m.to as usize]);
+        let Some(gap) = scope.gaps.get(&(rank, index)).filter(|gap| gap.missing) else { return (from, to) };
+        let tank = gap.root.and_then(|root| self.gaps.get(&root)).copied().unwrap_or(NO);
+        if gap.back { (tank, to) } else { (from, tank) }
+    }
+
+    pub fn key(&self, tank: u32) -> &Key<'a> { &self.keys[tank as usize] }
+
+    pub fn end(&self, tank: u32) -> Option<End> {
+        if tank == NO { return Some(End::Returned); }
+        let key = self.key(tank);
+        if key.spot == Spot::End { Some(end(&CHART[key.class])) } else { None }
+    }
+}
+
+fn key<'a>(scope: &Scope<'a>, at: u32) -> Option<Key<'a>> {
+    let cell = scope.cell(at);
+    let class = scope.journal.classes[at as usize];
+    let bare = Key { spot: scope.spot(at), class, unit: cell.unit, detail: scope.detail(at), item: scope.item(at), place: cell.at.place, lot: cell.at.lot, job: NONE, party: cell.at.party };
+    match bare.spot {
+        Spot::Stock => Some(Key { detail: "", ..bare }),
+        Spot::Goods if scope.pooled(at) => Some(Key { class: base("held:free"), detail: "", lot: NONE, party: NONE, ..bare }),
+        Spot::Plant | Spot::Job | Spot::Right | Spot::Goods => Some(bare),
+        Spot::End => Some(Key { place: NONE, lot: NONE, party: NONE, job: cell.at.purpose, ..bare }),
+        Spot::Outside | Spot::Purse | Spot::Gap | Spot::Beside => None,
+    }
+}
+
+fn base(code: &str) -> usize { CHART.iter().position(|class| class.code == code).unwrap_or(0) }
+
+pub fn run<'a>(scope: &Scope<'a>, tanks: &Tanks<'a>, labels: &mut Labels<'a, '_>) -> R<Vec<Pot>> {
+    let (mut pots, mut tick, mut first) = (vec![Pot::new(); tanks.keys.len()], Tick::new(scope, tanks), 0);
+    while first < scope.len() {
+        if first == scope.start { labels.open(&pots); }
+        let next = first + (first..scope.len()).take_while(|rank| scope.time(*rank) == scope.time(first)).count();
+        tick.fill(scope, tanks, first..next);
+        while let Some(next) = tick.next(&pots) { step(tanks, labels, &mut pots, next).map_err(|e| format!("{}: {}", scope.id(next.rank), e))?; }
+        for rank in first..next { labels.settle(rank).map_err(|e| format!("{}: {}", scope.id(rank), e))?; }
+        first = next;
+    }
+    if scope.start == scope.len() { labels.open(&pots); }
+    labels.close(&pots);
+    Ok(pots)
+}
+
+fn step(tanks: &Tanks, labels: &mut Labels, pots: &mut Vec<Pot>, next: Step) -> R<()> {
+    let (from, to) = (next.from, next.to);
+    let step = Step { fresh: to != NO && pots[to as usize].total == 0, ..next };
+    let mut parts = Vec::new();
+    if from != NO {
+        let (job, lot) = labels.who(&step);
+        let pot = &mut pots[from as usize];
+        parts = pot.take(pot.total.min(step.amount), |colour| labels.first(colour, job, lot))?;
+        let short = (step.amount as u128 - sum(&parts)) as u64;
+        if short > 0 {
+            if tanks.end(from).is_none() { pot.lack(short)?; }
+            plus(&mut parts, labels.missing(&step, short), short)?;
+        }
+    }
+    let parts = labels.paint(&step, parts)?;
+    if to == NO { return Ok(()); }
+    let filled = pots[to as usize].put(parts)?;
+    labels.filled(&step, &filled);
+    Ok(())
+}

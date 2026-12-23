@@ -1,0 +1,62 @@
+from RattleGenerated.Prelude use None, Option, Some, cond, pos, ℕ, ℤ, ⊤, ◌+ℤ◌, ◌-ℤ◌, ◌^◌, ◌≡◌, ◌≤ℤ◌
+from RattleIntegers.Integer use leb_ℤ
+from Rattle.judge.types use LIMIT, Range
+
+abbrev pub AtLeast : Option ℤ → ℤ → Type 0
+AtLeast None _ = ⊤
+AtLeast (Some low) amount = low ≤ℤ amount
+
+abbrev pub AtMost : Option ℤ → ℤ → Type 0
+AtMost None _ = ⊤
+AtMost (Some high) amount = amount ≤ℤ high
+
+abbrev pub Ordered : Option ℤ → Option ℤ → Type 0
+Ordered None _ = ⊤
+Ordered (Some _) None = ⊤
+Ordered (Some low) (Some high) = low ≤ℤ high
+
+abbrev pub Small : Option ℤ → Type 0
+Small None = ⊤
+Small (Some end) = (pos 0 -ℤ LIMIT ≤ℤ end) × (end ≤ℤ LIMIT)
+
+abbrev pub Holds : Range → ℤ → Type 0
+Holds range amount = AtLeast range.low amount × AtMost range.high amount
+
+abbrev pub natural : Range
+natural = record { low = Some (pos 0); high = None }
+
+abbrev pub lifted : Option ℕ → Option ℤ
+lifted None = None
+lifted (Some amount) = Some (pos amount)
+
+abbrev pub Spans : Range → (low : ℕ) (high : Option ℕ) → Type 0
+Spans range low high = (range.low ≡ Some (pos low)) × (range.high ≡ lifted high)
+
+abbrev pub nothing : Range
+nothing = record { low = Some (pos 0); high = Some (pos 0) }
+
+abbrev pub Adds : Range → Range → ℤ → Type 0
+Adds one other amount = (first second : ℤ) × Holds one first × Holds other second × (amount ≡ first +ℤ second)
+
+abbrev pub joined : Option ℤ → Option ℤ → Option ℤ
+joined None _ = None
+joined (Some _) None = None
+joined (Some one) (Some other) = Some (one +ℤ other)
+
+abbrev pub Close : ℤ → Type 0
+Close amount = (pos 0 -ℤ LIMIT ≤ℤ amount +ℤ pos 1) × (amount ≤ℤ LIMIT +ℤ pos 1)
+
+abbrev pub Wide : ℤ → Type 0
+Wide amount = (pos 0 -ℤ pos (2 ^ 122) ≤ℤ amount) × (amount ≤ℤ pos (2 ^ 122))
+
+abbrev pub pick : (low_one high_one low_two high_two : Option ℤ) → ℤ → ℤ
+pick (Some low) _ _ (Some high) amount = cond (leb_ℤ (amount -ℤ high) low) low (amount -ℤ high)
+pick (Some low) _ _ None _ = low
+pick None _ _ (Some high) amount = amount -ℤ high
+pick None (Some high) (Some low) None amount = cond (leb_ℤ high (amount -ℤ low)) high (amount -ℤ low)
+pick None (Some high) None None _ = high
+pick None None (Some low) None amount = amount -ℤ low
+pick None None None None _ = pos 0
+
+abbrev pub share_of : (backed apart : Range) → ℤ → ℤ
+share_of backed apart amount = pick backed.low backed.high apart.low apart.high amount

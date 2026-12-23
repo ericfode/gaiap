@@ -1,0 +1,180 @@
+{
+ "trial_balance": {
+  "Assets — Committed Funds": "2000",
+  "Assets — Tax Prepayments": "2500",
+  "Cash — Faction Treasury & Escrow": "524455",
+  "Cash — Pilot Wallets": "81850",
+  "Cash — Transfer Control In": "-54500",
+  "Cash — Transfer Control Out": "54500",
+  "Cash — Treasury Clearing": "0",
+  "Inventory — Lockbox Book": "-17400",
+  "PP&E — Facilities & Equipment": "31000",
+  "PP&E — Owned Bases": "2000000",
+  "Liabilities — Payables": "0",
+  "Equity — Contributed & Opening Balance": "-2641100",
+  "Equity — PP&E Material Capitalization": "-6000",
+  "Equity — Unattributed (Audit)": "-800",
+  "Revenue — Faction Treasury Unattributed": "0",
+  "Revenue — Insurance Payouts": "-20000",
+  "Revenue — Market Sales": "-22000",
+  "Revenue — Missions & Bounties": "-8700",
+  "Revenue — Other": "-1000",
+  "COGS — Facility Labor": "3150",
+  "COGS — Fuel": "2000",
+  "COGS — Market & Service Fees": "545",
+  "COGS — Market Purchases": "45600",
+  "OpEx — Faction Treasury Unattributed": "0",
+  "OpEx — Lockbox Physical Shrinkage": "3400",
+  "OpEx — Other": "1500",
+  "OpEx — Station Active MRO": "11200",
+  "OpEx — Station MRO Variance": "2800",
+  "OpEx — Tax & Bounties": "5000"
+ },
+ "balance_sheet": {
+  "currentAssetsCenti": "715973",
+  "capitalAssetsCenti": "2031000",
+  "totalAssetsCenti": "2746973",
+  "totalLiabilitiesCenti": "0",
+  "contributedStarterCapitalCenti": "2641100",
+  "earnedEquityCenti": "105873",
+  "totalEquityCenti": "2746973",
+  "impliedNetAssetsCenti": "2746973",
+  "accountingEquationImbalanceCenti": "0",
+  "isBalanced": true,
+  "starterCapitalShare": 0.9614583033761162
+ },
+ "income_statement": {
+  "totalRevenueCenti": "51700",
+  "totalCogsCenti": "51295",
+  "grossProfitCenti": "405",
+  "totalOperatingExpensesCenti": "18900",
+  "operatingIncomeCenti": "-18495",
+  "netNonOperatingCenti": "122568",
+  "netIncomeCenti": "104073",
+  "nonCashChargesCenti": "-108568",
+  "stationScheduledMroCenti": "11200",
+  "mroStarvationGapCenti": "0"
+ },
+ "cash_flow": {
+  "openingCashCenti": "1100",
+  "operatingCashFlowCenti": "-4895",
+  "investingCashFlowCenti": "-2025000",
+  "financingCashFlowCenti": "2640000",
+  "unidentifiedCashFlowCenti": "-400",
+  "cashCommittedNetCenti": "-4500",
+  "netCashChangeCenti": "605205",
+  "closingCashCenti": "606305"
+ },
+ "equity_bridge": {
+  "openingEquityCenti": "-3900",
+  "contributedStarterDeltaCenti": "2640000",
+  "netIncomeCenti": "104073",
+  "otherComprehensiveAdjustmentCenti": "6800",
+  "distributionsCenti": "0",
+  "expectedClosingEquityCenti": "2746973",
+  "actualClosingEquityCenti": "2746973",
+  "bridgeVarianceCenti": "0",
+  "reconciled": true
+ },
+ "wealth": {
+  "treasuryCenti": "524455",
+  "walletsCenti": "81850",
+  "escrowCenti": "0",
+  "inventoryCenti": "70300",
+  "totalEarnedCr": 706,
+  "totalSpentCr": 702.95
+ },
+ "orders": {
+  "trade-water": {
+   "earnedCenti": "24900",
+   "spentCenti": "46095",
+   "berthHours": 2.25
+  },
+  "guard-lanes": {
+   "earnedCenti": "28500",
+   "spentCenti": "16500",
+   "berthHours": 1.8
+  },
+  "lantern-steel": {
+   "earnedCenti": "16000",
+   "spentCenti": "7700",
+   "berthHours": 2.8
+  },
+  "carry-freight": {
+   "earnedCenti": "1200",
+   "spentCenti": "0",
+   "berthHours": 0.2
+  },
+  "grow-foundry": {
+   "earnedCenti": "0",
+   "spentCenti": "0",
+   "berthHours": 0.03333333333333333
+  },
+  "keep-aurora": {
+   "earnedCenti": "0",
+   "spentCenti": "0",
+   "berthHours": 0
+  },
+  "mine-ore": {
+   "earnedCenti": "0",
+   "spentCenti": "0",
+   "berthHours": 0.21666666666666667
+  }
+ },
+ "order_economics": {
+  "carry-freight": {
+   "cashCenti": "1200",
+   "realizedCenti": "1200",
+   "riskAdjustedCenti": "1200",
+   "operationalCenti": "1200",
+   "riskAdjustedRateCentiPerHr": "6000",
+   "operationalRateCentiPerHr": "6000",
+   "socketUtilizationRatio": 1
+  },
+  "grow-foundry": {
+   "cashCenti": "0",
+   "realizedCenti": "0",
+   "riskAdjustedCenti": "0",
+   "operationalCenti": "0",
+   "riskAdjustedRateCentiPerHr": "0",
+   "operationalRateCentiPerHr": "0",
+   "socketUtilizationRatio": 1
+  },
+  "guard-lanes": {
+   "cashCenti": "12000",
+   "realizedCenti": "12000",
+   "riskAdjustedCenti": "12000",
+   "operationalCenti": "12000",
+   "riskAdjustedRateCentiPerHr": "6666",
+   "operationalRateCentiPerHr": "6666",
+   "socketUtilizationRatio": 1
+  },
+  "lantern-steel": {
+   "cashCenti": "8300",
+   "realizedCenti": "16300",
+   "riskAdjustedCenti": "16300",
+   "operationalCenti": "16300",
+   "riskAdjustedRateCentiPerHr": "5821",
+   "operationalRateCentiPerHr": "5821",
+   "socketUtilizationRatio": 0.6130952380952381
+  },
+  "mine-ore": {
+   "cashCenti": "0",
+   "realizedCenti": "4000",
+   "riskAdjustedCenti": "4000",
+   "operationalCenti": "4000",
+   "riskAdjustedRateCentiPerHr": "18461",
+   "operationalRateCentiPerHr": "18461",
+   "socketUtilizationRatio": 1
+  },
+  "trade-water": {
+   "cashCenti": "-21195",
+   "realizedCenti": "23305",
+   "riskAdjustedCenti": "23305",
+   "operationalCenti": "24169",
+   "riskAdjustedRateCentiPerHr": "10357",
+   "operationalRateCentiPerHr": "10741",
+   "socketUtilizationRatio": 1
+  }
+ }
+}

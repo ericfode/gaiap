@@ -1,0 +1,48 @@
+use std::cmp::Ordering;
+use ledger::write::big;
+use wire::{J, R, obj, s};
+
+pub const HOUR: u64 = 3_600_000;
+
+pub struct Row { pub weight: i128, pub name: String, pub sums: Vec<(&'static str, i128)>, pub body: J }
+
+pub fn list(rows: Vec<Row>, most: usize) -> J { largest(rows, most, &|a, b| b.weight.cmp(&a.weight).then_with(|| a.name.cmp(&b.name))) }
+
+pub fn largest(mut rows: Vec<Row>, most: usize, order: &dyn Fn(&Row, &Row) -> Ordering) -> J {
+    rows.sort_by(|a, b| b.weight.abs().cmp(&a.weight.abs()).then_with(|| a.name.cmp(&b.name)));
+    let left = if rows.len() > most { rows.split_off(most) } else { Vec::new() };
+    rows.sort_by(order);
+    let mut rest = vec![("count", big(left.len() as i128))];
+    for at in 0..left.first().map_or(0, |row| row.sums.len()) {
+        rest.push((left[0].sums[at].0, big(left.iter().map(|row| row.sums[at].1).sum())));
+    }
+    obj(vec![("rows", J::Arr(rows.into_iter().map(|row| row.body).collect())), ("rest", if left.is_empty() { J::Null } else { obj(rest) })])
+}
+
+pub fn join(parts: Vec<J>) -> J { J::Obj(parts.into_iter().flat_map(|part| if let J::Obj(fields) = part { fields } else { Vec::new() }).collect()) }
+
+pub fn count(value: u64) -> J { big(value as i128) }
+
+pub fn maybe(value: Option<i128>) -> J { value.map_or(J::Null, big) }
+
+pub fn name(text: &str) -> J { if text.is_empty() { J::Null } else { s(text) } }
+
+pub fn parts(total: i128, weights: &[u64]) -> R<Vec<i128>> {
+    let size = u64::try_from(total.unsigned_abs()).map_err(|_| "An amount needs more than 64 bits".to_string())?;
+    if size == 0 { return Ok(vec![0; weights.len()]); }
+    let shares = tally::split(size, weights).ok_or_else(|| "Nothing to share an amount over".to_string())?;
+    Ok(shares.into_iter().map(|part| if total < 0 { -(part as i128) } else { part as i128 }).collect())
+}
+
+pub fn part(total: i128, whole: u64, units: u64) -> R<i128> {
+    if whole == 0 { return Ok(0); }
+    Ok(parts(total, &[units.min(whole), whole - units.min(whole)])?[0])
+}
+
+pub fn per(amount: i128, whole: u64, each: u64) -> Option<i128> {
+    if whole == 0 { return None; }
+    let size = (amount.unsigned_abs() * each as u128 * 2 + whole as u128) / (whole as u128 * 2);
+    Some(if amount < 0 { -(size as i128) } else { size as i128 })
+}
+
+pub fn hourly(amount: i128, ms: u64) -> Option<i128> { per(amount, ms, HOUR) }

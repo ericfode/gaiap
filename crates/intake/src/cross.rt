@@ -1,0 +1,85 @@
+use std::collections::{BTreeMap, BTreeSet};
+use ledger::model::{NONE, Names, Sym};
+use crate::accounts::Kind;
+use crate::claim::{Tale, personal};
+use crate::flow::{BUY, Flow, SELL, pick};
+
+const HOUR: i64 = 3_600_000;
+
+struct Side {
+    at: usize,
+    gift: bool,
+    deal: usize,
+    gets: bool,
+    who: Sym,
+    named: Sym,
+    goods: BTreeMap<Sym, i128>,
+    cash: i128,
+    flows: Vec<Flow>,
+}
+
+pub fn cross(tale: &mut Tale, names: &Names, pilots: &BTreeMap<Sym, Sym>, treasury: Sym, faction: Sym) {
+    let mut sides = Vec::new();
+    for at in 0..tale.flows.len() { gather(tale, names, at, [treasury, faction], &mut sides); }
+    let named: BTreeSet<Sym> = sides.iter().map(|side| side.named).collect();
+    let among_us = |side: &Side| side.gift || side.named == treasury || pilots.contains_key(&side.named) || side.named.is_none() && named.contains(&side.who);
+    for sure in [true, false] {
+        let mut open: BTreeMap<(bool, Sym, i128), Vec<usize>> = BTreeMap::new();
+        for number in 0..sides.len() {
+            let side = &sides[number];
+            let Some((unit, amount)) = side.goods.iter().next().filter(|_| !side.flows.is_empty() && among_us(side)) else { continue };
+            let (row, now) = (open.entry((side.gift, *unit, *amount)).or_default(), tale.facts.all[side.at].at);
+            row.retain(|other| !sides[*other].flows.is_empty() && (side.gift || now - tale.facts.all[sides[*other].at].at <= HOUR));
+            let best = row.iter().copied().filter(|other| fits(&sides[*other], side, sure)).min_by_key(|other| (sides[*other].named != side.who, *other));
+            let Some(best) = best else {
+                row.push(number);
+                continue;
+            };
+            let flows = [best, number].map(|one| std::mem::take(&mut sides[one].flows));
+            join(tale, [sides[best].at, sides[number].at], flows);
+        }
+    }
+    for side in sides { tale.flows[side.at].extend(side.flows); }
+}
+
+fn gather(tale: &mut Tale, names: &Names, at: usize, [treasury, faction]: [Sym; 2], sides: &mut Vec<Side>) {
+    let (first, pilot, cr) = (sides.len(), tale.facts.all[at].pilot, names.find("cr").unwrap_or(NONE));
+    let between = |flow: &Flow| flow.from.kind == Kind::Between || flow.to.kind == Kind::Between;
+    for flow in pick(&mut tale.flows[at], |flow| between(flow) || flow.word == BUY || flow.word == SELL) {
+        let (gift, gets) = (between(&flow), flow.word == BUY || flow.from.kind == Kind::Between);
+        let old = sides[first..].iter().position(|side| !gift && (side.deal, side.gets) == (flow.deal, gets));
+        let number = old.map(|old| first + old).unwrap_or(sides.len());
+        if old.is_none() {
+            let (who, named) = (if personal(names, flow.own(), names.text(pilot)) { pilot } else { treasury }, tale.deals[flow.deal]);
+            sides.push(Side { at, gift, deal: flow.deal, gets, who, named: if named == faction { treasury } else { named }, goods: BTreeMap::new(), cash: 0, flows: Vec::new() });
+        }
+        let side = &mut sides[number];
+        if gift || flow.unit != cr { *side.goods.entry(flow.unit).or_insert(0) += flow.amount; } else { side.cash += flow.amount; }
+        side.flows.push(flow);
+    }
+}
+
+fn fits(a: &Side, b: &Side, sure: bool) -> bool {
+    let (gets, gives) = if a.gets { (a, b) } else { (b, a) };
+    let agree = |one: &Side, other: &Side| one.named.is_none() || one.named == other.who;
+    if a.gets == b.gets || a.goods != b.goods || !agree(a, b) || !agree(b, a) { return false; }
+    let strangers = [a, b].iter().filter(|side| side.named.is_none()).count();
+    (a.gift || gives.cash <= gets.cash && strangers < 2) && (strangers == 0 || !sure)
+}
+
+fn join(tale: &mut Tale, [first, last]: [usize; 2], [flows, late]: [Vec<Flow>; 2]) {
+    let (from, to) = (tale.facts.all[first].at, tale.facts.all[last].at);
+    for flow in &late { tale.passing.push((if flow.from.kind.ours() { flow.from } else { flow.to }, flow.unit, from, to)); }
+    tale.rests[first].push(last);
+    let (gives, mut takes): (Vec<Flow>, Vec<Flow>) = flows.into_iter().chain(late).partition(|flow| flow.from.kind.ours());
+    for give in gives {
+        let mut left = give.amount;
+        for take in takes.iter_mut().filter(|take| take.unit == give.unit) {
+            let part = left.min(take.amount);
+            left -= part;
+            take.amount -= part;
+            if give.from != take.to { tale.flows[first].push(Flow { early: [give.early[0], take.early[1]], sure: give.sure || take.sure, ..Flow::moved(give.unit, part, give.from, take.to) }); }
+        }
+        tale.flows[first].push(Flow { early: give.early, ..Flow::went(give.unit, left, give.from, "spend:fee:market") });
+    }
+}

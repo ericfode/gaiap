@@ -1,0 +1,18 @@
+#![dialect(Rust)]
+
+mod books;
+mod canon;
+mod check;
+mod cli;
+mod face;
+mod head;
+mod make;
+mod names;
+mod pair;
+mod paths;
+mod sample;
+mod show;
+mod totals;
+mod words;
+
+pub use cli::cli;

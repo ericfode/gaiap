@@ -1,0 +1,63 @@
+use crate::sha256::sha256;
+use crate::tree::{Node, write, write_sums};
+
+pub fn field(salt: &[u8; 32], value: &[u8]) -> [u8; 32]
+    ensures { result ≡ specs.sha256 (specs.field_bytes salt.now value.now) }
+    ensures only { specs.OnlyField result salt.now value.now }
+{
+    let mut input = Vec::with_capacity(64);
+    input.push(0);
+    input.extend_from_slice(salt);
+    input.extend_from_slice(value);
+    sha256(&input)
+}
+
+pub fn entry(moves: u32, evidence: u32, slots: &[[u8; 32]]) -> [u8; 32]
+    ensures { result ≡ specs.sha256 (specs.entry_bytes moves evidence slots.now) }
+    ensures only { specs.OnlyEntry result moves evidence slots.now }
+{
+    let mut input = Vec::with_capacity(2048);
+    input.push(2);
+    input.extend_from_slice(&moves.to_be_bytes());
+    input.extend_from_slice(&evidence.to_be_bytes());
+    for slot in slots {
+        input.extend_from_slice(slot);
+    }
+    sha256(&input)
+}
+
+pub fn derived(key: &[u8; 32], part: &[u8]) -> [u8; 32]
+    ensures { result ≡ specs.sha256 (specs.derived_bytes key.now part.now) }
+{
+    let mut input = Vec::with_capacity(128);
+    input.push(3);
+    input.extend_from_slice(key);
+    input.extend_from_slice(part);
+    sha256(&input)
+}
+
+pub fn posting(salt: &[u8; 32], entry: u64, step: u32, side: u8, sums: &[u128; 5]) -> [u8; 32]
+    ensures { result ≡ specs.sha256 (specs.posting_bytes salt.now entry step side sums.now) }
+    ensures only { specs.OnlyPosting result salt.now entry step side sums.now }
+{
+    let mut input = Vec::with_capacity(128);
+    input.push(4);
+    input.extend_from_slice(salt);
+    input.extend_from_slice(&entry.to_be_bytes());
+    input.extend_from_slice(&step.to_be_bytes());
+    input.push(side);
+    write_sums(&mut input, sums);
+    sha256(&input)
+}
+
+pub fn group(kind: u8, parts: u64, node: &Node, name: &[u8]) -> [u8; 32]
+    ensures { result ≡ specs.sha256 (specs.group_bytes kind parts node.now name.now) }
+    ensures only { specs.OnlyGroup result kind parts node.now name.now }
+{
+    let mut input = Vec::with_capacity(256);
+    input.push(kind);
+    input.extend_from_slice(&parts.to_be_bytes());
+    write(&mut input, node);
+    input.extend_from_slice(name);
+    sha256(&input)
+}

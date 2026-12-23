@@ -1,0 +1,88 @@
+[crate.judge]
+path = "crates/judge"
+deps = ["core", "std"]
+
+[crate.posting]
+path = "crates/posting"
+deps = ["core", "std"]
+
+[crate.views]
+path = "crates/views"
+deps = ["core", "std", "posting"]
+
+[crate.tally]
+path = "crates/tally"
+deps = ["core", "std", "posting", "views"]
+
+[crate.wire]
+path = "crates/wire"
+deps = ["core", "std"]
+
+[crate.ledger]
+path = "crates/ledger"
+deps = ["core", "std", "wire", "posting"]
+
+[crate.book]
+path = "crates/book"
+deps = ["core", "std", "wire", "ledger", "tally"]
+
+[crate.attest]
+path = "crates/attest"
+deps = ["core", "std", "wire", "ledger", "judge", "digest", "common", "inflate"]
+
+[crate.close]
+path = "crates/close"
+deps = ["core", "std", "wire", "ledger", "tally", "attest", "digest"]
+
+[crate.flow]
+path = "crates/flow"
+deps = ["core", "std", "wire", "ledger", "tally"]
+
+[crate.value]
+path = "crates/value"
+deps = ["core", "std", "wire", "ledger", "tally"]
+
+[crate.wheel]
+path = "crates/wheel"
+deps = ["core", "std", "wire", "ledger", "tally", "value"]
+
+[crate.manage]
+path = "crates/manage"
+deps = ["core", "std", "wire", "ledger", "tally", "close", "flow", "value", "wheel"]
+
+[crate.format]
+checkout = "examples/zlib/format"
+deps = ["core", "std"]
+
+[crate.lemmas]
+checkout = "examples/zlib/lemmas"
+deps = ["core", "std", "format"]
+
+[crate.bytes]
+checkout = "examples/zlib/bytes"
+deps = ["core", "std", "format", "lemmas"]
+
+[crate.common]
+checkout = "examples/zlib/common"
+deps = ["core", "std", "format", "lemmas", "bytes"]
+
+[crate.inflate]
+checkout = "examples/zlib/inflate"
+deps = ["core", "std", "format", "lemmas", "bytes", "common"]
+
+[crate.digest]
+path = "crates/digest"
+deps = ["core", "std"]
+
+[crate.seal]
+path = "crates/seal"
+deps = ["core", "std", "wire", "ledger", "tally", "digest"]
+
+[crate.intake]
+path = "crates/intake"
+deps = ["core", "std", "wire", "ledger", "tally"]
+
+[crate.gaiap]
+path = "crates/gaiap"
+deps = ["core", "std", "wire", "ledger", "tally", "book", "close", "flow", "value", "wheel", "manage", "seal", "attest", "intake"]
+binary = true

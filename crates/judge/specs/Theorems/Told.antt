@@ -1,0 +1,214 @@
+from Rattle.judge.specs.History use
+    Coherent, Every, Explains, Joined, Listed, claimed, grown, in_period, is_some, total
+from Rattle.judge.specs.Reach use Below, ceiling, extra, fill, floor, least, left_over, tell, told
+from Rattle.judge.specs.Seats use seat, seats
+from Rattle.judge.specs.Slots use crew, stranger
+from Rattle.judge.specs.Theorems.Crews use joins
+from Rattle.judge.specs.Theorems.Fills use Allowed, Good, fill-allowed, fill-other
+from Rattle.judge.specs.Theorems.Gaps use touch-some
+from Rattle.judge.specs.Theorems.Seats use row-sane, seat-coherent, seat-later, seat-now, seat-shows, seated-from
+from Rattle.judge.specs.Theorems.Shown use shown-observed
+from Rattle.judge.specs.Theorems.Tales use
+    Fair, Follows, Reaches, nothing-left, row-counts, row-good, tell-append, tell-share, waits-none, within-extra
+from Rattle.judge.specs.Theorems.Totals use every-append, every-both, every-map, total-append
+from Rattle.judge.types use Act, Period, Row, Sight, Slot, Trust
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], cond, eqb, false, inl, inr, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌,
+    ◌≢◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌
+
+abbrev pub Agrees : Period → Trust → (least : ℕ) → List Row → (member : (who at : ℕ) → Option ℕ) → Type 0
+Agrees p trust least rows member = (who at : ℕ) → least ≤ who → member who at ≡ seats p trust least rows who at
+
+pub agrees-next : (p : Period) (trust : Trust) (least : ℕ) (r : Row) (rows : List Row) (member : (who at : ℕ) → Option ℕ)
+    → least ≤ r.who → Agrees p trust least (r ∷ rows) member → Agrees p trust (r.who + 1) rows member
+agrees-next p trust least r rows member order agrees who at lower = agrees who at (omega (order, lower)) ∙ grind lower
+
+pub agrees-here : (p : Period) (trust : Trust) (least : ℕ) (r : Row) (rows : List Row) (member : (who at : ℕ) → Option ℕ)
+    → least ≤ r.who → Agrees p trust least (r ∷ rows) member → (at : ℕ) → member r.who at ≡ seat p None r.sights at
+agrees-here p trust least r rows member order agrees at = agrees r.who at order ∙ grind
+
+abbrev pub Kept : Period → (member : (who at : ℕ) → Option ℕ) → (least : ℕ) → Slot → Type 0
+Kept p member least slot = Fair p member slot × (least ≤ slot.who)
+
+pub good-fair : (p : Period) (member : (who at : ℕ) → Option ℕ) (who : ℕ) (slot : Slot) → Good p member who 0 slot → Fair p member slot
+good-fair p member who slot good =
+  (refl,
+   λ moment is. let stands = good.1 moment is in (stands.0, stands.1, ap (λ person. in_period p moment.booked && is_some (member person moment.at)) good.0 ∙ stands.2),
+   λ moment is. let stands = good.2 moment is in (stands.0, stands.1, ap (λ person. in_period p moment.booked && is_some (member person moment.at)) good.0 ∙ stands.2),
+   good.3)
+
+pub stranger-kept : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (least : ℕ) → trust.roster_complete ≡ false
+    → Agrees p trust least [] member → Kept p member least (stranger p least)
+stranger-kept p trust member least incomplete agrees =
+  ((refl,
+    λ moment is.
+      let there = touch-some p (p.after + 1) (p.after + 1 + 1) moment is in
+      let same = agrees least moment.at omega in
+      (omega, there.2, grind (same, incomplete, there.3)),
+    λ moment is. absurd (grind is),
+    λ rise is. absurd (grind is)),
+   omega)
+
+pub crew-kept : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (rows : List Row) (least : ℕ) (slots : List Slot)
+    → crew p trust least rows ≡ Ok slots → Agrees p trust least rows member → Every (Kept p member least) slots
+crew-kept p trust member [] least slots fine agrees = go trust.roster_complete refl
+  where
+    go : (complete : Bool) → trust.roster_complete ≡ complete → Every (Kept p member least) slots
+    go true complete = let is : slots ≡ [] = grind (fine, complete) in rw is tt
+    go false incomplete =
+      let is : slots ≡ [ stranger p least ] = grind (fine, incomplete) in
+      rw is (stranger-kept p trust member least incomplete agrees, tt)
+crew-kept p trust member (r ∷ rows) least slots fine agrees =
+  let split = joins p trust least r rows slots fine in
+  let good = row-good p member r.who r.sights 0 None 0 0 None None split.0 split.3 omega
+        (λ at _. agrees-here p trust least r rows member split.2 agrees at)
+        (waits-none p (member r.who) 0 0 true) (waits-none p (member r.who) 0 0 false) in
+  let here = every-map split.0 good (λ slot fair. (good-fair p member r.who slot fair, omega (split.2, fair.0))) in
+  let there = every-map split.1 (crew-kept p trust member rows (r.who + 1) split.1 split.4
+        (agrees-next p trust least r rows member split.2 agrees)) (λ slot kept. (kept.0, omega (split.2, kept.1))) in
+  rw split.5 (every-append split.0 split.1 here there)
+
+pub tell-every : {Holds : Act → Type 0} (p : Period) (trust : Trust) (metric : ℕ) (member : (who at : ℕ) → Option ℕ) (least : ℕ)
+    (slots : List Slot) (spare : ℕ) → Every (Kept p member least) slots
+    → ((slot : Slot) → Kept p member least slot → (act : Act) → Allowed metric p trust slot.who 0 act → Holds act)
+    → Every Holds (tell trust metric slots spare)
+tell-every _ _ _ _ _ [] _ _ _ = tt
+tell-every p trust metric member lowest (slot ∷ slots) spare (kept, rest) step =
+  let amount = least trust slot + extra trust slot spare in
+  every-append (fill metric slot amount) (tell trust metric slots (spare - extra trust slot spare))
+      (every-map (fill metric slot amount)
+          (fill-allowed metric p trust member slot.who 0 slot amount kept.0 (within-extra p trust member slot.who 0 slot spare kept.0))
+          (step slot kept))
+      (tell-every p trust metric member lowest slots (spare - extra trust slot spare) rest step)
+
+pub tell-other : (trust : Trust) (metric who until : ℕ) (slots : List Slot) (spare : ℕ) → Every (λ slot. slot.who ≢ who) slots
+    → total (grown metric who until) (tell trust metric slots spare) ≡ 0
+tell-other _ _ _ _ [] _ _ = refl
+tell-other trust metric who until (slot ∷ slots) spare (other, rest) =
+  let amount = least trust slot + extra trust slot spare in
+  omega (total-append (grown metric who until) (fill metric slot amount) (tell trust metric slots (spare - extra trust slot spare)),
+      fill-other metric who until slot amount other,
+      tell-other trust metric who until slots (spare - extra trust slot spare) rest)
+
+pub crew-after : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
+    → Every (λ r. least ≤ r.who) rows
+crew-after _ _ [] _ _ _ = tt
+crew-after p trust (r ∷ rows) least slots fine =
+  let split = joins p trust least r rows slots fine in
+  (split.2, every-map rows (crew-after p trust rows (r.who + 1) split.1 split.4) (λ _ after. omega (split.2, after)))
+
+abbrev pub Counted : Trust → (metric : ℕ) → List Slot → (spare : ℕ) → Row → Type 0
+Counted trust metric slots spare r = Every (Reaches metric r.who 0 (tell trust metric slots spare)) r.sights
+
+pub crew-counts : (metric : ℕ) (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (rows : List Row) (least : ℕ)
+    (slots : List Slot) (spare : ℕ) → crew p trust least rows ≡ Ok slots → Agrees p trust least rows member
+    → Every (Counted trust metric slots spare) rows
+crew-counts _ _ _ _ [] _ _ _ _ _ = tt
+crew-counts metric p trust member (r ∷ rows) least slots spare fine agrees =
+  let split = joins p trust least r rows slots fine in
+  let one = split.0 in
+  let two = split.1 in
+  let left = left_over trust one spare in
+  let follows : Follows p 0 None (member r.who) r.sights = λ at _. agrees-here p trust least r rows member split.2 agrees at in
+  let wait_in = waits-none p (member r.who) 0 0 true in
+  let wait_out = waits-none p (member r.who) 0 0 false in
+  let next = agrees-next p trust least r rows member split.2 agrees in
+  let good = row-good p member r.who r.sights 0 None 0 0 None None one split.3 omega follows wait_in wait_out in
+  let kept = crew-kept p trust member rows (r.who + 1) two split.4 next in
+  let here = row-counts metric p trust member r.who r.sights 0 None 0 0 None None one spare split.3 omega follows wait_in wait_out in
+  let there = crew-counts metric p trust member rows (r.who + 1) two left split.4 next in
+  let joined : (who until : ℕ) → total (grown metric who until) (tell trust metric slots spare)
+          ≡ total (grown metric who until) (tell trust metric one spare) + total (grown metric who until) (tell trust metric two left) = λ who until.
+        ap (λ acts. total (grown metric who until) acts) (ap (λ all. tell trust metric all spare) split.5 ∙ tell-append trust metric one two spare)
+          ∙ total-append (grown metric who until) (tell trust metric one spare) (tell trust metric two left) in
+  (every-map r.sights here (λ sight reached count seen.
+      omega (joined r.who sight.at, reached count seen,
+          tell-other trust metric r.who sight.at two left (every-map two kept (λ slot facts same. absurd (omega (facts.1, same)))))),
+   every-map rows (every-both rows there (crew-after p trust rows (r.who + 1) two split.4)) (λ other facts.
+      every-map other.sights facts.0 (λ sight reached count seen.
+          omega (joined other.who sight.at, reached count seen,
+              tell-other trust metric other.who sight.at one spare
+                (every-map one good (λ slot fair same. absurd (omega (fair.0, same, facts.1))))))))
+
+pub sane-joined : (p : Period) (sights : List Sight) (first : ℕ) (was : Option ℕ) (at since : ℕ) → seat p was sights at ≡ Some since
+    → (was ≡ Some since) ⊎ Joined since sights
+sane-joined _ [] _ _ _ _ here = inl here
+sane-joined p (sight ∷ sights) first was at since here =
+  let cases : (at ≤ sight.at) ⊎ (sight.at < at) = omega in
+  elim cases [
+      inl now ↦ elim (seated-from p was sight.at sight.since at since (sym (seat-now p was sight sights at now) ∙ here)) [
+          inl old ↦ inl old
+        | inr new ↦ inr (inl new)
+      ]
+    | inr later ↦ inr (sane-joined p sights (sight.at + 1) sight.since at since (sym (seat-later p was sight sights at later) ∙ here))
+  ]
+
+pub seats-coherent : (p : Period) (trust : Trust) (rows : List Row) (least : ℕ) (slots : List Slot) → crew p trust least rows ≡ Ok slots
+    → (who : ℕ) → Coherent (seats p trust least rows who)
+seats-coherent p trust [] least slots fine who = go trust.roster_complete (eqb who least)
+  where
+    go : (complete known : Bool) → Coherent (λ _. cond complete None (cond known (Some 0) None))
+    go true _ at since is = absurd (grind is)
+    go false true at since is = (grind is, λ _ _ _. is)
+    go false false at since is = absurd (grind is)
+seats-coherent p trust (r ∷ rows) least slots fine who =
+    let split = joins p trust least r rows slots fine in
+    go (eqb who r.who) (seat-coherent p r.sights (row-sane p r.who r.sights 0 None 0 0 None None split.0 split.3))
+        (seats-coherent p trust rows (r.who + 1) split.1 split.4 who)
+  where
+    go : (test : Bool) → Coherent (seat p None r.sights) → Coherent (seats p trust (r.who + 1) rows who)
+        → Coherent (λ at. cond test (seat p None r.sights at) (seats p trust (r.who + 1) rows who at))
+    go true here _ = here
+    go false _ there = there
+
+abbrev pub Sits : ((who at : ℕ) → Option ℕ) → Row → Type 0
+Sits member r = Every (λ sight. member r.who sight.at ≡ sight.since) r.sights
+
+pub seats-shown : (p : Period) (trust : Trust) (member : (who at : ℕ) → Option ℕ) (rows : List Row) (least : ℕ) (slots : List Slot)
+    → crew p trust least rows ≡ Ok slots → Agrees p trust least rows member → Every (Sits member) rows
+seats-shown _ _ _ [] _ _ _ _ = tt
+seats-shown p trust member (r ∷ rows) least slots fine agrees =
+  let split = joins p trust least r rows slots fine in
+  (every-map r.sights (seat-shows p r.sights 0 None (row-sane p r.who r.sights 0 None 0 0 None None split.0 split.3))
+      (λ sight is. agrees-here p trust least r rows member split.2 agrees sight.at ∙ is),
+   seats-shown p trust member rows (r.who + 1) split.1 split.4 (agrees-next p trust least r rows member split.2 agrees))
+
+pub seats-listed : (p : Period) (trust : Trust) (rows : List Row) (least who at since : ℕ) → trust.roster_complete ≡ true
+    → seats p trust least rows who at ≡ Some since → Listed who since rows
+seats-listed p trust [] least who at since complete here = absurd (grind (complete, here))
+seats-listed p trust (r ∷ rows) least who at since complete here =
+  let cases : (r.who ≡ who) ⊎ ((r.who < who) ⊎ (who < r.who)) = omega in
+  elim cases [
+      inl same ↦ elim (sane-joined p r.sights 0 None at since (grind (same, here))) [
+          inl never ↦ absurd (grind never)
+        | inr joined ↦ inl (same, joined)
+      ]
+    | inr other ↦ inr (seats-listed p trust rows (r.who + 1) who at since complete (grind (other, here)))
+  ]
+
+pub reached : (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (slots : List Slot) (amount : ℕ)
+    → crew p trust 0 rows ≡ Ok slots → floor trust slots ≤ amount → Below (ceiling trust slots) amount
+    → Explains metric p trust rows (told p trust metric rows slots amount)
+      × (claimed metric p (told p trust metric rows slots amount) ≡ amount)
+reached metric p trust rows slots amount fine lower upper =
+  let member = seats p trust 0 rows in
+  let spare = amount - floor trust slots in
+  let agrees : Agrees p trust 0 rows member = λ _ _ _. refl in
+  let kept = crew-kept p trust member rows 0 slots fine agrees in
+  (record {
+      shown = shown-observed metric (told p trust metric rows slots amount) rows
+          (every-map rows (every-both rows (seats-shown p trust member rows 0 slots fine agrees)
+                (crew-counts metric p trust member rows 0 slots spare fine agrees))
+              (λ r facts. every-map r.sights (every-both r.sights facts.0 facts.1)
+                  (λ sight both. (both.0, λ count seen. let reach = both.1 count seen in omega reach))));
+      stays = λ _. seats-coherent p trust rows 0 slots fine;
+      clocks = λ _. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed. allowed.3);
+      only_this = λ _ only. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed _. allowed.4 only);
+      all_of_this = λ _ all. tell-every p trust metric member 0 slots spare kept (λ _ _ _ allowed _. allowed.5 all);
+      roster_complete = λ complete who at since here. seats-listed p trust rows 0 who at since complete here
+   },
+   let fair = every-map slots kept (λ _ facts. facts.0) in
+   let whole : floor trust slots + spare ≡ amount = omega lower in
+   let nothing = nothing-left p trust member slots spare fair (rw whole upper) in
+   omega (tell-share metric p trust member slots spare fair, nothing, whole))

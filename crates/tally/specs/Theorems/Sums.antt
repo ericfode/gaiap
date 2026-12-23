@@ -1,0 +1,17 @@
+from Rattle.tally.specs.Lists use sum
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from native.List use get_elem?, length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pub sum-append : (left right : List ℕ) → sum (left ++ right) ≡ sum left + sum right
+sum-append [] right = omega
+sum-append (amount ∷ left) right = omega (sum-append left right)
+
+pub sum-bounded : (limit : ℕ) (amounts : List ℕ)
+    → ((index amount : ℕ) → get_elem? amounts index ≡ some amount → amount < limit)
+    → sum amounts ≤ length amounts * limit
+sum-bounded limit [] small = omega
+sum-bounded limit (amount ∷ amounts) small =
+    omega (small zero amount refl, sum-bounded limit amounts (λ index. small (suc index)))

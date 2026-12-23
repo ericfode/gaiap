@@ -1,0 +1,75 @@
+use std::collections::BTreeMap;
+use ledger::chart::Element;
+use ledger::write::big;
+use wire::{J, obj};
+use crate::claims::{OURS, kind};
+use crate::cuts::Cut;
+use crate::frame::{Frame, ends};
+use crate::rows::{given, heaviest, known, sums};
+use crate::trail::Trail;
+use crate::view::View;
+
+const PAID_IN: usize = 0;
+const TAKEN_OUT: usize = 1;
+const FOR_WORK: usize = 2;
+const OWED: usize = 3;
+
+#[derive(Default)]
+struct Member<'a> {
+    credits: [i128; 4],
+    holds: Option<i128>,
+    worked: i128,
+    spent: BTreeMap<&'a str, i128>,
+    trail: Trail,
+}
+
+fn tie(f: &Frame, cell: usize) -> Option<usize> {
+    let class = f.class(cell);
+    match class.code {
+        "equity:contributed" => Some(PAID_IN),
+        "equity:distributed" => Some(TAKEN_OUT),
+        "expense:labor" => Some(FOR_WORK),
+        _ => if class.element == Element::Liability || kind(f, cell) == Some(OURS) { Some(OWED) } else { None },
+    }
+}
+
+pub fn rows<'a>(f: &Frame<'a>, now: &View, places: &Cut<'a>) -> J {
+    let mut members: BTreeMap<&str, Member> = BTreeMap::new();
+    for party in f.p.parties.iter().filter(|party| party.kind == "member") {
+        members.insert(&party.id, Member { holds: places.kept_by(f, &party.id), ..Member::default() });
+    }
+    for cell in f.cells() {
+        let (class, at, turnover) = (f.class(cell), f.at(cell), now.turnover(cell));
+        if let (Some(tie), Some(own)) = (tie(f, cell), members.get_mut(at.party)) {
+            own.credits[tie] += match tie { TAKEN_OUT | FOR_WORK => turnover, OWED => -now.closing(cell), _ => -turnover };
+        }
+        let Some(own) = members.get_mut(at.actor) else { continue };
+        if matches!(class.line, "working" | "travelling") { own.worked += turnover; }
+        if class.code == "operator:spent" && turnover != 0 { *own.spent.entry(f.unit(cell)).or_insert(0) += turnover; }
+    }
+    for at in (0..f.len()).filter(|at| now.during(*at)) {
+        for (cell, delta) in f.entry(at).moves.iter().flat_map(ends).filter(|end| tie(f, end.0).is_some()) {
+            if let Some(own) = members.get_mut(f.at(cell).party) { own.trail.add(at, delta, f.refs); }
+        }
+    }
+    let rows = members.iter().filter(|own| own.1.weight() != (0, 0) || !own.1.spent.is_empty());
+    let rows = rows.map(|(name, own)| (own.weight(), own.show(f, name)));
+    heaviest(rows.collect(), f.rows, &["paidIn", "takenOut", "paidForWork", "owed", "holds", "worked"])
+}
+
+impl Member<'_> {
+    fn weight(&self) -> (u128, u128) {
+        (self.credits.iter().chain(&self.holds).map(|sum| sum.unsigned_abs()).sum(), self.worked.unsigned_abs())
+    }
+
+    fn show(&self, f: &Frame, name: &str) -> J {
+        let [paid_in, taken_out, for_work, owed] = self.credits;
+        let mut row = given(&[("member", name)]);
+        row.extend(sums(&[("paidIn", paid_in), ("takenOut", taken_out), ("paidForWork", for_work), ("owed", owed)]));
+        row.push(("holds", known(self.holds)));
+        row.extend(sums(&[("worked", self.worked)]));
+        row.push(("spent", obj(self.spent.iter().map(|(unit, amount)| (*unit, big(*amount))).collect())));
+        row.extend(self.trail.show(f));
+        obj(row)
+    }
+}

@@ -17,8 +17,8 @@ blood test
 blood check
 blood lint
 blood build gaiap_program.main -o "$scratch/gaiap"
-python3 ../tests/conformance.py "$scratch/gaiap"
-python3 ../tests/operations.py "$scratch/gaiap"
+python3 tests/conformance.py "$scratch/gaiap"
+python3 tests/operations.py "$scratch/gaiap"
 
 if [ -n "${GAIAP_REFERENCE:-}" ]; then
   python3 compare.py "$GAIAP_REFERENCE" "$scratch/gaiap"

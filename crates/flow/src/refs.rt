@@ -1,0 +1,75 @@
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use crate::scope::Scope;
+
+const SHOWN: usize = 8;
+
+#[derive(Debug, Clone, Default)]
+pub struct Refs {
+    sizes: Vec<(usize, u64)>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Sum {
+    pub amount: i128,
+    pub refs: Refs,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Seen {
+    pub count: u64,
+    pub entries: Vec<String>,
+}
+
+impl Refs {
+    pub fn note(&mut self, rank: usize, amount: u64) {
+        if amount == 0 { return; }
+        let next = self.sizes.iter().rposition(|row| row.0 < rank).map(|at| at + 1).unwrap_or(0);
+        match self.sizes.get_mut(next).filter(|row| row.0 == rank) {
+            Some(row) => row.1 = row.1.saturating_add(amount),
+            None => self.sizes.insert(next, (rank, amount)),
+        }
+    }
+
+    pub fn first(&self) -> usize { self.sizes.first().map(|row| row.0).unwrap_or(0) }
+
+    pub fn seen(&self, scope: &Scope) -> Seen { largest(self.sizes.clone(), |rank| scope.id(rank)) }
+}
+
+pub fn seen<'n>(rows: impl Iterator<Item = (&'n str, i128)>) -> Seen {
+    let (mut places, mut names, mut sizes): (BTreeMap<&str, usize>, Vec<&str>, Vec<(usize, i128)>) = (BTreeMap::new(), Vec::new(), Vec::new());
+    for (name, size) in rows {
+        let at = *places.entry(name).or_insert(names.len());
+        if at == names.len() { names.push(name); sizes.push((at, 0)); }
+        sizes[at].1 += size;
+    }
+    largest(sizes, |at| names[at])
+}
+
+fn largest<'n, N: Ord + Copy>(mut sizes: Vec<(usize, N)>, name: impl Fn(usize) -> &'n str) -> Seen {
+    let count = sizes.len() as u64;
+    sizes.sort_by_key(|row| Reverse(row.1));
+    sizes.truncate(SHOWN);
+    sizes.sort();
+    Seen { count, entries: sizes.iter().map(|row| name(row.0).to_string()).collect() }
+}
+
+impl Sum {
+    pub fn add(&mut self, rank: usize, amount: i128) {
+        self.amount += amount;
+        self.refs.note(rank, amount.unsigned_abs() as u64);
+    }
+
+    pub fn of<'s>(rows: impl Iterator<Item = &'s Sum>) -> Sum {
+        let (mut out, mut sizes) = (Sum::default(), Vec::new());
+        for row in rows {
+            out.amount += row.amount;
+            sizes.extend(row.refs.sizes.iter().copied());
+        }
+        sizes.sort();
+        for (rank, amount) in sizes { out.refs.note(rank, amount); }
+        out
+    }
+
+    pub fn join(&mut self, other: &Sum) { *self = Sum::of([&*self, other].into_iter()); }
+}

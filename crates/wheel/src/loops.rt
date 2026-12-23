@@ -1,0 +1,66 @@
+use std::collections::BTreeMap;
+use ledger::policy::WHOLE;
+use crate::flows::{Batch, Deal, Flow, Past, Spot};
+use crate::views::sum;
+use crate::worth::part;
+
+const FINE: i128 = 1_000_000_000;
+
+pub struct Loop<'a> {
+    pub item: &'a str,
+    pub made: i128,
+    pub used: i128,
+    pub ratio: i128,
+    pub before: Option<i128>,
+    pub bought: Deal,
+    pub back: Option<i128>,
+}
+
+pub fn loops<'a>(past: &Past<'a>) -> Vec<Loop<'a>> {
+    let now = past.flows.len() - 1;
+    let ratio = |flow: &Flow<'a>, item: &str| match (flow.made.get(item), flow.used.get(item)) {
+        (made, Some(used)) if *used > 0 => Some(part(made.copied().unwrap_or(0).max(0), *used, WHOLE as i128)),
+        _ => None,
+    };
+    let flow = &past.flows[now];
+    let mut out = Vec::new();
+    for (item, made) in flow.made.iter().filter(|(_, made)| **made > 0) {
+        let Some(whole) = ratio(flow, item) else { continue };
+        let mut bought = Deal::default();
+        for (_, deal) in flow.paid.iter().filter(|(line, _)| line.name == "goods" && line.item == *item) { bought = Deal { units: bought.units + deal.units, amount: bought.amount + deal.amount }; }
+        out.push(Loop { item: *item, made: *made, used: flow.used[item], ratio: whole, before: if now == 0 { None } else { ratio(&past.flows[now - 1], item) }, bought, back: back(past, flow, *item) });
+    }
+    out.sort_by_key(|row| (row.ratio, row.item));
+    out
+}
+
+fn back<'a>(past: &Past<'a>, flow: &Flow<'a>, item: &'a str) -> Option<i128> {
+    let (mut known, mut made, mut spent) = (BTreeMap::new(), 0, 0);
+    for batch in flow.done.iter().filter_map(|lot| past.batches.get(lot)) {
+        let out = sum(&batch.outs, item);
+        if out <= sum(&batch.ins, item) || batch.ins.is_empty() { continue; }
+        made += out;
+        spent += sum(&batch.ins, item) * FINE + others(past, flow, item, batch, &mut known);
+    }
+    if spent > 0 { Some(made * FINE * WHOLE as i128 / spent) } else { None }
+}
+
+fn others<'a>(past: &Past<'a>, flow: &Flow<'a>, item: &'a str, batch: &Batch<'a>, known: &mut BTreeMap<Spot<'a>, i128>) -> i128 {
+    batch.ins.iter().filter(|(spot, _)| spot.0 != item).map(|(spot, units)| *units * toll(past, flow, item, *spot, known)).sum()
+}
+
+fn toll<'a>(past: &Past<'a>, flow: &Flow<'a>, item: &'a str, spot: Spot<'a>, known: &mut BTreeMap<Spot<'a>, i128>) -> i128 {
+    if let Some(found) = known.get(&spot) { return *found; }
+    known.insert(spot, 0);
+    let (mut units, mut spent) = (0, 0);
+    for batch in flow.done.iter().filter_map(|lot| past.batches.get(lot)) {
+        let some = batch.outs.get(&spot).copied().unwrap_or(0);
+        if some <= 0 || batch.ins.contains_key(&spot) { continue; }
+        let own = (sum(&batch.ins, item) - sum(&batch.outs, item)).max(0);
+        spent += part(own * FINE + others(past, flow, item, batch, known), batch.outs.values().filter(|units| **units > 0).sum(), some);
+        units += some;
+    }
+    let each = if units > 0 { spent / units } else { 0 };
+    known.insert(spot, each);
+    each
+}

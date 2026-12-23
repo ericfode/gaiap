@@ -1,0 +1,17 @@
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
+from RattleGenerated.Prelude use min
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub filled : (left : ℕ) → List ℕ → List ℕ
+filled _ [] = []
+filled left (item ∷ items) = min item left ∷ filled (left - item) items
+
+abbrev pub Nothing : List ℕ → Type 0
+Nothing [] = Unit
+Nothing (part ∷ parts) = (part ≡ 0) × Nothing parts
+
+abbrev pub InOrder : (parts items : List ℕ) → Type 0
+InOrder [] _ = Unit
+InOrder (_ ∷ _) [] = ⊥
+InOrder (part ∷ parts) (item ∷ items) = (part < item → Nothing parts) × InOrder parts items

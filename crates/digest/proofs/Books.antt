@@ -1,0 +1,215 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Books ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌^◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+use Rattle.digest.crate.needs as needs
+from Rattle.digest.crate.proofs.Claims use fits_every
+from Rattle.digest.crate.proofs.Encodings use hash_size
+from Rattle.digest.crate.proofs.Records use group_only, posting_only
+from Rattle.digest.specs.Books use
+    Booking, BookingsIn, Group, GroupsIn, HashedBookings, HashedGroups, HashedParts, HashedPosts, Part, Post, ProperBookings,
+    ProperGroups, booked_out, booking_in, end_of, ends_of, group_in, laid_out, outer_of, outer_sums, outers_of
+from Rattle.digest.specs.Claims use AllSized, Apart, Placed, Sized
+from Rattle.digest.specs.Records use group_bytes, posting_bytes
+from Rattle.digest.specs.Sha256 use sha256
+from Rattle.digest.specs.Tree use Node, all_fit, root
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+group_at : (kind : ℕ) (book : List Group) (at : ℕ) {node : Node} → get_elem? (outers_of kind book) at ≡ some node →
+    (group : Group) × (get_elem? book at ≡ some group) × (node ≡ outer_of kind group.parts group.name group.inner)
+group_at kind [] at same = absurd grind_qf
+group_at kind (one ∷ book) zero same = (one, refl, cc)
+group_at kind (one ∷ book) (suc at) same = group_at kind book at same
+
+group_well : (book : List Group) (at : ℕ) {group : Group} → ProperGroups book → get_elem? book at ≡ some group →
+    (group.parts < 2 ^ 64) × Sized group.inner
+group_well [] at proper same = absurd grind_qf
+group_well (one ∷ book) zero {group} proper same =
+    let is : one ≡ group = cc in
+    rw is at proper.0
+group_well (one ∷ book) (suc at) proper same = group_well book at proper.1 same
+
+group_hashed : (kind : ℕ) (book : List Group) (at : ℕ) {group : Group} → get_elem? book at ≡ some group →
+    HashedGroups kind book (group_bytes kind group.parts group.inner group.name)
+group_hashed kind [] at same = absurd grind_qf
+group_hashed kind (one ∷ book) zero {group} same =
+    let is : one ≡ group = cc in
+    inl (ap (λ (own : Group). group_bytes kind own.parts own.inner own.name) (sym is))
+group_hashed kind (one ∷ book) (suc at) same = inr (group_hashed kind book at same)
+
+same_group : (one other : Group) → one.parts ≡ other.parts → one.name ≡ other.name → one.inner ≡ other.inner → one ≡ other
+same_group one other parts name inner =
+    ap (λ own. record { parts = own; name = one.name; inner = one.inner }) parts
+    ∙ ap (λ own. record { parts = other.parts; name = own; inner = one.inner }) name
+    ∙ ap (λ own. record { parts = other.parts; name = other.name; inner = own }) inner
+
+abbrev PartsSized : List Part → Type 0
+PartsSized [] = Unit {0}
+PartsSized (one ∷ rest) = ((one.parts < 2 ^ 64) × Sized one.inner) × PartsSized rest
+
+groups_in : (kind : ℕ) (book : List Group) (opened : List Part) {Sealed Checked : List ℕ → Type 0} → ProperGroups book →
+    PartsSized opened → Apart Sealed Checked → ((x : List ℕ) → HashedGroups kind book x → Sealed x) →
+    ((x : List ℕ) → HashedParts kind opened x → Checked x) → Placed (outers_of kind book) (laid_out kind opened) →
+    GroupsIn book opened
+groups_in kind book [] _ _ _ _ _ _ = tt
+groups_in kind book (one ∷ rest) proper sized apart sealed checked placed =
+    let found = group_at kind book one.at placed.0 in
+    let group = found.0 in
+    let well = group_well book one.at proper found.1 in
+    let hash : sha256 (group_bytes kind one.parts one.inner one.name)
+            ≡ sha256 (group_bytes kind group.parts group.inner group.name) =
+        ap (λ (node : Node). node.hash) found.2 in
+    let bytes = apart (group_bytes kind group.parts group.inner group.name) (group_bytes kind one.parts one.inner one.name)
+        (sealed _ (group_hashed kind book one.at found.1)) (checked _ (inl refl)) (sym hash) in
+    let same = group_only _ kind one.parts one.inner one.name sized.0.0 sized.0.1 refl kind group.parts group.inner
+        group.name well.0 well.1 hash (λ _. sym bytes) in
+    let whole : group_in one ≡ group = same_group (group_in one) group same.1 same.3 same.2 in
+    (found.1 ∙ ap some (sym whole),
+        groups_in kind book rest proper sized.1 apart sealed (λ x here. checked x (inr here)) placed.1)
+
+booking_at : (book : List Booking) (at : ℕ) {node : Node} → get_elem? (ends_of book) at ≡ some node →
+    (one : Booking) × (get_elem? book at ≡ some one) × (node ≡ end_of one.salt one.entry one.step one.side one.sums)
+booking_at [] at same = absurd grind_qf
+booking_at (one ∷ book) zero same = (one, refl, cc)
+booking_at (one ∷ book) (suc at) same = booking_at book at same
+
+abbrev BookingWell : Booking → Type 0
+BookingWell one =
+    (length one.salt ≡ 32) × (one.entry < 2 ^ 64) × (one.step < 2 ^ 32) × (length one.sums ≡ 5) × (all_fit one.sums ≡ true)
+
+booking_well : (book : List Booking) (at : ℕ) {one : Booking} → ProperBookings book → get_elem? book at ≡ some one →
+    BookingWell one
+booking_well [] at proper same = absurd grind_qf
+booking_well (first ∷ book) zero {one} proper same =
+    let is : first ≡ one = cc in
+    rw is at proper.0
+booking_well (first ∷ book) (suc at) proper same = booking_well book at proper.1 same
+
+booking_hashed : (book : List Booking) (at : ℕ) {one : Booking} → get_elem? book at ≡ some one →
+    HashedBookings book (posting_bytes one.salt one.entry one.step one.side one.sums)
+booking_hashed [] at same = absurd grind_qf
+booking_hashed (first ∷ book) zero {one} same =
+    let is : first ≡ one = cc in
+    inl (ap (λ (own : Booking). posting_bytes own.salt own.entry own.step own.side own.sums) (sym is))
+booking_hashed (first ∷ book) (suc at) same = inr (booking_hashed book at same)
+
+same_booking : (one other : Booking) → one.salt ≡ other.salt → one.entry ≡ other.entry → one.step ≡ other.step →
+    one.side ≡ other.side → one.sums ≡ other.sums → one ≡ other
+same_booking one other salt entry step side sums =
+    ap (λ own. record { salt = own; entry = one.entry; step = one.step; side = one.side; sums = one.sums }) salt
+    ∙ ap (λ own. record { salt = other.salt; entry = own; step = one.step; side = one.side; sums = one.sums }) entry
+    ∙ ap (λ own. record { salt = other.salt; entry = other.entry; step = own; side = one.side; sums = one.sums }) step
+    ∙ ap (λ own. record { salt = other.salt; entry = other.entry; step = other.step; side = own; sums = one.sums }) side
+    ∙ ap (λ own. record { salt = other.salt; entry = other.entry; step = other.step; side = other.side; sums = own }) sums
+
+abbrev PostsSized : List Post → Type 0
+PostsSized [] = Unit {0}
+PostsSized (one ∷ rest) = BookingWell (booking_in one) × PostsSized rest
+
+bookings_in : (book : List Booking) (opened : List Post) {Sealed Checked : List ℕ → Type 0} → ProperBookings book →
+    PostsSized opened → Apart Sealed Checked → ((x : List ℕ) → HashedBookings book x → Sealed x) →
+    ((x : List ℕ) → HashedPosts opened x → Checked x) → Placed (ends_of book) (booked_out opened) → BookingsIn book opened
+bookings_in book [] _ _ _ _ _ _ = tt
+bookings_in book (one ∷ rest) proper sized apart sealed checked placed =
+    let found = booking_at book one.at placed.0 in
+    let kept = found.0 in
+    let well = booking_well book one.at proper found.1 in
+    let own = sized.0 in
+    let hash : sha256 (posting_bytes one.salt one.entry one.step one.side one.sums)
+            ≡ sha256 (posting_bytes kept.salt kept.entry kept.step kept.side kept.sums) =
+        ap (λ (node : Node). node.hash) found.2 in
+    let bytes = apart (posting_bytes kept.salt kept.entry kept.step kept.side kept.sums)
+        (posting_bytes one.salt one.entry one.step one.side one.sums)
+        (sealed _ (booking_hashed book one.at found.1)) (checked _ (inl refl)) (sym hash) in
+    let same = posting_only _ one.salt one.entry one.step one.side one.sums own.0 own.1 own.2 own.3 own.4 refl
+        kept.salt kept.entry kept.step kept.side kept.sums well.0 well.1 well.2 well.3 well.4 hash (λ _. sym bytes) in
+    let whole : booking_in one ≡ kept = same_booking (booking_in one) kept same.0 same.1 same.2 same.3 same.4 in
+    (found.1 ∙ ap some (sym whole),
+        bookings_in book rest proper sized.1 apart sealed (λ x here. checked x (inr here)) placed.1)
+
+outer_fits : (test : Bool) (sums : List ℕ) → length sums ≡ 5 → all_fit sums ≡ true →
+    (length (cond test [ get_or sums 0 0, 0, 0, 0, 0 ] sums) ≡ 5)
+    × (all_fit (cond test [ get_or sums 0 0, 0, 0, 0, 0 ] sums) ≡ true)
+outer_fits true [] size fit = absurd omega
+outer_fits true (count ∷ rest) size fit = (refl, grind)
+outer_fits false sums size fit = (size, fit)
+
+pub outers_sized : (kind : ℕ) (book : List Group) → ProperGroups book → AllSized (outers_of kind book)
+outers_sized kind [] _ = tt
+outers_sized kind (one ∷ book) proper =
+    let sums = outer_fits (eqb kind 7) one.inner.sums proper.0.1.1 proper.0.1.2 in
+    ((hash_size (group_bytes kind one.parts one.inner one.name), sums.0, sums.1), outers_sized kind book proper.1)
+
+pub outers_length : (kind : ℕ) (book : List Group) → length (outers_of kind book) ≡ length book
+outers_length kind [] = refl
+outers_length kind (_ ∷ book) = ap suc (outers_length kind book)
+
+pub ends_sized : (book : List Booking) → ProperBookings book → AllSized (ends_of book)
+ends_sized [] _ = tt
+ends_sized (one ∷ book) proper =
+    ((hash_size (posting_bytes one.salt one.entry one.step one.side one.sums), proper.0.3, proper.0.4),
+        ends_sized book proper.1)
+
+pub ends_length : (book : List Booking) → length (ends_of book) ≡ length book
+ends_length [] = refl
+ends_length (_ ∷ book) = ap suc (ends_length book)
+
+parts_sized : (opened : List Part) →
+    ((i : ℕ) (one : Part) → get_elem? opened i ≡ some one → one.parts < 2 ^ 64) →
+    ((i : ℕ) (one : Part) → get_elem? opened i ≡ some one → length one.inner.hash ≡ 32) →
+    ((i : ℕ) (one : Part) → get_elem? opened i ≡ some one → length one.inner.sums ≡ 5) →
+    ((i : ℕ) (one : Part) → get_elem? opened i ≡ some one → (j x : ℕ) → get_elem? one.inner.sums j ≡ some x → x < 2 ^ 128) →
+    PartsSized opened
+parts_sized [] _ _ _ _ = tt
+parts_sized (one ∷ rest) parts hashes sums fits =
+    ((parts 0 one refl, (hashes 0 one refl, sums 0 one refl, fits_every one.inner.sums (fits 0 one refl))),
+        parts_sized rest (λ i one same. parts (suc i) one same) (λ i one same. hashes (suc i) one same)
+            (λ i one same. sums (suc i) one same) (λ i one same. fits (suc i) one same))
+
+posts_sized : (opened : List Post) →
+    ((i : ℕ) (one : Post) → get_elem? opened i ≡ some one → length one.salt ≡ 32) →
+    ((i : ℕ) (one : Post) → get_elem? opened i ≡ some one → one.entry < 2 ^ 64) →
+    ((i : ℕ) (one : Post) → get_elem? opened i ≡ some one → one.step < 2 ^ 32) →
+    ((i : ℕ) (one : Post) → get_elem? opened i ≡ some one → length one.sums ≡ 5) →
+    ((i : ℕ) (one : Post) → get_elem? opened i ≡ some one → (j x : ℕ) → get_elem? one.sums j ≡ some x → x < 2 ^ 128) →
+    PostsSized opened
+posts_sized [] _ _ _ _ _ = tt
+posts_sized (one ∷ rest) salts entries steps sums fits =
+    ((salts 0 one refl, entries 0 one refl, steps 0 one refl, sums 0 one refl, fits_every one.sums (fits 0 one refl)),
+        posts_sized rest (λ i one same. salts (suc i) one same) (λ i one same. entries (suc i) one same)
+            (λ i one same. steps (suc i) one same) (λ i one same. sums (suc i) one same) (λ i one same. fits (suc i) one same))
+
+pub books-groups-returns {𝓁} : needs.books-groups-returns-goal {𝓁}
+books-groups-returns known node found book proper size made apart =
+    let kind = known.args.kind in
+    let opened = known.args.opened.now in
+    let given : known.deref.result.now ≡ laid_out kind opened =
+        grind only (with_elements, known.deref.ensures.value, known.laid.ensures.value) in
+    let placed : Placed (outers_of kind book) known.deref.result.now =
+        known.rebuild.ensures.members node found (outers_of kind book) (outers_sized kind book proper)
+            (outers_length kind book ∙ size) made
+            (λ x y here there. apart x y (inl (rw size here)) (inl (rw (← given) there))) in
+    groups_in kind book opened proper
+        (parts_sized opened known.ranges.opened-items-parts known.ranges.opened-items-inner-hash-length
+            known.ranges.opened-items-inner-sums-length known.ranges.opened-items-inner-sums-items)
+        apart (λ x here. inr here) (λ x here. inr here) (rw given at placed)
+
+pub books-postings-returns {𝓁} : needs.books-postings-returns-goal {𝓁}
+books-postings-returns known node found book proper size made apart =
+    let opened = known.args.opened.now in
+    let given : known.deref.result.now ≡ booked_out opened =
+        grind only (with_elements, known.deref.ensures.value, known.booked.ensures.value) in
+    let placed : Placed (ends_of book) known.deref.result.now =
+        known.rebuild.ensures.members node found (ends_of book) (ends_sized book proper) (ends_length book ∙ size) made
+            (λ x y here there. apart x y (inl (rw size here)) (inl (rw (← given) there))) in
+    bookings_in book opened proper
+        (posts_sized opened known.ranges.opened-items-salt-length known.ranges.opened-items-entry
+            known.ranges.opened-items-step known.ranges.opened-items-sums-length known.ranges.opened-items-sums-items)
+        apart (λ x here. inr here) (λ x here. inr here) (rw given at placed)

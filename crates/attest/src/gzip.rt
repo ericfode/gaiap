@@ -1,0 +1,78 @@
+use wire::R;
+
+const LARGEST: usize = 1 << 32;
+
+pub fn unpack(bytes: &[u8]) -> R<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at == 0 || at < bytes.len() {
+        at = member(bytes, at, &mut out)?;
+    }
+    Ok(out)
+}
+
+fn member(bytes: &[u8], start: usize, out: &mut Vec<u8>) -> R<usize> {
+    let body = header(bytes, start)?;
+    let (data, read) = inflated(&bytes[body..], LARGEST - out.len())?;
+    let after = body + read;
+    let tail = bytes.get(after..after + 8).ok_or("gzip file ends before its checksum")?;
+    if little(&tail[..4]) != digest::crc::crc32(&data) {
+        return Err("gzip checksum differs from the unpacked bytes".to_string());
+    }
+    if little(&tail[4..]) != data.len() as u32 {
+        return Err("gzip length differs from the unpacked bytes".to_string());
+    }
+    if out.is_empty() { *out = data; } else { out.extend_from_slice(&data); }
+    Ok(after + 8)
+}
+
+fn header(bytes: &[u8], start: usize) -> R<usize> {
+    let short = "gzip file ends inside its header";
+    let fixed = bytes.get(start..start + 10).ok_or(short)?;
+    if fixed[0] != 0x1f || fixed[1] != 0x8b {
+        return Err(if start == 0 { "Not a gzip file" } else { "Bytes after the end of the gzip file" }.to_string());
+    }
+    if fixed[2] != 8 { return Err(format!("Unknown gzip method {}", fixed[2])); }
+    let flags = fixed[3];
+    if flags & 0xe0 != 0 { return Err("Reserved gzip flags are set".to_string()); }
+    let mut at = start + 10;
+    if flags & 4 != 0 {
+        let size = bytes.get(at..at + 2).ok_or(short)?;
+        at += 2 + size[0] as usize + 256 * size[1] as usize;
+    }
+    for flag in [8, 16] {
+        if flags & flag != 0 {
+            let rest = bytes.get(at..).ok_or(short)?;
+            at += rest.iter().position(|b| *b == 0).ok_or(short)? + 1;
+        }
+    }
+    if flags & 2 != 0 {
+        let stated = bytes.get(at..at + 2).ok_or(short)?;
+        let real = digest::crc::crc32(&bytes[start..at]).to_le_bytes();
+        if stated != &real[..2] { return Err("gzip header checksum differs".to_string()); }
+        at += 2;
+    }
+    if at > bytes.len() { return Err(short.to_string()); }
+    Ok(at)
+}
+
+fn inflated(body: &[u8], room: usize) -> R<(Vec<u8>, usize)> {
+    let most = room.min(body.len().saturating_mul(1032) + 64);
+    let guess = if body.len() < 4 { 0 } else { little(&body[body.len() - 4..]) as usize };
+    let mut size = guess.max(64).min(most);
+    loop {
+        let mut out = vec![0u8; size];
+        match inflate::inflate(body, &mut out) {
+            Ok((wrote, read)) => {
+                out.truncate(wrote);
+                return Ok((out, read));
+            }
+            Err(common::Error::Invalid) => return Err("Broken gzip data".to_string()),
+            Err(common::Error::TooSmall) if size < most => size = size.saturating_mul(2).min(most),
+            Err(common::Error::TooSmall) if most == room => return Err("gzip file unpacks to more than 4 GiB".to_string()),
+            Err(common::Error::TooSmall) => return Err("Broken gzip data".to_string()),
+        }
+    }
+}
+
+fn little(four: &[u8]) -> u32 { u32::from_le_bytes([four[0], four[1], four[2], four[3]]) }

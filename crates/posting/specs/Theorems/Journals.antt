@@ -1,0 +1,57 @@
+from Rattle.posting.specs.Books use closed, given, received, tallied
+from Rattle.posting.types use books-Move as Move
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleGenerated.Prelude use cond, eqb, pos, ℤ
+from RattleIntegers.Proofs.Integer use integers
+from native.List use get_or
+from std.List use List, Perm, [], foldr, map, ◌++◌, ◌∷◌
+use std.List.Perm
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub sum : List ℕ → ℕ
+sum [] = 0
+sum (amount ∷ amounts) = amount + sum amounts
+
+abbrev pub swapped : Move → Move
+swapped move = record move { from = move.to; to = move.from }
+
+abbrev pub pieces : Move → List ℕ → List Move
+pieces move amounts = map (λ amount. record move { amount = amount }) amounts
+
+pub tallied-append : (end : Move → ℕ) (cell : ℕ) (one other : List Move)
+    → tallied end cell (one ++ other) ≡ tallied end cell one + tallied end cell other
+tallied-append end cell [] other = omega
+tallied-append end cell (move ∷ one) other = grind (tallied-append end cell one other)
+
+pub swapped-received : (cell : ℕ) (moves : List Move) → received cell (map swapped moves) ≡ given cell moves
+swapped-received cell [] = refl
+swapped-received cell (move ∷ moves) = grind (swapped-received cell moves)
+
+pub swapped-given : (cell : ℕ) (moves : List Move) → given cell (map swapped moves) ≡ received cell moves
+swapped-given cell [] = refl
+swapped-given cell (move ∷ moves) = grind (swapped-given cell moves)
+
+pub reversed : (moves : List Move) (opening : List ℤ) (cell : ℕ)
+    → closed (moves ++ map swapped moves) opening cell ≡ get_or opening cell (pos 0)
+reversed moves opening cell = grind (integers,
+    tallied-append (λ move. move.to) cell moves (map swapped moves), swapped-received cell moves,
+    tallied-append (λ move. move.from) cell moves (map swapped moves), swapped-given cell moves)
+
+abbrev counted : (end : Move → ℕ) (cell : ℕ) → Move → ℕ → ℕ
+counted end cell move rest = cond (eqb (end move) cell) move.amount 0 + rest
+
+folded : (end : Move → ℕ) (cell : ℕ) (moves : List Move) → tallied end cell moves ≡ foldr (counted end cell) 0 moves
+folded end cell [] = refl
+folded end cell (move ∷ moves) = ap (counted end cell move) (folded end cell moves)
+
+pub ordered : (end : Move → ℕ) (cell : ℕ) (one other : List Move)
+    → Perm one other
+    → tallied end cell one ≡ tallied end cell other
+ordered end cell one other same =
+    folded end cell one ∙ Perm.foldr-eq hlevel (counted end cell) (λ a b x. omega) same 0 ∙ sym (folded end cell other)
+
+pub merged : (cell : ℕ) (move : Move) (amounts : List ℕ)
+    → (received cell (pieces move amounts) ≡ received cell [ record move { amount = sum amounts } ])
+      × (given cell (pieces move amounts) ≡ given cell [ record move { amount = sum amounts } ])
+merged cell move [] = grind
+merged cell move (amount ∷ amounts) = grind (merged cell move amounts)

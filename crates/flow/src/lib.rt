@@ -1,0 +1,65 @@
+#![dialect(Rust)]
+
+use ledger::{policy, read};
+use wire::{R, file};
+use engine::Tanks;
+use roles::End;
+use scope::Scope;
+use trace::Ask;
+
+pub mod roles;
+pub mod scope;
+pub mod pots;
+pub mod refs;
+pub mod tick;
+pub mod engine;
+pub mod labels;
+pub mod went;
+pub mod table;
+pub mod verdict;
+pub mod open;
+pub mod findings;
+pub mod checks;
+pub mod report;
+pub mod trace;
+
+pub const USAGE: &str = "Usage: gaiap flows JOURNAL.ndjson POLICY.json [--rows N|all]
+       gaiap flows JOURNAL.ndjson POLICY.json --trace ENTRY | --origin KEY | --end END [--purpose ID] [--rows N|all]";
+
+const ASKS: [&str; 4] = ["--trace", "--origin", "--end", "--purpose"];
+const ROWS: usize = 25;
+
+pub fn cli(args: &[String]) -> R<String> {
+    let (mut files, mut asks, mut most, mut at) = (Vec::new(), Vec::new(), ROWS, 0);
+    while at < args.len() {
+        let word = args[at].as_str();
+        at += 1;
+        if !word.starts_with("--") { files.push(word); continue; }
+        let value = args.get(at).ok_or_else(|| format!("{word} needs a value"))?;
+        at += 1;
+        if let Some(name) = ASKS.iter().find(|name| **name == word) { asks.push((&name[2..], value.as_str())); continue; }
+        if word != "--rows" { return Err(format!("Unknown option {word}\n{USAGE}")); }
+        most = if value == "all" { usize::MAX } else { value.parse::<u32>().map_err(|_| format!("Expected a count or all, not {value}"))? as usize };
+    }
+    if files.len() != 2 { return Err(USAGE.to_string()); }
+    let journal = read::journal(&file(files[0])?)?;
+    let policy = policy::read(&file(files[1])?)?;
+    let scope = Scope::new(&journal, &policy)?;
+    let tanks = Tanks::new(&scope);
+    let facts = table::facts(&scope, &tanks, !asks.is_empty())?;
+    let shown = match asks.as_slice() {
+        [] => report::document(&facts, most)?,
+        [("trace", id)] => trace::document(&facts, Ask::Entry(scope.rank(id)?), asks, most)?,
+        [("origin", key)] => {
+            let at = (0..facts.labels.origins.len() as u32).find(|at| facts.key(*at) == *key).ok_or_else(|| format!("No origin {key}. The report lists every key under origins"))?;
+            trace::document(&facts, Ask::Origin(at), asks, most)?
+        }
+        [("end", end)] => trace::document(&facts, Ask::End(End::named(end)?, None), asks, most)?,
+        [("end", end), ("purpose", id)] | [("purpose", id), ("end", end)] => {
+            let job = journal.names.find(id).ok_or_else(|| format!("The books never name the purpose {id}"))?;
+            trace::document(&facts, Ask::End(End::named(end)?, Some(job)), asks, most)?
+        }
+        _ => return Err(format!("Ask one question at a time\n{USAGE}")),
+    };
+    Ok(shown.render())
+}

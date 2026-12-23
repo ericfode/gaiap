@@ -1,0 +1,90 @@
+use digest::draw::{draw, sample};
+use digest::tree::Node;
+use wire::{J, R, obj, s};
+use crate::check::{Checked, Span};
+use crate::head::Head;
+use crate::words::{count, hash, hex};
+
+const MOST: u64 = 20_000;
+const ENTRIES: &str = "entries";
+
+pub struct Terms {
+    pub beacon: [u8; 32],
+    pub share: (u64, u64),
+    pub confidence: (u64, u64),
+    pub line: Option<String>,
+    pub since: Option<Head>,
+}
+
+pub struct Draw {
+    among: u64,
+    pub numbers: Vec<u64>,
+}
+
+fn ratio(text: &str) -> R<(u64, u64)> {
+    let wrong = || format!("{text}: expected a fraction such as 1/20, above 0 and below 1");
+    let (a, b) = text.split_once('/').ok_or_else(wrong)?;
+    let part = |x: &str| x.parse::<u32>().ok().filter(|n| n.to_string() == x).map(|n| n as u64).ok_or_else(wrong);
+    let (a, b) = (part(a)?, part(b)?);
+    if a == 0 || a >= b { Err(wrong()) } else { Ok((a, b)) }
+}
+
+pub fn terms(beacon: &str, share: &str, confidence: &str, by: Option<&str>, since: Option<Head>) -> R<Terms> {
+    let line = match by { None | Some(ENTRIES) => None, Some(path) => Some(path.to_string()) };
+    if line.is_some() && since.is_some() { return Err("--since draws entries. The amounts of a line are always those of the period".to_string()); }
+    Ok(Terms { beacon: hash(beacon).map_err(|e| format!("--beacon: {e}"))?, share: ratio(share)?, confidence: ratio(confidence)?, line, since })
+}
+
+pub fn moved(sums: &[u128; 5]) -> R<u128> { sums[3].checked_add(sums[4]).ok_or_else(|| "The sums pass 2^128".to_string()) }
+
+pub fn drawn(head: &Head, terms: &Terms, line: Option<&Node>) -> R<Draw> {
+    let first = terms.since.as_ref().map(|old| old.entries).unwrap_or(0) as u64;
+    let among = match &terms.line {
+        None => (head.entries as u64).saturating_sub(first),
+        Some(path) => {
+            let node = line.ok_or_else(|| format!("{path}: the seal does not open that line. A line is unit|element/line"))?;
+            u64::try_from(moved(&node.sums)?).map_err(|_| format!("{path}: 2^64 or more moved, too much to draw from"))?
+        }
+    };
+    if among == 0 {
+        return Err(match &terms.line {
+            None => "No entry became known since that seal, so nothing can be drawn".to_string(),
+            Some(path) => format!("{path}: nothing moved in the period, so nothing can be drawn"),
+        });
+    }
+    let (sure, of) = terms.confidence;
+    let size = sample(among, terms.share.0, terms.share.1, of - sure, of).ok_or("Nothing to draw from")?;
+    if size > MOST { return Err(format!("{size} draws are needed, more than {MOST}: ask for the whole journal")); }
+    let mut numbers = draw(&head.seal(), &terms.beacon, among, size).ok_or("The draw is larger than what it draws from")?;
+    numbers.sort();
+    Ok(Draw { among, numbers: numbers.into_iter().map(|x| first + x).collect() })
+}
+
+pub fn found(own: &Checked, terms: &Terms, draw: &Draw) -> R<Vec<J>> {
+    let mut out = Vec::new();
+    let spans: Vec<&Span> = own.spans.iter().filter(|x| Some(&x.path) == terms.line.as_ref()).collect();
+    for number in &draw.numbers {
+        let (place, step, side) = match &terms.line {
+            None => (*number as usize, J::Null, J::Null),
+            Some(path) => {
+                let wanted = *number as u128;
+                let span = spans.get(spans.partition_point(|x| x.to <= wanted)).filter(|x| x.from <= wanted)
+                    .ok_or_else(|| format!("The posting that holds number {number} of {path} is not disclosed"))?;
+                (span.entry, count(span.step), s(if span.side == 0 { "from" } else { "to" }))
+            }
+        };
+        let full = own.full.get(&place).filter(|_| own.posted).ok_or_else(|| format!("The drawn entry at place {place} is not disclosed with its postings"))?;
+        out.push(obj(vec![("number", J::Str(number.to_string())), ("entry", s(&full.form.slots[0])), ("move", step), ("side", side)]));
+    }
+    Ok(out)
+}
+
+pub fn show(head: &Head, terms: &Terms, draw: &Draw) -> J {
+    let part = |x: (u64, u64)| J::Str(format!("{}/{}", x.0, x.1));
+    let many = (draw.among as u128 * terms.share.0 as u128).div_ceil(terms.share.1 as u128);
+    obj(vec![("format", s("gaiap-draw/1")), ("seal", s(&hex(&head.seal()))), ("beacon", s(&hex(&terms.beacon))),
+        ("by", s(terms.line.as_deref().unwrap_or(ENTRIES))), ("since", terms.since.as_ref().map(|old| s(&hex(&old.seal()))).unwrap_or(J::Null)),
+        ("among", J::Str(draw.among.to_string())), ("share", part(terms.share)),
+        ("atLeastFalse", J::Str(many.to_string())), ("confidence", part(terms.confidence)), ("size", count(draw.numbers.len())),
+        ("drawn", J::Arr(draw.numbers.iter().map(|x| J::Str(x.to_string())).collect()))])
+}

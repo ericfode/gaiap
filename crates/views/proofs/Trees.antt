@@ -1,0 +1,112 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Trees ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.views.crate.needs use
+    trees-raised-loop-node-init-goal, trees-raised-loop-node-preserved-goal, trees-raised-overflow_add-deref_mut-goal,
+    trees-rollup-loop-i-preserved-goal, trees-rollup-returns-then-weight-clause-answered-goal
+from Rattle.posting.specs.Theorems.Cells use valued
+from Rattle.views.specs.Theorems.Lines use line-posted
+from Rattle.posting.specs.Books use total
+from Rattle.views.specs.Trees use picked
+from Rattle.views.specs.Theorems.Trees use
+    Child, Open, all-open, child-rested, child-stepped, found, no-child, open-rested, open-room, open-stepped, same, size, total-same, total-size
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use inl, inr, length, pos, ℕ, ℤ, ◌%◌, ◌+◌, ◌+ℤ◌, ◌<◌, ◌^◌, ◌≡◌, ◌⊎◌
+from RattleIntegers.Proofs.Integer use integers
+from RattleLanguage.Target use address_space
+from native.List use get_elem?, get_or, set
+from std.List use List, append-nil
+from std.Option use some
+from std.Path use ap, refl, sym, ◌∙◌
+
+pub trees-rollup-returns-then-weight-clause-answered {𝓁} : trees-rollup-returns-then-weight-clause-answered-goal {𝓁}
+trees-rollup-returns-then-weight-clause-answered known = (λ some. absurd (some refl), λ (sized, ordered, small) _.
+    let above = valued 0 known.args.parents.now known.loop-i.i known.element-parents.is in
+    let amounts = drop_next known.args.direct.now known.loop-i.i known.element-direct.is in
+    elim known.after-if-parents-i-2.branch [
+      | inl late ↦ absurd (omega (above, ordered known.loop-i.i grind, late.if-parents-i.is))
+      | inr heavy ↦ grind integers
+    ])
+
+pub trees-rollup-loop-i-preserved {𝓁} : trees-rollup-loop-i-preserved-goal {𝓁}
+trees-rollup-loop-i-preserved known =
+    let next : (known.loop-i.i + 1) % address_space known.target ≡ known.loop-i.i + 1 = grind in
+    let above = valued 0 known.args.parents.now known.loop-i.i known.element-parents.is in
+    let amounts = drop_next known.args.direct.now known.loop-i.i known.element-direct.is in
+    rw next (
+      (λ node inside. let cases : (node < known.loop-i.i) ⊎ (node ≡ known.loop-i.i) = omega in elim cases [
+        | inl before ↦ known.loop-i.invariant.0 node before
+        | inr here ↦ rw here (omega (above, known.if-parents-i.is))
+      ]),
+      grind integers,
+      grind)
+
+pub trees-raised-loop-node-init {𝓁} : trees-raised-loop-node-init-goal {𝓁}
+trees-raised-loop-node-init known =
+    let copied : known.loop-amount.totals ≡ known.args.direct.now = grind append-nil in
+    let whole : known.len-node.result ≡ length known.args.direct.now = grind in
+    let sized : length known.args.parents.now ≡ length known.args.direct.now = known.requires.aligned in
+    rw (whole, copied) (refl, omega,
+      (λ node inside. grind (integers, no-child node known.args.parents.now known.args.direct.now sized)),
+      all-open same known.args.parents.now known.args.direct.now sized ∙ total-same known.args.direct.now,
+      (_, all-open size known.args.parents.now known.args.direct.now sized ∙ total-size known.args.direct.now, known.requires.small))
+
+pub trees-raised-overflow_add-deref_mut {𝓁} : trees-raised-overflow_add-deref_mut-goal {𝓁}
+trees-raised-overflow_add-deref_mut known =
+    let next : known.loop-node.node ≡ suc known.node.result = grind in
+    let above = found known.args.parents.now known.up.result grind in
+    let (whole, is, small) = known.loop-node.invariant.4 in
+    let room = open-room known.args.parents.now known.loop-node.totals known.node.result known.up.result above.0 whole
+        known.element-value.value known.element-value-2.value known.if-up-node.is grind above.1 grind grind (rw next at is) in
+    grind (integers, room.0, small)
+
+pub trees-raised-loop-node-preserved {𝓁} : trees-raised-loop-node-preserved-goal {𝓁}
+trees-raised-loop-node-preserved known = elim known.if-up-node.branch [
+    | inl raise ↦
+      let value = raise.element-value.value in
+      let other = raise.element-value-2.value in
+      let changed : known.if-up-node.totals ≡ set totals up (other +ℤ value) = grind in
+      let above = found parents up grind in
+      let held : get_elem? totals node ≡ some value = grind in
+      let carried : get_elem? totals up ≡ some other = grind in
+      let below = raise.if-up-node.is in
+      let room = open-room parents totals node up above.0 whole value other below first above.1 held carried (rw next at is) in
+      rw changed (grind, grind,
+        (λ one inside. grind (integers, law one inside, line-posted totals up value carried one,
+          child-stepped parents totals node up above.0 one value other (other +ℤ value) below first above.1 held carried)),
+        grind (integers, kept, open-stepped same parents totals node up above.0 value other (other +ℤ value) below first above.1 held carried),
+        (room.1.0, room.1.1, omega (room.1.2, small)))
+    | inr rest ↦
+      let alone : up ≡ node = omega (rest.if-up-node.is, valued 0 parents node first, known.requires.ordered node grind) in
+      let itself : get_elem? parents node ≡ some node = first ∙ ap some alone in
+      let held = found totals node grind in
+      rw rest.totals-is (grind, grind,
+        (λ one inside. law one inside ∙ ap (λ n. get_or known.args.direct.now one (pos 0) +ℤ n) (sym (child-rested parents totals node one held.0 itself held.1))),
+        open-rested same parents totals node held.0 itself held.1 ∙ kept,
+        (whole, open-rested size parents totals node held.0 itself held.1 ∙ rw next at is, small))
+  ]
+  where
+    parents : List ℕ
+    parents = known.args.parents.now
+    totals : List ℤ
+    totals = known.loop-node.totals
+    node : ℕ
+    node = known.node.result
+    up : ℕ
+    up = known.up.result
+    next : known.loop-node.node ≡ suc node
+    next = grind
+    first : get_elem? parents node ≡ some up
+    first = grind
+    whole : ℕ
+    whole = known.loop-node.invariant.4.0
+    is : picked (Open known.loop-node.node) size 0 parents totals ≡ pos whole
+    is = known.loop-node.invariant.4.1
+    small : whole < 2 ^ 127
+    small = known.loop-node.invariant.4.2
+    law : (one : ℕ) → one < length known.args.direct.now
+        → get_or totals one (pos 0) ≡ get_or known.args.direct.now one (pos 0) +ℤ picked (Child (suc node) one) same 0 parents totals
+    law = rw next at known.loop-node.invariant.2
+    kept : picked (Open (suc node)) same 0 parents totals ≡ total known.args.direct.now
+    kept = rw next at known.loop-node.invariant.3
