@@ -216,20 +216,3 @@ flowchart LR
 | Planted mistakes | [Each one](../tests/ecdysis_mutants.py) makes a test fail |
 
 `examples/ecdysis/oracle.sh ECDYSIS OUT` records the stories again with a copy of ecdysis that has its packages installed. It writes the same bytes each time.
-
-## Single entries for a market
-
-[export.sql](../examples/ecdysis/export.sql) is an older way out. It writes one [`gaiap-ledger/1`](ledger.md) entry for each group of postings, under names that you choose. Use it to show a slice of the journal, never for a report. Run it on a private copy. A name without an alias or a group that does not add up stops it.
-
-```sh
-psql -X -qAt -v ON_ERROR_STOP=1 -d "$DEMO_DATABASE_URL" -f examples/ecdysis/fixture.sql -f examples/ecdysis/export.sql \
-  -f examples/ecdysis/aliases.sql -c "SELECT * FROM pg_temp.export_ledger('cooperative', 'books', 0, 400)"
-```
-
-The same in memory, with Node.js 22 and PGlite:
-
-```sh
-deps=$(mktemp -d)
-npm install --prefix "$deps" --no-save --ignore-scripts @electric-sql/pglite@0.6.1
-NODE_PATH="$deps/node_modules" node --test examples/ecdysis/check.cjs
-```
