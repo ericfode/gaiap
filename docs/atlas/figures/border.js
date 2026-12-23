@@ -165,7 +165,7 @@
     const { who } = s
     const [from, to] = [s.put, s.has].map(values => G.sum(values) * set.px)
     const second = set.bars + 74
-    const label = `Earned ${cr(earned(who, at))}`
+    const label = `Net income ${cr(earned(who, at))}`
     return [
       bar('Put in', s.put, books[who].put[at], set.bars, set),
       bar('Has now', s.has, books[who].has[at], second, set),
@@ -224,7 +224,7 @@
       { kind: 'steps', key: 'at', label: 'Steps', names: ['Departure', 'Delivery', 'Payment'] },
     ],
     table: now => ({
-      head: ['Border around', 'Put in', 'Has now', 'Earned'],
+      head: ['Border around', 'Put in', 'Has now', 'Net income'],
       rows: Object.entries(books).map(([who, { label, put, has }]) => [label, cr(total(put[now.at])), cr(total(has[now.at])), cr(earned(who, now.at))]),
     }),
   })

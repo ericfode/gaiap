@@ -161,7 +161,7 @@
       { kind: 'press', name: 'nowhere', label: s.nowhere ? 'Take it back' : 'Add 50 cr from nowhere' },
     ],
     table: s => ({
-      head: ['', 'Came in', 'Still here', 'Gone', 'Profit'],
+      head: ['', 'Came in', 'Still here', 'Gone', 'Net income'],
       rows: names.slice(0, s.at + 1).map((name, i) => [name, cr(gaiap.cameIn(books[i])), cr(gaiap.stillHere(books[i])), cr(gaiap.gone(books[i])), cr(gaiap.earnings(books[i]))]),
     }),
   })

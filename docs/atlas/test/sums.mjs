@@ -104,9 +104,9 @@ for (const width of [1440, 390]) {
   const [six, straight, , plan] = all.goal.steps
   same(at('goal to save'), [480000, -first(six.texts.find(text => /saved|^120,000$/.test(text)))], first(six.sign))
   same(at('goal straight'), Math.round(360000 / amounts(straight.sign)[1] * 10) / 10, amounts(straight.sign)[0])
-  const goal = plan.rows, results = goal.find(row => row[0].startsWith('Result a week')).slice(2).map(first)
+  const goal = plan.rows, results = goal.find(row => row[0].startsWith('Net income a week')).slice(2).map(first)
   same(at('goal both'), [results[1] - results[0], results[2]], results[3])
-  same(at('goal plan'), results[3], cells(goal, 'Result with the plan'))
+  same(at('goal plan'), results[3], cells(goal, 'Net income with the plan'))
 
   const wheel = all.wheel.steps[2], laps = wheel.rows.slice(2, 8)
   same(at('wheel laps'), [cells(wheel.rows, 'Start', 5), ...laps.map(row => first(row[6]))], first(laps.at(-1)[5]))
@@ -155,10 +155,10 @@ for (const width of [1440, 390]) {
     }
     for (const [i, one] of money.entries()) {
       const lines = tall ? one.texts.filter(text => /^[A-Z].* [+\u2212]?[\d,]+\u00a0cr$/.test(text)).map(text => amounts(text).at(-1)) : one.texts.filter(text => /^[\u2212]?[\d,]+\u00a0cr$/.test(text)).map(first)
-      const result = i ? first(one.sign.replace(/^\D*?(?=[+\u2212\d])/, '')) : cells(one.rows.map(row => row.slice(1)), 'Result', 1)
+      const result = i ? first(one.sign.replace(/^\D*?(?=[+\u2212\d])/, '')) : cells(one.rows.map(row => row.slice(1)), 'Net income', 1)
       if (i || !/priced/.test(one.texts.join())) same(at(`${id} what changes it ${i}`), lines, result)
     }
-    const table = steps[1].rows.slice(1), end = table.findIndex(row => row[1] === 'Result')
+    const table = steps[1].rows.slice(1), end = table.findIndex(row => row[1] === 'Net income')
     for (const i of [2, 3]) same(at(`${id} table ${i}`), table.slice(0, end).map(row => first(row[i])), first(table[end][i]))
   }
 }

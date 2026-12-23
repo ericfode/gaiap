@@ -189,7 +189,7 @@
   const said = (...parts) => parts.filter(Boolean).join(' ')
   const did = value => value < 0 ? `lost ${bare(value)}` : `brought ${bare(value)}`
   const story = bar => {
-    const spent = `${bare(bar.out)} went out, ${bare(bar.back)} came back`
+    const spent = `Revenue ${bare(bar.back)}, costs ${bare(bar.out)}`
     return `${spent}${bar.lost ? `, ships worth ${bare(bar.lost)} were lost` : ''}${bar.kept ? `, goods for ${bare(bar.kept)} ${bar.kept < 0 ? 'came from another job or the shelf' : 'went to another job or the shelf'}` : ''}.`
   }
   const looked = (bar, week) => {
@@ -216,7 +216,7 @@
     twice: one => ['Counted twice?', `Without these ${cr(one.was)} the gap is gone.`],
     again: one => ['Paid twice?', `The gap is exactly these ${cr(one.was)} once more.`],
     replaced: one => ['Was a lost ship replaced?', `${one.job} lost one for ${cr(one.value - one.was)}. Written under Ships bought too, the gap is gone.`],
-    goods: one => ['Who paid for the goods?', `${one.job} kept goods for ${cr(one.value - one.was)}. Written under Went out too, the gap is gone.`],
+    goods: one => ['Who paid for the goods?', `${one.job} kept goods for ${cr(one.value - one.was)}. Written under Costs too, the gap is gone.`],
   }
   const cellOf = one => one.why === 'replaced' ? ['w', 'bought'] : [one.job, one.key]
   const placeOf = one => {
@@ -226,7 +226,7 @@
   const usual = gap => gap < 0 ? 'Usually it is fuel on the way, tax, goods bought ahead or a pilot who did not answer.' : 'Usually it is a loan, a sold ship or a sale nobody wrote down.'
 
   const checked = week => {
-    if (!week.known) return 'Add the wallet before and after to see whether something is missing.'
+    if (!week.known) return 'Add the opening and closing balance to see whether something is missing.'
     if (!week.gap) return 'The wallet agrees.'
     const what = `${bare(week.gap)} ${week.gap < 0 ? 'is missing' : 'arrived that no job explains'}`, [slip] = week.suspects
     if (slip) return `${what}. ${placeOf(slip)}: ${slips[slip.why](slip)[1]}`
@@ -250,22 +250,22 @@
   const outlook = week => {
     const bars = Object.values(week.bars), worst = week.bars[week.first?.name], ranked = flown(week).toSorted((a, b) => b.each - a.each), [best] = ranked, weak = ranked.at(-1)
     if (week.wrong) return { sign: { state: 'unknown', word: 'Check one cell', note: week.wrong, act: week.mend ? week.mend : week.wrongAt ? [`fix:${week.wrongAt.job}:${week.wrongAt.key}`, 'Go there'] : null }, say: 'The picture waits for it.' }
-    if (week.flat) return { sign: { state: 'unknown', word: 'Which job earned it?', figure: whole(week.says) }, say: 'One number for the whole faction cannot tell. Write what each job spent and what came back.' }
-    if (!bars.length && !week.empty.length) return { sign: { state: 'unknown', word: 'Start with one job', note: 'Its ships, what it spent and what came back.' }, say: 'Add the wallet before and after, and you see whether your list is complete.' }
+    if (week.flat) return { sign: { state: 'unknown', word: 'Which job earned it?', figure: whole(week.says) }, say: 'One number for the whole faction cannot tell. Write the costs and revenue of each job.' }
+    if (!bars.length && !week.empty.length) return { sign: { state: 'unknown', word: 'Start with one job', note: 'Its ships, costs and revenue.' }, say: 'Add the opening and closing balance, and you see whether your list is complete.' }
     if (!week.told) {
       const [{ job, key }] = week.empty
       return { sign: { state: 'unknown', word: `Fill in ${few(week.blank)}`, note: `${ledger.titles[key]} is still empty.`, act: [`fix:${job}:${key}`, 'Go there'] }, say: 'Write 0 if it was nothing. Without it there is no total, and nobody knows which job to look at first.' }
     }
     if (week.numbered.length) {
       const [{ job, ships }] = week.numbered
-      return { sign: { state: 'unknown', word: 'What had it cost?', note: `${job}, Lost ships: ${num(ships)} looks like a number of ships. Write their price.`, act: [`fix:${job}:lost`, 'Go there'] }, say: 'One lost ship can turn the best job into the worst.' }
+      return { sign: { state: 'unknown', word: 'What had it cost?', note: `${job}, Ship losses: ${num(ships)} looks like a number of ships. Write their price.`, act: [`fix:${job}:lost`, 'Go there'] }, say: 'One lost ship can turn the best job into the worst.' }
     }
     if (week.unsure.length) return { sign: { state: 'unknown', word: 'Did a ship get lost?', note: `Write what it had cost, or 0, for ${few(week.unsure)}.`, act: ['safe', 'No, none'] }, say: 'One lost ship can turn the best job into the worst.' }
 
     const [doubt] = week.doubts
-    if (doubt?.kind === 'stock') return { sign: { state: 'unknown', word: 'Is anything left?', figure: bare(doubt.value), note: `These goods lay with ${doubt.job} at the start.`, act: [`sold:${doubt.job}`, 'All sold or used'] }, say: 'Goods that are gone were not free, so they count against the money that came back. Some left? Write the difference under Unsold goods.' }
+    if (doubt?.kind === 'stock') return { sign: { state: 'unknown', word: 'Is anything left?', figure: bare(doubt.value), note: `These goods lay with ${doubt.job} at the start.`, act: [`sold:${doubt.job}`, 'All sold or used'] }, say: 'Goods that are gone were not free, so they count against revenue. Some left? Write the difference under Inventory.' }
     if (doubt?.kind === 'loan') return { sign: { state: 'unknown', word: `Is ${doubt.job} a job?`, figure: whole(doubt.value), note: 'Lent, given or paid ahead is not earned.', act: [`loan:${doubt.job}`, 'Move it to the wallet'] }, say: `Without it the jobs brought ${whole(week.earned - doubt.value)} instead of ${whole(week.earned)}.` }
-    if (doubt?.kind === 'goods') return { sign: { state: 'unknown', word: doubt.job, figure: whole(doubt.value), note: 'Nothing came back yet.', act: [`shelf:${doubt.job}`, 'Count unsold goods'] }, say: 'Goods still in store, or used by another job, are not lost. Write what they cost, or 0. Does it only protect? Tap its bar.' }
+    if (doubt?.kind === 'goods') return { sign: { state: 'unknown', word: doubt.job, figure: whole(doubt.value), note: 'No revenue yet.', act: [`shelf:${doubt.job}`, 'Count inventory'] }, say: 'Goods still in store, or used by another job, are not lost. Write what they cost, or 0. Does it only protect? Tap its bar.' }
     if (week.first.look === 'gap') {
       const [slip] = week.suspects, why = week.first.loss ? 'It could change which job lost most.' : 'It could change which job is best.'
       const [ask, close] = slip ? slips[slip.why](slip) : []
@@ -280,10 +280,10 @@
     if (!worst) return { sign: { state: 'holds', word: 'These jobs protect', figure: whole(week.says ?? week.earned), note: 'None of them is there to sell.' }, say: checked(week) }
     if (worst.value < 0) {
       const alone = worst.lost && worst.value + worst.lost > 0 && `Without its lost ships it would show ${whole(worst.value + worst.lost)}.`
-      return { sign: { state: 'short', word: worst.name, figure: whole(worst.value), note: 'Look here first.', act: worst.kept === null ? [`shelf:${worst.name}`, 'Count unsold goods'] : null }, say: said(alone, checked(week), swapped(week)) }
+      return { sign: { state: 'short', word: worst.name, figure: whole(worst.value), note: 'Look here first.', act: worst.kept === null ? [`shelf:${worst.name}`, 'Count inventory'] : null }, say: said(alone, checked(week), swapped(week)) }
     }
     const spread = ranked.length > 1 && `A ship brought ${bare(best.each)} on ${best.name} and ${bare(weak.each)} on ${weak.name}.`
-    return { sign: { state: 'holds', word: 'No job lost money', figure: whole(week.says ?? week.earned), note: spread ? `A ship brings least on ${weak.name}.` : ranked.length ? 'One job alone has nothing to compare.' : 'Write the ships of each job.', act: spread && weak.kept === null ? [`shelf:${weak.name}`, 'Count unsold goods'] : null }, say: said(spread || !ranked.length && 'Then you see what one ship brings.', checked(week), swapped(week)) }
+    return { sign: { state: 'holds', word: 'No job lost money', figure: whole(week.says ?? week.earned), note: spread ? `A ship brings least on ${weak.name}.` : ranked.length ? 'One job alone has nothing to compare.' : 'Write the ships of each job.', act: spread && weak.kept === null ? [`shelf:${weak.name}`, 'Count inventory'] : null }, say: said(spread || !ranked.length && 'Then you see what one ship brings.', checked(week), swapped(week)) }
   }
 
   const planned = ({ from, to, ships, each, gain }, week) => {

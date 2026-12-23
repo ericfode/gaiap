@@ -320,7 +320,7 @@
     say: s => scenes[Math.round(s.step)].say,
     sign: s => scenes[Math.round(s.step)].sign,
     table: () => ({
-      head: ['', 'Ships', 'Went out', 'Came back', 'Ships lost', 'Result', 'With water priced', 'Per ship'],
+      head: ['', 'Ships', 'Costs', 'Revenue', 'Ship losses', 'Net income', 'With water priced', 'Per ship'],
       rows: L.jobs.map(job => {
         const value = fed[job.id] ?? job.net
         return [job.id === 'guard' ? `${job.name}, escort for ${G.list(Object.keys(L.escort.now).map(id => jobs[id].name))}` : job.name, job.ships, cr(job.out), cr(job.back), cr(job.wrecks), cr(job.net), cr(value), cr(G.snap(value / job.ships, 100))]

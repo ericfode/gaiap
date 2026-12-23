@@ -312,7 +312,7 @@
           per(now, 'Exchange now, lost ship counted'), [`${span} weeks like this one: paid back`, back.length, '', '', '', '', between(back)], [`${span} weeks like this one: lost`, gone.length, '', '', '', '', between(gone)],
           ...lost.map(ship => [`Lost this week, ${jobs[ship.job].name}`, 1, '', cr(ship.value), '', '', '']), ['All four lost ships', lost.length, '', cr(wrecks), '', '', ''],
           ['Bought again, paid', '', '', cr(again.paid), '', '', ''], ['Bought again, still to pay', '', '', cr(again.owed), '', '', ''],
-          ['Result of the week', '', '', '', cr(L.result), '', ''], ['Wallet: result, lost ships back in, new ships paid, Vega and Kestrel not settled yet', '', cr(L.result + wrecks + docking), cr(again.paid + jobs.vega.back), cr(L.result + wrecks + docking - again.paid - jobs.vega.back), '', ''],
+          ['Net income of the week', '', '', '', cr(L.result), '', ''], ['Wallet: net income, lost ships back in, new ships paid, Vega and Kestrel not settled yet', '', cr(L.result + wrecks + docking), cr(again.paid + jobs.vega.back), cr(L.result + wrecks + docking - again.paid - jobs.vega.back), '', ''],
         ],
       }
     },

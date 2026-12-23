@@ -88,8 +88,8 @@ assert.equal(told(two, 'Eli, Ice, 1, 2, 0, 0'), 'Added 1\u00a0line, 1 was there 
 assert.equal(told([{ job: 'Ore', ships: '2' }], 'Eli, Ore, 1, 2, 0, 0', 'add', { crew: ['Asa', 'Eli', 'Uma'] }), 'Added 1\u00a0line, 1 was there before. No answer yet from Asa and Uma.')
 assert.equal(told([{ job: 'Ore', ships: '2' }], 'Eli, Ore, 1, 2, 0, 0', 'add', { crew: ['Asa', 'Eli', 'Uma', 'Boro', 'Vex'] }), 'Added 1\u00a0line, 1 was there before. No answer yet from Asa, Uma and 2 more.')
 assert.equal(told(two, 'Job\tSpent\tEarned\nIce\t1\t2\nGas\t3\t4\nWallet before\t200', 'replace'), 'Replaced your table. 2\u00a0lines read, 2\u00a0jobs found.')
-assert.match(told(two, 'Job\tSpent\tEarned\nIce\t1\t2\nGas\t3\t4\nWallet before\t200'), /Ice and Gas are new\. Wallet before stays as you wrote it\.$/)
-assert.equal(tale(reader.read('Wallet before\t100\nWallet after\t200'), 'add', { rows: two, wallet: {} }, { rows: two }), 'Wallet before and Wallet after filled in.')
+assert.match(told(two, 'Job\tSpent\tEarned\nIce\t1\t2\nGas\t3\t4\nWallet before\t200'), /Ice and Gas are new\. Opening balance stays as you wrote it\.$/)
+assert.equal(tale(reader.read('Wallet before\t100\nWallet after\t200'), 'add', { rows: two, wallet: {} }, { rows: two }), 'Opening balance and Closing balance filled in.')
 
 let seed = 5
 const roll = most => (seed = seed * 48271 % 2147483647) % most

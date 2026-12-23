@@ -22,27 +22,27 @@
   }
 
   const units = (n, kind = '') => `${G.word(n)} ${kind}unit${n === 1 ? '' : 's'}`
-  const whole = ['Net assets, all that is ours', 'Net assets']
+  const whole = ['Net assets']
   const agrees = (total, note) => ({ state: 'holds', word: 'Pages agree', figure: cr(total), note })
   const pages = [
     { title: 'Financial position', short: 'Position', view: 'What stands at our stops', end: 'ours',
-      rows: { free: ['Cash, free to spend'], locked: ['Cash, locked'], water: n => [`Water, ${units(full - n)}`], ours: whole },
+      rows: { free: ['Cash'], locked: ['Restricted cash', 'Restricted'], water: n => [`Inventory, ${units(full - n)}`, 'Inventory'], ours: whole },
       say: f => `Position counts what stands at our stops when the day ends. ${cr(f.free)} is free, ${cr(f.locked)} is locked, and the water left in the tank still carries the ${cr(f.water)} it cost.`,
       sign: f => agrees(f.ours, 'Changes in net assets ends on the same number.') },
     { title: 'Performance', short: 'Performance', view: 'What the day’s work moved', end: 'earned',
-      rows: { guests: ['Guests paid'], used: ['Cost of the water used', 'Water used'], earned: ['Earned'] },
+      rows: { guests: ['Revenue'], used: ['Expenses'], earned: ['Net income'] },
       say: f => `Performance reads only the day’s work. Guests paid ${cr(f.guests)} and the water they used had cost ${cr(-f.used)}, so the station earned ${cr(f.earned)}.`,
       sign: f => agrees(f.earned, 'Changes in net assets takes over the same number.') },
     { title: 'Cash flows', short: 'Cash flows', view: 'Every train that stopped at cash', end: 'cash',
-      rows: { owners: ['Owners paid in'], bought: ['Water bought'], guests: ['Guests paid'], unknown: ['Unexplained'], cash: ['Cash at the close'] },
+      rows: { owners: ['Contributions'], bought: ['Purchases'], guests: ['Receipts'], unknown: ['Unexplained'], cash: ['Closing cash'] },
       say: f => `Cash flows lists every train that stopped at cash: ${cr(f.owners + f.guests + f.unknown)} came in and ${cr(-f.bought)} went out. The water used is missing here, because no cash moved.`,
       sign: f => agrees(f.cash, `Position shows it as ${amount(f.free)} free and ${amount(f.locked)} locked.`) },
     { title: 'Changes in net assets', short: 'Changes', view: 'Every train that crossed our border', end: 'ours', also: ['guests', 'used', 'border'],
-      rows: { owners: ['Owners paid in'], earned: (n, f) => [`Earned, ${amount(f.guests)} less ${amount(-f.used)}`], unknown: ['Unexplained'], ours: whole },
+      rows: { owners: ['Contributions'], earned: ['Net income'], unknown: ['Unexplained'], ours: whole },
       say: f => `Only a train that crosses the border changes how much is ours. Buying water never crossed it, so this page does not mention the ${cr(-f.bought)}.`,
       sign: f => agrees(f.ours, 'Position counts the same number at the stops.') },
     { title: 'The wheel', short: 'Wheel', view: 'What must run again tomorrow', end: 'left', day: 'second day',
-      rows: { again: ['Guests pay again'], restock: n => [`${G.capital(units(n, 'new '))} at ${cr(price)}`, `${G.capital(units(n))} at ${cr(price)}`], left: ['Left after restocking'] },
+      rows: { again: ['Projected revenue'], restock: n => [`${G.capital(units(n, 'new '))} at ${cr(price)}`, `${G.capital(units(n))} at ${cr(price)}`], left: ['Left after restocking'] },
       say: (f, n) => `Hollow trains have not left yet. If the same ${n === 1 ? 'guest returns' : `${G.word(n)} guests return`} and a unit costs ${cr(price)}, restocking takes ${cr(-f.left)} from savings, and one more unit to grow makes it ${cr(-f.grow)}.`,
       sign: f => ({ state: 'draws', word: 'Runs down', figure: cr(f.left), note: `${cr(-f.left)} must come from savings.` }) },
     { title: 'Notes and exceptions', short: 'Notes', view: 'What the map cannot settle', also: ['border'],

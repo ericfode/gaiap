@@ -113,20 +113,20 @@ globalThis.G ??= {}
   }
   const table = (found, look) => {
     const longest = key => Math.max(3, ...sheet.rows.map(row => face(key, String(row[key] ?? '')).length)), wide = Math.max(...amounts.map(longest))
-    return h`<table${wide > 7 && h` data-long`} style="${[`--job: ${Math.min(14, longest('job'))}`, ...['ships', ...amounts].map(key => `--${key}: ${longest(key)}`)].join('; ')}"><thead><tr>${keys().map(key => h`<th scope="col" data-key="${key}"${hints[key] && h` data-tip="${hints[key]}"`}>${titles[key]}</th>`)}<th scope="col">Result</th><td></td></tr></thead><tbody>${[...sheet.rows, {}].map((row, i) => line(row, i, found, look))}</tbody></table>`
+    return h`<table${wide > 7 && h` data-long`} style="${[`--job: ${Math.min(14, longest('job'))}`, ...['ships', ...amounts].map(key => `--${key}: ${longest(key)}`)].join('; ')}"><thead><tr>${keys().map(key => h`<th scope="col" data-key="${key}"${hints[key] && h` data-tip="${hints[key]}"`}>${titles[key]}</th>`)}<th scope="col" data-tip="Revenue, less costs and ship losses, plus inventory">Net income</th><td></td></tr></thead><tbody>${[...sheet.rows, {}].map((row, i) => line(row, i, found, look))}</tbody></table>`
   }
 
   const proof = week => {
-    const chain = week.chain ?? [{ id: 'jobs', name: 'All jobs together', value: week.earned }, ...week.known ? [{ id: 'gap', name: 'Nobody can explain', value: week.gap }] : []]
+    const chain = week.chain ?? [{ id: 'jobs', name: 'Net income by the jobs', value: week.earned }, ...week.known ? [{ id: 'gap', name: 'Unexplained', value: week.gap }] : []]
     const agreed = chain.some(one => one.id === 'gap' && !one.value)
-    return h`${chain.length > 0 && h`<dl class="proof">${chain.map(({ id, name, value }) => h`<div data-k="proof-${id}" data-line="${id}"><dt>${id === 'gap' && agreed ? 'Cash agrees' : name}</dt><dd>${value ? whole(value) : '0'}</dd></div>`)}</dl>`}${agreed ? h`<p class="aside">The wallet cannot check lost ships and goods. That count is your own.</p>` : !week.known && week.told && h`<p class="aside">Write the wallet before and after, and it checks your list.</p>`}`
+    return h`${chain.length > 0 && h`<dl class="proof">${chain.map(({ id, name, value }) => h`<div data-k="proof-${id}" data-line="${id}"><dt>${id === 'gap' && agreed ? 'Cash agrees' : name}</dt><dd>${value ? whole(value) : '0'}</dd></div>`)}</dl>`}${agreed ? h`<p class="aside">The balance cannot check ship losses and inventory. That count is your own.</p>` : !week.known && week.told && h`<p class="aside">Write the opening and closing balance, and they check your list.</p>`}`
   }
-  const short = title => title.replace('Wallet b', 'B').replace('Wallet a', 'A')
-  const purse = found => h`<div class="purse"><h3>The wallet</h3><div class="purses"${Object.values(sheet.wallet).some(text => String(text).length > 9) && h` data-long`}>${Object.entries(accounts).map(([key, title]) => h`<label><span>${short(title)}</span>${input('w', key, sheet.wallet[key], title, found.wrong.has(`w:${key}`), hints[key])}</label>`)}</div></div>${proof(found.week)}`
+  const short = title => title.replace(' balance', '')
+  const purse = found => h`<div class="purse"><h3>Balance</h3><div class="purses"${Object.values(sheet.wallet).some(text => String(text).length > 9) && h` data-long`}>${Object.entries(accounts).map(([key, title]) => h`<label><span>${short(title)}</span>${input('w', key, sheet.wallet[key], title, found.wrong.has(`w:${key}`), hints[key])}</label>`)}</div></div>${proof(found.week)}`
 
   const needed = columns => {
     const known = columns.map(one => one.role), any = role => known.includes(role) || known.includes('amount')
-    return !known.includes('job') ? 'Which column names the job?' : known.includes('check') && (known.includes('back') || known.includes('out')) ? '' : !any('back') ? 'Which column is the money that came back?' : !any('out') ? 'Which column is the money that went out?' : ''
+    return !known.includes('job') ? 'Which column names the job?' : known.includes('check') && (known.includes('back') || known.includes('out')) ? '' : !any('back') ? 'Which column is revenue, the money that came back?' : !any('out') ? 'Which column is costs, the money that went out?' : ''
   }
   const few = (list, say) => h`${list.slice(0, 2).map(say)}${list.length > 2 && `And ${G.count(list.length - 2, 'more line')} like that.`}`
   const ended = text => /[.?!]$/.test(text) ? text : `${text}.`
@@ -137,7 +137,7 @@ globalThis.G ??= {}
     return h`<div class="roles" role="group" aria-labelledby="roles"><h3 id="roles">This is how your table was read</h3>${asks.map(ask => h`<p class="ask">${ask}</p>`)}${slips().map((one, i) => h`<p class="ask">${ended(one.text)}</p>${one.value != null && button(`mend:${i}`, `Write ${G.amount(one.value)}`)}`)}${weeks && h`<label class="weeks"><b>Which week?</b><select data-week>${weeks.list.map(({ id, name }) => h`<option value="${id}"${id === weeks.now && h` selected`}>${G.capital(name)}</option>`)}</select></label>`}<div class="columns">${source.columns.map(({ name, sample, role: chosen }, i) => h`<label data-k="role-${i}"${!chosen && h` data-left`}><b>${name || `Column ${i + 1}`}</b><small>${sample || 'empty'}</small><select data-role="${i}">${reader.roles.map(([id, title]) => h`<option value="${id}"${id === (chosen ?? '') && h` selected`}>${title}</option>`)}</select></label>`)}</div>${problems.length > 0 && h`<p>${few(problems, ({ why }) => `${ended(why)} `)}</p>`}${left.length > 0 && h`<p>Left out: ${few(left, ({ text, why }) => `\u201c${text}\u201d ${ended(why)} `)}</p>`}${notes.length > 0 && h`<p>${notes.slice(0, 4).map(text => `${ended(text)} `)}${notes.length > 4 && `And ${G.num(notes.length - 4)} more.`}</p>`}${button('fine', 'Looks right', 'strong')}</div>`
   }
 
-  const quick = week => h`${week.unsure?.length > 0 && !borrowed() && button('safe', 'No ship was lost')}${!open() && button('shelf', 'Count unsold goods')}${(past.length > 0 || future.length > 0) && button('undo', 'Undo', '', !past.length)}${future.length > 0 && button('redo', 'Redo')}`
+  const quick = week => h`${week.unsure?.length > 0 && !borrowed() && button('safe', 'No ship was lost')}${!open() && button('shelf', 'Count inventory')}${(past.length > 0 || future.length > 0) && button('undo', 'Undo', '', !past.length)}${future.length > 0 && button('redo', 'Redo')}`
   const more = week => borrowed() ? button('ask', 'Copy a message for your pilots')
     : h`${week.told && !week.wrong && !week.unsure?.length && button('week', 'Start next week', week.known ? 'strong' : '')}${button('ask', 'Copy a message for your pilots')}${sheet.rows.length > 0 && button('copy', 'Copy this table')}${sheet.rows.length > 0 ? button('clear', 'Start empty') : button('example', 'Show the example')}`
   const program = 'https://github.com/ericfode/gaiap#readme'
@@ -202,7 +202,7 @@ globalThis.G ??= {}
       const one = slips()[n]
       if (one) at.swap({ ...sheet, rows: sheet.rows.map((row, i) => i === rowOf(one.job) ? { ...row, [one.key]: G.amount(one.value) } : row) }, `${one.job}, ${titles[one.key]}`, `${one.job}, ${titles[one.key]}: ${G.amount(one.value)} instead of ${G.amount(one.was)}.`)
     },
-    safe: at => at.swap({ ...sheet, rows: sheet.rows.map(row => filled(row) && !String(row.lost ?? '').trim() ? { ...row, lost: '0' } : row) }, 'the zeros under Lost ships', 'Every empty cell under Lost ships says 0 now.'),
+    safe: at => at.swap({ ...sheet, rows: sheet.rows.map(row => filled(row) && !String(row.lost ?? '').trim() ? { ...row, lost: '0' } : row) }, 'the zeros under Ship losses', 'Every empty cell under Ship losses says 0 now.'),
     loan(at, name) {
       const row = at.rowOf(name)
       if (row < 0) return
@@ -223,7 +223,7 @@ globalThis.G ??= {}
     },
     week(at) {
       const fresh = G.sheet.next(sheet, digest()), { promise } = fresh.last, open = promise && !sheet.promise
-      at.swap(fresh, 'the new week', `A new week, with the same jobs${sheet.promise ? ' and the move you wrote down' : ''}. ${open ? `The move of ${G.count(promise.ships, 'ship')} from ${promise.from} to ${promise.to} stays open. ` : ''}Fill in what went out, what came back and the wallet at the end.`)
+      at.swap(fresh, 'the new week', `A new week, with the same jobs${sheet.promise ? ' and the move you wrote down' : ''}. ${open ? `The move of ${G.count(promise.ships, 'ship')} from ${promise.from} to ${promise.to} stays open. ` : ''}Fill in costs, revenue and the closing balance.`)
       at.cell('0:out')?.focus()
     },
     ask: at => at.copy(reader.pilots, 'Copied. Send it to your pilots, then paste the message with their answers into any cell.'),

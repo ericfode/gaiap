@@ -19,7 +19,7 @@ for (const [text, value] of Object.entries(numbers)) assert.equal(money(text), v
 assert.deepEqual(['12', '12.0', '6,0', '2.5', '1,200', '1.200', '12 ships', '-', 'none', 'a few', '0.125'].map(count), [12, 12, 6, 2.5, 1200, 1200, 12, 0, 0, null, null])
 assert.deepEqual([cell('lost', '-'), cell('out', '-1,200'), cell('ships', '2.5'), cell('back', ''), cell('out', '?'), cell('job', ' Ore ')], [{ value: 0 }, { value: 120000 }, { value: 2.5 }, { value: null }, { value: null }, { value: 'Ore' }])
 assert.equal(cell('out', 'lots').wrong, '\u201clots\u201d is not a number')
-assert.equal(cell('back', '-5').wrong, 'Money that left belongs under Went out')
+assert.equal(cell('back', '-5').wrong, 'Money that left belongs under Costs')
 
 const other = read(sheet(['Activity', 'Pilots', 'Income', 'Costs', 'Profit'], ['Mining', '12', '48,000', '15,500', '32,500'], ['Trading', '5', '130k', '118k', '12k'], ['Escort', '9', '22,000', '9,000', '13,000'], ['Salvage', '3', '4,100', '6,800', '-2,700']))
 calm(other)
@@ -38,7 +38,7 @@ assert.match(twice.notes[0], /Total costs/)
 const diary = read(sheet(['Date', 'What', 'Amount', 'Balance'], ['12/14', 'Ore sold', '4,650', '54,650'], ['12/14', 'Fuel', '-1,200', '53,450'], ['12/16', 'Ore sold', '3,000', '56,450']))
 calm(diary)
 assert.deepEqual(jobs(diary), [['Ore sold', null, 0, 7650, null, null], ['Fuel', null, 1200, 0, null, null]])
-assert.deepEqual([diary.wallet, diary.notes], [{ before: 5000000, after: 5645000 }, ['The wallet before and after comes from \u201cBalance\u201d.']])
+assert.deepEqual([diary.wallet, diary.notes], [{ before: 5000000, after: 5645000 }, ['The opening and closing balance come from \u201cBalance\u201d.']])
 const log = read(sheet(['Date', 'What', 'Amount', 'Balance'], ['12/14', 'Fuel', '-4,200', '95,800'], ['12/14', 'Ore sale', '18,000', '113,800'], ['12/15', 'New ship', '-25,000', '88,800'], ['12/16', 'Loan', '12,500', '101,300'], ['12/17', 'Insurance payout', '9,000', '110,300']))
 assert.deepEqual([log.jobs.map(job => job.name), log.wallet], [['Fuel', 'Ore sale', 'Insurance payout'], { before: 10000000, after: 11030000, bought: 2500000, otherIn: 1250000 }])
 const newest = read(sheet(['Date', 'What', 'Amount', 'Balance'], ['12/16', 'Ore sold', '3,000', '56,150'], ['12/15', 'Fuel', '-1,200', '53,450'], ['12/14', 'Ore sold', '4,650', '54,650'], ['12/14', 'Ice sold', '1,000', '50,000']))
@@ -149,7 +149,7 @@ calm(pieces)
 assert.deepEqual([net(pieces), roles(pieces)], [{ Copper: 44000, Gas: -2000 }, ['job', 'out', '', 'back', '']])
 const both = read(sheet(['Job', 'Spent', 'Paid', 'Earned'], ['Copper', '45,000', '44,000', '89,000'], ['Gas', '20,000', '21,000', '18,000']))
 assert.deepEqual([both.asks, net(both), both.doubts.length], [true, { Copper: 44000, Gas: -2000 }, 1])
-assert.match(both.doubts[0], /\u201cSpent\u201d and \u201cPaid\u201d say what went out/)
+assert.match(both.doubts[0], /\u201cSpent\u201d and \u201cPaid\u201d are costs/)
 assert.equal(net(read(sheet(['Job', 'Fuel', 'Repairs', 'Ammo', 'Earned'], ['Copper', '1,000', '200', '50', '9,000']))).Copper, 7750)
 
 const list = [['Copper', '1,200', '4,800'], ['Gas', '2,000', '1,400']]
@@ -163,7 +163,7 @@ calm(kindFirst)
 assert.deepEqual([kindFirst.jobs.map(job => [job.name, job.out / 100, job.back / 100]), roles(kindFirst)], [[['Copper', 1150, 4800], ['Gas', 2000, 1400]], ['side', 'job', 'amount']])
 assert.match(read(sheet(['Job', 'Budget', 'Spent', 'Earned'], ['Copper', '100', '1,200', '4,800'])).notes[0], /Budget\u201d is another week or a plan/)
 const odd = sheet(['Job', 'Colour', 'Amount'], ['Copper', 'blue', '1,200'], ['Copper', 'red', '4,800'], ['Gas', 'blue', '2,000'], ['Gas', 'red', '1,400'])
-assert.deepEqual([read(odd).asks, read(odd).doubts.length, read(odd, ['job', 'side', 'amount']).problems[0].why], [true, 1, 'Line 2: \u201cblue\u201d is neither spent nor earned'])
+assert.deepEqual([read(odd).asks, read(odd).doubts.length, read(odd, ['job', 'side', 'amount']).problems[0].why], [true, 1, 'Line 2: \u201cblue\u201d is neither a cost nor revenue'])
 
 const good = [['Copper', '9', '45,000', '89,000'], ['Gas', '10', '20,000', '18,000'], ['Ice', '5', '11,000', '11,000']], tops = ['Job', 'Ships', 'Spent', 'Earned']
 for (const word of ['Avg', 'Average', 'Mean', 'Per ship', 'Best', 'Worst', 'Max', 'Min', 'Average per ship']) {
@@ -187,7 +187,7 @@ for (const name of [week => week, week => `W${week}`, week => `Week ${week}`, we
 
 const shown = read(sheet([...tops, 'Profit'], ['Copper', '9', '45,000', '89,000', '44,000'], ['Gas', '10', '20,000', '18,000', '-2,000'], ['Ice', '5', '9,800', '61,500', '-3,650']))
 assert.deepEqual([shown.asks, shown.slips.length, shown.slips[0].job, shown.slips[0].key, shown.slips[0].value], [false, 1, 'Ice', 'back', 615000])
-assert.match(shown.slips[0].text, /^Line 4, Ice: \u201cProfit\u201d says \u22123,650, but 61,500 came back and 9,800 went out, which makes \+51,700\. 6,150 under Came back would fit$/)
+assert.match(shown.slips[0].text, /^Line 4, Ice: \u201cProfit\u201d says \u22123,650, but revenue of 61,500 less costs of 9,800 makes \+51,700\. 6,150 under Revenue would fit$/)
 const afterLoss = read(sheet([...tops, 'Lost', 'Net'], ['Copper', '9', '45,000', '89,000', '12,000', '32,000'], ['Gas', '10', '20,000', '18,000', '0', '-2,000']))
 assert.deepEqual([afterLoss.slips, afterLoss.problems], [[], []])
 assert.equal(read(sheet([...tops, 'Margin'], ['Copper', '9', '45,000', '89,000', '49'], ['Gas', '10', '20,000', '18,000', '-11'])).slips.length, 0)
@@ -213,7 +213,7 @@ const styles = [
   value => `${Math.trunc(value / 100)},${String(Math.abs(value) % 100).padStart(2, '0')}`,
   value => `${(value / 100).toFixed(2)} cr`,
 ]
-const names = { job: ['Job', 'Activity', 'Mission', 'Route'], ships: ['Ships', 'Pilots', 'Members'], out: ['Went out', 'Costs', 'Expenses', 'Spent (cr)'], back: ['Came back', 'Income', 'Revenue', 'Earned'], lost: ['Ships lost', 'Losses', 'Hull loss'], kept: ['Goods kept', 'Stock', 'Unsold'] }
+const names = { job: ['Job', 'Activity', 'Mission', 'Route'], ships: ['Ships', 'Pilots', 'Members'], out: ['Went out', 'Costs', 'Expenses', 'Spent (cr)'], back: ['Came back', 'Income', 'Revenue', 'Earned'], lost: ['Ships lost', 'Losses', 'Hull loss', 'Ship losses'], kept: ['Goods kept', 'Stock', 'Unsold', 'Inventory'] }
 for (const turn of range(300)) {
   const mark = pick(['\t', ';', ' | ', ', ', ',']), style = mark.trim() === ',' || mark === ',' ? styles[0] : pick(styles)
   const list = range(1 + roll(9)).map(i => ({ name: `Work ${'abcdefghi'[i]}`, ships: 1 + roll(40), out: 100000 + roll(9e6), back: 100000 + roll(9e6), lost: roll(3) ? 0 : 100000 + roll(4e6), kept: roll(2) ? 0 : 100000 + roll(4e6) }))
