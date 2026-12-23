@@ -4,9 +4,9 @@ use ledger::policy::{Policy, Quote};
 use value::crafts::Craft;
 use value::prices::{Prices, Sum, Use, offers};
 use wheel::views::dated;
-use wire::R;
+use wire::{J, R};
 use crate::facts::{Facts, Open, Spot};
-use crate::growth::tenths;
+use crate::growth::{last, tenths, word};
 use crate::idle::{Idle, places};
 use crate::jobs::{Jobs, SERVING, Work, scaled};
 use crate::plan::{Crew, Key, Lever, Levers, Proof, Waits, share};
@@ -29,7 +29,7 @@ struct Yard<'a, 'b> {
     rows: Vec<Lever>,
 }
 
-pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs, idle: &Idle, crafts: &[Craft]) -> R<Levers> {
+pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs, idle: &Idle, crafts: &[Craft], wheel: &J) -> R<Levers> {
     let period = facts.policy.period;
     let whole = period.to - period.from;
     let mut yard = Yard { facts, prices, jobs, idle, whole, turn: facts.policy.turn.unwrap_or(whole), stops: Vec::new(), room: room(facts, jobs, idle, crafts), rows: Vec::new() };
@@ -38,7 +38,7 @@ pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs, idle: &Idle, crafts: &[
     yard.open()?;
     yard.make()?;
     yard.once()?;
-    let waits = yard.waits()?;
+    let waits = yard.waits(crafts, wheel)?;
     Levers::new(yard.rows, waits, yard.room, facts.policy.materiality)
 }
 
@@ -135,10 +135,8 @@ impl Yard<'_, '_> {
     }
 
     fn sinks(&self, work: &Work) -> bool {
-        let to = self.facts.policy.period.to;
-        let runs = |state: Option<&String>| state.is_none_or(|state| state == "active");
-        self.facts.policy.purpose(&work.id).is_some_and(|row| runs(row.revisions.iter().filter(|own| own.effective <= to).max_by_key(|own| own.revision).map(|own| &own.status)))
-            && !SERVING.contains(&work.aim.as_str()) && work.result + work.lost < 0 && spared(work)
+        let runs = self.facts.policy.purpose(&work.id).is_some_and(|row| row.revisions.iter().filter(|own| own.effective <= self.facts.policy.period.to).max_by_key(|own| own.revision).is_none_or(|own| own.status == "active"));
+        runs && !SERVING.contains(&work.aim.as_str()) && work.result + work.lost < 0 && spared(work)
     }
 
     fn stop(&mut self, crafts: &[Craft]) -> R<()> {
@@ -208,10 +206,13 @@ impl Yard<'_, '_> {
         Ok(())
     }
 
-    fn waits(&self) -> R<Waits> {
-        let (facts, mut policy, mut blind, mut out) = (self.facts, unserved(self.facts), BTreeMap::new(), Waits::new());
+    fn waits(&self, crafts: &[Craft], wheel: &J) -> R<Waits> {
+        let (facts, mut policy, mut out) = (self.facts, unserved(self.facts), Waits::new());
         let gives = |item: &str, place: Option<&str>| policy.ways.iter().any(|way| way.gives.item == item && place.is_none_or(|place| way.gives.place == place));
-        let ours = |bid: &&Quote| gives(&bid.item, None) || facts.sold.contains_key(&(bid.item.clone(), bid.place.clone()));
+        let named = |side: &str, item: &str, place: &str| last(wheel).is_some_and(|turn| word(turn, "holdsBack.by") != "buyers" && [("side", side), ("item", item), ("place", place)].iter().all(|(key, value)| word(turn, &format!("holdsBack.{key}")) == *value));
+        let ours = |bid: &&Quote| gives(&bid.item, None) || crafts.iter().any(|row| row.item == bid.item) || facts.sold.contains_key(&(bid.item.clone(), bid.place.clone())) || named("bid", &bid.item, &bid.place);
+        let dear = facts.bought.keys().find(|spot| named("ask", &spot.0, &spot.1) && !gives(&spot.0, Some(&spot.1)));
+        let mut blind: BTreeMap<Spot, String> = dear.into_iter().map(|spot| (spot.clone(), format!("way to get {}", many(&spot.0, 2)))).collect();
         let needs = policy.ways.iter().flat_map(|way| &way.needs).map(|need| (&need.item, &need.place, format!("price for {}", one(&need.item))));
         for (item, place, what) in needs.chain(offers(&policy, "bid").into_iter().filter(ours).map(|bid| (&bid.item, &bid.place, format!("way to get {}", many(&bid.item, 2))))) {
             if !gives(item, Some(place)) && self.prices.gets(item, place, 1)?.short > 0 { blind.entry((item.clone(), place.clone())).or_insert(what); }
@@ -226,9 +227,9 @@ impl Yard<'_, '_> {
             let known = self.prices.gets(&row.item, &row.place, 1)?;
             if known.short > 0 || known.amount >= row.price { add(row.chain, row.gain as i128, format!("the bid for {} {} pays", some(&row.item, row.units), at(&row.place))); }
         }
-        for ((item, place), lump) in &facts.bought {
-            let guess = prices.gets(item, place, lump.units)?;
-            if own(&guess) && !own(&self.prices.gets(item, place, lump.units)?) { add(guess.chain, lump.cost - guess.amount as i128, format!("you should get {} {} yourself instead of buying", some(item, lump.units), at(place))); }
+        for (spot, lump) in &facts.bought {
+            let ((item, place), guess) = (spot, prices.gets(&spot.0, &spot.1, lump.units)?);
+            if (own(&guess) || dear == Some(spot)) && !own(&self.prices.gets(item, place, lump.units)?) { add(guess.chain, lump.cost - guess.amount as i128, format!("you should get {} {} yourself instead of buying", some(item, lump.units), at(place))); }
         }
         for row in out.values_mut() { row.1.sort_by(|a, b| b.cmp(a)); }
         Ok(out)

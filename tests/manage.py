@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 import book_events
-from manage_twin import Twin, differences
+from manage_twin import Twin, differences, whole
 from manage_world import HOUR, World
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,15 +69,14 @@ PLANS = {1: (["open plate aurora at 12.00"], "120000"), 2: (["make ore foundry"]
 week = lambda number: (loaded(EXAMPLES / "plates" / "events.ndjson"), loaded(EXAMPLES / "plates" / f"week-{number}.policy.json"))
 fare = lambda name, hour, amount: event(name, hour, "earn", {"services": [line("fare", amount * CR)], "by": [cash()]}, purpose="mine", actor="pilot-1", party="yard", place="aurora")
 row = lambda rows, **keys: next((own for own in rows if all(own[key] == value for key, value in keys.items())), None)
-total = lambda rows, name: sum(int(own["amount"]) for own in rows if (own["item"] or own["use"]) == name)
 job = lambda page, name: row(page["jobs"]["rows"], id=name)
 cents = lambda text: None if text == "-" else round(Fraction(text) * CR)
-whole = lambda value: None if value is None else int(value)
+answered = lambda own: not any(turn["holdsBack"] and turn["holdsBack"]["way"] and turn["holdsBack"]["by"] != "buyers" for turn in own["wheel"]["turns"][-1:]) or own["levers"]["rows"] or "say until then if" in str(own["ask"])
 
 
 READ = {
     "received": lambda own: own["result"]["credits"]["received"],
-    **{name: lambda own, name=name: total(own["went"]["credits"]["out"]["rows"], name) for name in ("fuel", "fees", "ore", "hauler")},
+    **{name: lambda own, name=name: sum(int(part["amount"]) for part in own["went"]["credits"]["out"]["rows"] if (part["item"] or part["use"]) == name) for name in ("fuel", "fees", "ore", "hauler")},
     "result": lambda own: own["result"]["result"], "before": lambda own: own["result"]["before"], "purse": lambda own: own["result"]["credits"]["end"],
     "free": lambda own: own["result"]["credits"]["free"], "owns": lambda own: own["result"]["owns"]["end"],
     "carry": lambda own: job(own, "sell-plates")["result"], "carry-hour": lambda own: job(own, "sell-plates")["perHour"],
@@ -128,9 +127,10 @@ class Plates(unittest.TestCase):
         fuel = lambda _, policy: policy["quotes"].remove(row(policy["quotes"], item="fuel", side="ask"))
         more = lambda events, policy: (fuel(events, policy), policy["quotes"].append(quote("plate", "bid", "aurora", 11, 10)))
         ways = lambda _, policy: (policy.update(ways=[]), policy["quotes"].append(quote("relic", "bid", "aurora", 90, 10)))
+        ores = lambda _, policy: (policy.update(ways=[]), row(policy["quotes"], item="plate", side="bid").update(item="ore", price="700"))
         price, way = "price for fuel at Foundry", "way to get plates at Aurora"
         for number, change, what, worth, tells in ((1, fuel, price, 109_920, "the bid for 100 plates at Aurora pays."), (1, more, price, 119_912, "the bid for 100 plates at Aurora pays. 1 more answer waits for it."),
-                (1, ways, way, 119_900, "the bid for 100 plates at Aurora pays."), (2, fuel, price, 39_960, "you should get 200 ore at Foundry yourself instead of buying.")):
+                (1, ways, way, 119_900, "the bid for 100 plates at Aurora pays."), (1, ores, "way to get ore at Aurora", 69_900, "the bid for 100 ore at Aurora pays."), (2, fuel, price, 39_960, "you should get 200 ore at Foundry yourself instead of buying.")):
             books = self.altered(change, number)
             own = page(books)
             self.assertEqual((own["levers"]["rows"], [(ask["says"], ask["worth"]) for ask in own["ask"]["rows"] if ask["worth"]]), ([], [(f"Nobody wrote down a {what}. Nobody can say until then if {tells}", str(worth))]))
@@ -472,16 +472,14 @@ class Pages(unittest.TestCase):
             with self.subTest(name):
                 books = booked(f"pages/{name}", events, policy)
                 text, own = brief(books), page(books)
-                self.assertLessEqual(len(text.splitlines()), 80)
-                self.assertLessEqual(max(map(len, text.splitlines())), 110)
+                self.assertTrue(len(text.splitlines()) <= 80 and max(map(len, text.splitlines())) <= 110 and answered(own), text)
                 self.assertTrue(all(check["left"] == check["right"] for check in own["checks"]) and len(own["checks"]) == 9)
                 self.assertNotRegex(text, NEVER)
                 self.assertIn(f"DOES IT GROW BY ITSELF? {GROWS[name]}." if name in GROWS else "", " ".join(text.split()))
                 close, flows, value, wheel = (json.loads(told(word, *books)) for word in ("close", "flows", "value", "wheel"))
                 self.assertEqual((own["result"]["result"], own["trust"]["share"], own["result"]["owns"]["end"]), (close["result"]["net"], close["trust"]["share"], close["equity"][-1]["amount"]))
                 self.assertEqual({found["id"]: found["books"] for found in own["jobs"]["rows"] if found["books"] != "0"}, {found["id"] or "shared": found["result"] for found in flows["jobs"] if found["result"] != "0"})
-                self.assertEqual(own["wheel"]["turns"], wheel["turns"][-8:])
-                self.assertEqual(len([craft for craft in value["crafts"] if not craft["item"].startswith("unpriced:")]), len(own["crafts"]["rows"]) + int((own["crafts"]["rest"] or {"count": 0})["count"]))
+                self.assertEqual((own["wheel"]["turns"], len(own["crafts"]["rows"]) + int((own["crafts"]["rest"] or {"count": 0})["count"])), (wheel["turns"][-8:], len([craft for craft in value["crafts"] if not craft["item"].startswith("unpriced:")])))
 
     def test_books_from_a_game_can_be_read(self):
         for path in sorted((EXAMPLES / "ecdysis").glob("*/rows.ndjson")):
@@ -490,7 +488,7 @@ class Pages(unittest.TestCase):
                 told("import", path, "--entity", "lantern", "--out", folder)
                 books = booked(f"game/{path.parent.name}", folder / "events.ndjson", loaded(folder / "policy.json"))
                 text, own = brief(books), page(books)
-                self.assertTrue(len(text.splitlines()) <= 80 and max(map(len, text.splitlines())) <= 110, text)
+                self.assertTrue(len(text.splitlines()) <= 80 and max(map(len, text.splitlines())) <= 110 and answered(own), text)
                 self.assertRegex(text, r"^Lantern, .* UTC\. A turn is (40 minutes|210 minutes|1 hour)\.\n")
                 self.assertNotRegex(text, NEVER)
                 self.assertFalse([line["place"] for line in own["stock"]["rows"] if re.match("hold:|tank:|locker:|bunker:", line["place"] or "")])
@@ -529,7 +527,7 @@ class Pages(unittest.TestCase):
 class Factions(unittest.TestCase):
     def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
         noticed = dict.fromkeys(("cost", "books", "lost", "craft"), 0)
-        for seed in (*range(120), 2263, 6412, 25786, 31156):
+        for seed in (*range(120), 514, 2263, 2865, 6412, 25786, 31156):
             with self.subTest(seed=seed):
                 world = World(seed)
                 own = page(booked(f"random/{seed}", world.events, world.policy()))
