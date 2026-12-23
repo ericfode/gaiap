@@ -1,0 +1,90 @@
+namespace gaiap.flow
+
+const HELD: [str; 6] = ["asset:restricted", "asset:receivable", "asset:advance", "asset:lent", "memo:claimed", "memo:due"]
+
+@derive(Copy, Eq, Hash)
+pub struct Contract { pub lot: gaiap.ledger.Sym, pub party: gaiap.ledger.Sym }
+
+pub struct Open {
+    pub kind: gaiap.ledger.Sym = gaiap.ledger.NONE,
+    pub works: bool = false,
+    pub doubtful: bool = false,
+    pub job: gaiap.ledger.Sym = gaiap.ledger.NONE,
+    pub party: gaiap.ledger.Sym = gaiap.ledger.NONE,
+    pub marks: i64 = 0,
+    pub aside: i64 = 0,
+    pub owed: i64 = 0,
+    pub noted: i64 = 0,
+    pub due: i64 = 0,
+    pub since: u64,
+    pub moved: u64,
+    pub refs: Refs = Refs {},
+}
+
+pub fn Open.live(own: Open) -> bool { own.marks > 0 || own.aside > 0 || own.owed > 0 || own.noted > 0 }
+
+pub fn Open.doubt(own: Open) -> bool { own.marks > 0 && own.doubtful }
+
+pub fn open_contracts(s: Scope) -> Map<Contract, Open> {
+    let out: Map<Contract, Open> = Map.new()
+    for rank in 0..s.len() {
+        for m in s.entry(rank).moves {
+            for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] { touched(s, mut out, rank, m, cell, amount) }
+        }
+    }
+    out
+}
+
+priv fn touched(s: Scope, mut out: Map<Contract, Open>, rank: u64, m: gaiap.ledger.Move, cell: u32, amount: i64) {
+    let entry = s.entry(rank)
+    let time = s.time(rank)
+    let side = s.side(cell)
+    let word = s.text(side.detail)
+    let mark = side.mark && !word.starts_with("busy") && !word.starts_with("product")
+    let code = gaiap.ledger.CHART[side.class].code
+    if !mark && !gaiap.wire.among(HELD, code) { return }
+    let at = out.ensure(Contract { lot: side.at.lot, party: if side.at.lot.is_none() { side.at.party } else { NONE } }, Open { since: time, moved: time })
+    let rows = out.values_view_mut()
+    let rested = !rows[at].live()
+    match code {
+        "memo:open" => {
+            rows[at].marks += amount
+            rows[at].kind = side.detail
+            rows[at].works = side.works
+            rows[at].doubtful = word == "unresolved" || word == "uncertain"
+        }
+        "asset:restricted" => rows[at].aside += amount,
+        "memo:claimed" => rows[at].noted += amount,
+        "memo:due" => rows[at].due += amount,
+        _ => rows[at].owed += amount,
+    }
+    if rested {
+        rows[at].since = time
+        rows[at].moved = time
+        rows[at].job = s.job(entry, m)
+        rows[at].party = NONE
+        rows[at].refs = Refs {}
+    }
+    if amount < 0 && code != "memo:due" { rows[at].moved = time }
+    rows[at].party = rows[at].party.or(side.at.party).or(entry.at.party)
+    rows[at].refs.note(rank, amount)
+}
+
+pub fn routes(s: Scope) -> Map<gaiap.ledger.Sym, Vec<gaiap.ledger.Sym>> {
+    let out: Map<gaiap.ledger.Sym, Vec<gaiap.ledger.Sym>> = Map.new()
+    for rank in 0..s.len() {
+        let entry = s.entry(rank)
+        for side in [false, true] {
+            for m in entry.moves {
+                let cell = s.side(if side { m.to } else { m.from })
+                let lot = s.lot(entry, m)
+                let place = cell.at.place
+                if lot.is_none() || place.is_none() || cell.spot != .Goods && cell.spot != .Stock { continue }
+                let at = out.ensure(lot, [])
+                let ways = out.values_view_mut()
+                if ways[at].is_empty() || ways[at][ways[at].len() - 1] != place { ways[at].push(place) }
+            }
+        }
+    }
+    out
+}

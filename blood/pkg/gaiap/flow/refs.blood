@@ -1,0 +1,88 @@
+namespace gaiap.flow
+
+const SHOWN: u64 = 8
+
+@derive(Copy)
+struct Ref { rank: u64, size: i64 }
+
+pub struct Refs { sizes: Vec<Ref> = [] }
+
+pub struct Sum { pub amount: i64 = 0, pub refs: Refs = Refs {} }
+
+pub struct Seen { pub count: u64 = 0, pub entries: Vec<gaiap.ledger.Sym> = [] }
+
+@derive(Copy)
+pub struct Sized { pub name: gaiap.ledger.Sym, pub size: i64 }
+
+pub fn Refs.note(mut own: Refs, rank: u64, amount: i64) {
+    if amount == 0 { return }
+    let size = amount.abs()
+    let at = own.sizes.len()
+    while at > 0 && own.sizes[at - 1].rank >= rank { at -= 1 }
+    if at < own.sizes.len() && own.sizes[at].rank == rank {
+        own.sizes[at].size += size
+        return
+    }
+    own.sizes.push(Ref { rank, size })
+    let last = own.sizes.len() - 1
+    while last > at {
+        own.sizes[last] = own.sizes[last - 1]
+        last -= 1
+    }
+    own.sizes[at] = Ref { rank, size }
+}
+
+pub fn Refs.first(own: Refs) -> u64 { if own.sizes.is_empty() { 0 } else { own.sizes[0].rank } }
+
+pub fn Refs.seen(own: Refs, s: Scope) -> Seen {
+    let rows: Vec<Sized> = [Sized { name: s.id(one.rank), size: one.size } for one in own.sizes]
+    largest(rows)
+}
+
+pub fn Sum.add(mut own: Sum, rank: u64, amount: i64) {
+    own.amount += amount
+    own.refs.note(rank, amount)
+}
+
+pub fn Sum.join(mut own: Sum, other: Sum) {
+    own.amount += other.amount
+    for one in other.refs.sizes { own.refs.note(one.rank, one.size) }
+}
+
+pub fn seen(rows: [Sized]) -> Seen {
+    let places: Map<gaiap.ledger.Sym, u64> = Map.new()
+    let out: Vec<Sized> = []
+    for row in rows {
+        let at = places.lookup(row.name) ?? out.len()
+        if at == out.len() {
+            places.insert(row.name, at)
+            out.push(Sized { name: row.name, size: 0 })
+        }
+        out[at].size += row.size
+    }
+    largest(out)
+}
+
+pub fn one(name: gaiap.ledger.Sym) -> Seen { if name.is_none() { Seen {} } else { Seen { count: 1, entries: [name] } } }
+
+priv fn largest(rows: [Sized]) -> Seen {
+    let order: Vec<u64> = [at for at in 0..rows.len()]
+    if rows.len() > SHOWN {
+        order.sort_by_key({ at => -rows[at].size })
+        order.truncate(SHOWN)
+        order.sort()
+    }
+    Seen { count: rows.len(), entries: [rows[at].name for at in order] }
+}
+
+pub fn noted<K: std.Eq + std.Hash>(mut own: Map<K, Sum>, move key: K, rank: u64, amount: i64) {
+    let at = own.ensure(key, Sum {})
+    let sums = own.values_view_mut()
+    sums[at].add(rank, amount)
+}
+
+pub fn counted<K: std.Eq + std.Hash>(mut own: Map<K, i64>, move key: K, amount: i64) {
+    let at = own.ensure(key, 0)
+    let sums = own.values_view_mut()
+    sums[at] += amount
+}

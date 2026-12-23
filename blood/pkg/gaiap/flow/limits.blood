@@ -1,0 +1,185 @@
+namespace gaiap.flow
+
+struct Limit { most: i64, spent: i64 = 0, since: Option<u64> = .None, refs: Refs = Refs {} }
+
+@derive(Copy, Eq, Ord)
+struct Deal {
+    rank: u64,
+    item: gaiap.ledger.Sym,
+    bid: bool,
+    job: gaiap.ledger.Sym,
+    place: gaiap.ledger.Sym,
+    units: i64,
+    amount: i64,
+    time: u64,
+}
+
+@derive(Copy, Eq, Hash)
+struct Market { bid: bool, item: gaiap.ledger.Sym, station: gaiap.ledger.Sym }
+
+@derive(Copy)
+struct Offer { price: i64, depth: i64 }
+
+struct Look { at: u64, offers: Vec<Offer> }
+
+@derive(Copy, Eq, Hash)
+struct Better { bid: bool, job: gaiap.ledger.Sym, item: gaiap.ledger.Sym, place: gaiap.ledger.Sym }
+
+fn part_of_whole(cost: i64, part: i64, whole: i64) -> i64 {
+    if cost <= 0 { return 0 }
+    let wide = std.u64.mul_wide(cost.to_u64(), part.to_u64())
+    let (quotient, _) = std.u64.div_rem_wide(wide, whole.to_u64()) catch { std.DivByZero | std.Overflow => return 0 }
+    quotient.to_i64()
+}
+
+priv fn times(a: i64, b: i64) -> i64 fails { gaiap.Refused } {
+    let .Some(out) = (try std.i64.checked_mul(a, b)).ok() else { fail gaiap.refuse("An amount needs more than 64 bits") }
+    out
+}
+
+fn Finder.budgets(mut own: Finder, f: Facts) {
+    let s = f.s
+    let limits: Map<gaiap.ledger.Sym, Limit> = Map.new()
+    let parents: Map<gaiap.ledger.Sym, gaiap.ledger.Sym> = Map.new()
+    for purpose in s.p.purposes {
+        let id = s.find(purpose.id)
+        parents.insert(id, s.find(purpose.parent ?? ""))
+        if s.p.in_force(purpose.id, s.p.period.to, s.p.period.known) is .Some(now) { if now.ceiling is .Some(most) { limits.insert(id, Limit { most }) } }
+    }
+    if limits.is_empty() { return }
+    let purses: Set<gaiap.ledger.Sym> = Set.new()
+    for rank in 0..s.len() {
+        for m in s.entry(rank).moves { for cell in [m.from, m.to] { if s.is(cell, "asset:restricted") { let _ = purses.insert(s.side(cell).at.lot) } } }
+    }
+    for rank in 0..s.len() {
+        let entry = s.entry(rank)
+        for index in 0..entry.moves.len() {
+            let (from, to) = s.real(rank, index)
+            let m = entry.moves[index]
+            let change = (bears(s, to, purses) - bears(s, from, purses)) * m.amount
+            if change == 0 || !pays(s, from) && !pays(s, to) { continue }
+            let id = s.job(entry, m)
+            while !id.is_none() {
+                if limits.index_of_opt(id) is .Some(at) {
+                    let rows = limits.values_view_mut()
+                    rows[at].spent += change
+                    rows[at].refs.note(rank, m.amount)
+                    rows[at].since = if rows[at].spent > rows[at].most { .Some(rows[at].since ?? s.time(rank)) } else { .None }
+                }
+                id = parents.lookup(id) ?? NONE
+            }
+        }
+    }
+    for (id, limit) in limits.entries() {
+        if limit.since.is_some() { own.out.push(Finding { kind: "over-budget", job: id, amount: .Some(limit.spent - limit.most), since: limit.since, seen: limit.refs.seen(s) }) }
+    }
+}
+
+priv fn pays(s: Scope, cell: u32) -> bool {
+    let side = s.side(cell)
+    side.spot == .Purse && !s.is(cell, "asset:restricted") && !s.is(cell, "asset:advance") || side.element == .Register
+}
+
+priv fn bears(s: Scope, cell: u32, purses: Set<gaiap.ledger.Sym>) -> i64 {
+    let side = s.side(cell)
+    let holds = if s.is(cell, "asset:restricted") || s.is(cell, "asset:advance") {
+        true
+    } else if s.is(cell, "memo:committed") {
+        !purses.contains(side.at.lot)
+    } else {
+        side.spot == .Stock || side.spot == .Job || side.spot == .Plant || side.spot == .Right || side.element == .Expense && !side.end.loses()
+    }
+    if holds { 1 } else { 0 }
+}
+
+priv fn looks(s: Scope) -> Map<Market, Vec<Look>> {
+    let out: Map<Market, Vec<Look>> = Map.new()
+    for quote in s.p.quotes {
+        if quote.side == "sold" { continue }
+        let bid = quote.side == "bid"
+        let market = out.ensure(Market { bid, item: s.find(quote.item), station: s.station(s.find(quote.place)) }, [])
+        let rows = out.values_view_mut()
+        let at: u64 = 0
+        while at < rows[market].len() && rows[market][at].at != quote.at { at += 1 }
+        if at == rows[market].len() { rows[market].push(Look { at: quote.at, offers: [] }) }
+        rows[market][at].offers.push(Offer { price: quote.price, depth: quote.depth ?? 0 })
+        rows[market][at].offers.sort_by_key({ offer => if bid { -offer.price } else { offer.price } })
+    }
+    for at in 0..out.len() {
+        let rows = out.values_view_mut()
+        rows[at].sort_by_key({ look => look.at })
+    }
+    out
+}
+
+fn Finder.prices(mut own: Finder, f: Facts) fails { gaiap.Refused } {
+    let s = f.s
+    let looks = looks(s)
+    if looks.is_empty() { return }
+    let better: Map<Better, Sum> = Map.new()
+    for deal in deals(f) {
+        let .Some(market) = looks.index_of_opt(Market { bid: deal.bid, item: deal.item, station: s.station(deal.place) }) else { continue }
+        let rows = looks.values_view_mut()
+        let best: Option<u64> = .None
+        let nearest = s.p.limits.fresh
+        for at in 0..rows[market].len() {
+            let seen = rows[market][at].at
+            let away = std.num.max(seen, deal.time) - std.num.min(seen, deal.time)
+            if away < nearest || away == nearest && best.is_none() {
+                nearest = away
+                best = .Some(at)
+            }
+        }
+        let .Some(at) = best else { continue }
+        let left = rows[market][at].offers.clone()
+        let (units, worth) = (0i64, 0i64)
+        for i in 0..left.len() {
+            let part = std.num.min(deal.units - units, left[i].depth)
+            left[i].depth -= part
+            units += part
+            worth = gaiap.tally.sum(worth, times(left[i].price, part)?)?
+        }
+        let gain = (worth - part_of_whole(deal.amount, units, deal.units)) * (if deal.bid { 1 } else { -1 })
+        if gain >= 0 { rows[market][at].offers = left }
+        if gain > 0 { noted(mut better, Better { bid: deal.bid, job: deal.job, item: deal.item, place: deal.place }, deal.rank, gain) }
+    }
+    for (key, sum) in better.entries() {
+        own.out.push(Finding {
+            kind: if key.bid { "better-bid" } else { "cheaper-source" },
+            job: key.job,
+            item: key.item,
+            place: key.place,
+            amount: .Some(sum.amount),
+            since: .Some(s.time(sum.refs.first())),
+            seen: sum.refs.seen(s),
+        })
+    }
+}
+
+priv fn deals(f: Facts) -> Vec<Deal> {
+    let s = f.s
+    let out: Vec<Deal> = []
+    for rank in s.start..s.len() {
+        let entry = s.entry(rank)
+        let sales: Map<gaiap.ledger.Sym, Deal> = Map.new()
+        for index in 0..entry.moves.len() {
+            let m = entry.moves[index]
+            let (from, to) = s.real(rank, index)
+            let kind = s.side(to).kind
+            if !s.is(from, "revenue:goods") && (!s.is(to, "out:sold") || kind != .Goods) { continue }
+            let item = s.side(from).item
+            let sale = sales.lookup(item) ?? Deal { rank, item, bid: true, job: s.job(entry, m), place: s.place(entry, from), units: 0, amount: 0, time: s.time(rank) }
+            if kind == .Money { sale.amount += m.amount } else { sale.units += m.amount }
+            sales.insert(item, sale)
+        }
+        for sale in sales.values() { if sale.units > 0 && sale.amount > 0 { out.push(sale) } }
+    }
+    for batch in f.labels.batches {
+        if batch.out.units <= 0 || !s.inside(batch.rank) { continue }
+        let .Some(work) = s.works.lookup(batch.lot) else { continue }
+        if work.ended is .Some(ended) { if ended <= s.p.period.from { continue } }
+        out.push(Deal { rank: batch.rank, item: batch.item, bid: false, job: work.job, place: batch.place, units: batch.out.units, amount: batch.out.cost, time: s.time(batch.rank) })
+    }
+    out.sort()
+    out
+}

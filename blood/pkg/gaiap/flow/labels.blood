@@ -1,0 +1,476 @@
+namespace gaiap.flow
+
+@derive(Copy, Eq, Hash)
+pub struct Label { pub origin: u32, pub owner: gaiap.ledger.Sym, pub batch: u32 }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Origin {
+    pub unit: gaiap.ledger.Sym,
+    pub source: gaiap.ledger.Sym,
+    pub what: gaiap.ledger.Sym,
+    pub place: gaiap.ledger.Sym,
+    pub job: gaiap.ledger.Sym,
+    pub party: gaiap.ledger.Sym,
+}
+
+pub struct Source { pub origin: Origin, pub opening: i64 = 0, pub added: Sum = Sum {} }
+
+@derive(Copy, Eq, Hash)
+pub struct Way {
+    pub unit: gaiap.ledger.Sym,
+    pub end: End,
+    pub name: gaiap.ledger.Sym,
+    pub what: gaiap.ledger.Sym,
+    pub item: gaiap.ledger.Sym,
+    pub place: gaiap.ledger.Sym,
+    pub lot: gaiap.ledger.Sym,
+    pub job: gaiap.ledger.Sym,
+}
+
+@derive(Copy, Eq, Hash)
+pub struct Ending { pub origin: u32, pub way: Way }
+
+@derive(Copy, Eq, Ord)
+pub struct Amounts { pub units: i64 = 0, pub unpriced: i64 = 0, pub cost: i64 = 0 }
+
+pub struct Load { pub part: Amounts = Amounts {}, pub refs: Refs = Refs {} }
+
+@derive(Copy)
+pub struct Fates {
+    pub sold: Amounts = Amounts {},
+    pub used: Amounts = Amounts {},
+    pub passed: Amounts = Amounts {},
+    pub lost: Amounts = Amounts {},
+    pub missing: Amounts = Amounts {},
+    pub held: Amounts = Amounts {},
+}
+
+@derive(Copy)
+pub struct Batch {
+    pub lot: gaiap.ledger.Sym,
+    pub item: gaiap.ledger.Sym,
+    pub place: gaiap.ledger.Sym,
+    pub out: Amounts = Amounts {},
+    pub went: Fates = Fates {},
+    pub received: i64 = 0,
+    pub rank: u64 = 0,
+}
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Group { Received, Costs, Lost }
+
+@derive(Copy, Eq, Hash)
+pub struct Booked { pub unit: gaiap.ledger.Sym, pub job: gaiap.ledger.Sym, pub class: u64, pub what: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Hole {
+    pub at: u64,
+    pub job: gaiap.ledger.Sym,
+    pub place: gaiap.ledger.Sym,
+    pub lot: gaiap.ledger.Sym,
+    pub item: gaiap.ledger.Sym,
+    pub goods: bool,
+    pub missing: bool,
+}
+
+@derive(Copy, Eq, Hash)
+pub struct Bill { pub lot: gaiap.ledger.Sym, pub group: Group, pub named: Named, pub place: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Hash)
+pub struct Took { pub lot: gaiap.ledger.Sym, pub item: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym, pub how: gaiap.ledger.Sym, pub from: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Pass { pub from: gaiap.ledger.Sym, pub to: gaiap.ledger.Sym, pub item: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Hash)
+pub struct Over { pub unit: gaiap.ledger.Sym, pub out: bool, pub job: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Hash)
+pub struct Rests { pub job: gaiap.ledger.Sym, pub spot: Spot }
+
+@derive(Copy, Eq, Hash)
+struct Laid { lot: gaiap.ledger.Sym, item: gaiap.ledger.Sym, place: gaiap.ledger.Sym }
+
+@derive(Copy)
+struct Sale { item: gaiap.ledger.Sym, share: Share }
+
+@derive(Copy)
+pub struct Strand { pub old: u32, pub new: u32, pub amount: i64 }
+
+pub struct Turned { pub step: Step, pub strands: Vec<Strand>, pub born: Share, pub filled: Vec<Share> }
+
+@derive(Copy)
+struct Turn {
+    job: gaiap.ledger.Sym,
+    lot: gaiap.ledger.Sym,
+    within: gaiap.ledger.Sym,
+    leaves: gaiap.ledger.Sym,
+    was: Option<End>,
+    end: Option<End>,
+    kind: Kind,
+    gives: gaiap.ledger.Sym,
+    gets: gaiap.ledger.Sym,
+    takes: gaiap.ledger.Sym,
+    lands: gaiap.ledger.Sym,
+}
+
+@derive(Copy)
+struct Held { tank: u64, share: Share }
+
+const NOTHING: Share = Share { colour: 0xffff_ffff, amount: 0 }
+
+pub struct Labels {
+    labels: Vec<Label> = [],
+    colours: Map<Label, u32>,
+    born: Map<Origin, u32>,
+    placed: Map<Laid, u32>,
+    sales: Map<u64, Vec<Sale>>,
+    taping: bool,
+    short: Share = NOTHING,
+    pub tape: Vec<Turned> = [],
+    pub origins: Vec<Source> = [],
+    pub ends: Map<Ending, Sum>,
+    pub books: Map<Booked, Sum>,
+    pub over: Map<Over, Sum>,
+    pub holes: Map<Hole, Load>,
+    pub older: i64 = 0,
+    pub handed: Map<Pass, Load>,
+    pub batches: Vec<Batch>,
+    pub loads: Map<Took, Load>,
+    pub bills: Map<Bill, Sum>,
+    pub before: Map<gaiap.ledger.Sym, i64>,
+    pub after: Map<Rests, i64>,
+    pub last: Vec<u64>,
+}
+
+pub fn labels(t: Tanks, taping: bool) -> Labels {
+    Labels {
+        colours: Map.new(),
+        born: Map.new(),
+        placed: Map.new(),
+        sales: Map.new(),
+        taping,
+        ends: Map.new(),
+        books: Map.new(),
+        over: Map.new(),
+        holes: Map.new(),
+        handed: Map.new(),
+        batches: [Batch { lot: NONE, item: NONE, place: NONE }],
+        loads: Map.new(),
+        bills: Map.new(),
+        before: Map.new(),
+        after: Map.new(),
+        last: Vec.filled(t.keys.len(), 0),
+    }
+}
+
+pub fn Amounts.add(mut own: Amounts, kind: Kind, amount: i64) {
+    match kind {
+        .Money => own.cost += amount,
+        .Goods => own.units += amount,
+        _ => own.unpriced += amount,
+    }
+}
+
+priv fn loaded<K: std.Eq + std.Hash>(mut own: Map<K, Load>, move key: K, rank: u64, kind: Kind, amount: i64) {
+    let at = own.ensure(key, Load {})
+    let loads = own.values_view_mut()
+    loads[at].part.add(kind, amount)
+    loads[at].refs.note(rank, amount)
+}
+
+priv fn Fates.add(mut own: Fates, end: End, kind: Kind, amount: i64) {
+    match end {
+        .Sold => own.sold.add(kind, amount),
+        .Lost | .Wasted => own.lost.add(kind, amount),
+        .Unexplained => own.missing.add(kind, amount),
+        .Returned => own.passed.add(kind, amount),
+        .Held => own.held.add(kind, amount),
+        _ => own.used.add(kind, amount),
+    }
+}
+
+pub fn Labels.label(own: Labels, colour: u32) -> Label { own.labels[colour.to_u64()] }
+
+pub fn Labels.origin(own: Labels, colour: u32) -> Origin { own.origins[own.label(colour).origin.to_u64()].origin }
+
+pub fn Labels.who(own: Labels, s: Scope, t: Tanks, step: Step) -> (gaiap.ledger.Sym, gaiap.ledger.Sym) {
+    if t.end(step.to) == .Some(.Unexplained) { return (NONE, NONE) }
+    let entry = s.entry(step.rank)
+    let m = entry.moves[step.index]
+    (s.job(entry, m), s.lot(entry, m))
+}
+
+pub fn Labels.first(own: Labels, colour: u32, job: gaiap.ledger.Sym, lot: gaiap.ledger.Sym) -> u64 {
+    let label = own.label(colour)
+    if !lot.is_none() && own.batches[label.batch.to_u64()].lot == lot { 0 } else if !job.is_none() && label.owner == job { 1 } else { 2 }
+}
+
+pub fn Labels.paint(mut own: Labels, s: Scope, t: Tanks, step: Step, parts: Vec<Share>) -> Vec<Share> fails { gaiap.Refused } {
+    let turn = turn(s, t, step)
+    let born = std.mem.replace(mut own.short, NOTHING)
+    if step.from == NO { born = Share { colour: own.birth(s, step, turn), amount: step.amount } }
+    own.touch(step)
+    let stays = match turn.end {
+        .None => turn.job.is_none(),
+        .Some(end) => if end == .Lost || end == .Wasted || end == .Returned { turn.job.is_none() } else { end == .Unexplained },
+    }
+    let out: Vec<Share> = []
+    let strands: Vec<Strand> = []
+    for at in 0..if step.from == NO { 1 } else { parts.len() } {
+        let share = if step.from == NO { born } else { parts[at] }
+        let old = own.label(share.colour)
+        let owner = if stays { old.owner } else { turn.job }
+        let new = Label { origin: old.origin, owner, batch: own.batch(step, turn, old, owner) }
+        own.tell(s, t, step, turn, old, new, share.amount)
+        let next = own.colour(new)
+        plus(mut out, next, share.amount)
+        if own.taping { strands.push(Strand { old: share.colour, new: next, amount: share.amount }) }
+    }
+    if own.taping { own.tape.push(Turned { step, strands, born, filled: [] }) }
+    out
+}
+
+pub fn Labels.missing(mut own: Labels, s: Scope, t: Tanks, step: Step, short: i64) -> u32 {
+    let key = t.key(step.from)
+    let (job, _) = own.who(s, t, step)
+    let what = if key.item.is_none() { s.side(s.move_at(step.rank, step.index).from).named.name } else { key.item }
+    let added = if t.end(step.from).is_some() { 0 } else { short }
+    let colour = own.arise(s, step, Origin { unit: key.unit, source: s.find("overdrawn"), what, place: key.place, job, party: NONE }, added)
+    own.short = Share { colour, amount: short }
+    own.lack(s, step, false, job, added)
+    colour
+}
+
+priv fn Labels.lack(mut own: Labels, s: Scope, step: Step, out: bool, job: gaiap.ledger.Sym, amount: i64) {
+    let side = s.side(s.move_at(step.rank, step.index).to)
+    if s.inside(step.rank) && side.kind == .Goods { noted(mut own.over, Over { unit: side.unit, out, job }, step.rank, amount) }
+}
+
+pub fn Labels.filled(mut own: Labels, s: Scope, t: Tanks, step: Step, parts: [Share]) {
+    if own.taping { own.tape[own.tape.len() - 1].filled = parts.to_vec() }
+    let kind = s.side(s.move_at(step.rank, step.index).to).kind
+    for part in parts {
+        let label = own.label(part.colour)
+        own.batches[label.batch.to_u64()].went.passed.add(kind, part.amount)
+        own.lack(s, step, true, label.owner, part.amount)
+        if !s.inside(step.rank) { continue }
+        noted(mut own.ends, Ending { origin: label.origin, way: Way { end: .Overdrawn, ..way(s, t, step.to, label.owner) } }, step.rank, part.amount)
+    }
+}
+
+pub fn Labels.open(mut own: Labels, t: Tanks, pots: [Pot]) {
+    for held in held(t, pots) {
+        let label = own.label(held.share.colour)
+        own.origins[label.origin.to_u64()].opening += held.share.amount
+        if t.keys[held.tank].spot != .Goods { counted(mut own.before, label.owner, held.share.amount) }
+    }
+}
+
+pub fn Labels.close(mut own: Labels, s: Scope, t: Tanks, pots: [Pot]) {
+    for held in held(t, pots) {
+        let label = own.label(held.share.colour)
+        let key = t.keys[held.tank]
+        let size = held.share.amount
+        let at = own.ends.ensure(Ending { origin: label.origin, way: rests(s, t, held.tank.to_u32(), label.owner) }, Sum {})
+        let ends = own.ends.values_view_mut()
+        ends[at].amount += size
+        let unit = s.text(key.unit)
+        let kind = if unit == "cr" { Kind.Money } else if unit.starts_with("item:") { Kind.Goods } else { Kind.Blank }
+        own.batches[label.batch.to_u64()].went.held.add(kind, size)
+        if kind == .Money { counted(mut own.after, Rests { job: label.owner, spot: key.spot }, size) }
+    }
+}
+
+priv fn turn(s: Scope, t: Tanks, step: Step) -> Turn {
+    let entry = s.entry(step.rank)
+    let m = entry.moves[step.index]
+    let end = t.end(step.to)
+    let was = t.end(step.from)
+    Turn {
+        job: s.job(entry, m),
+        lot: s.lot(entry, m),
+        within: if end.is_some() { NONE } else { s.work(t.key(step.to).lot) },
+        leaves: if was.is_some() { NONE } else { s.work(t.key(step.from).lot) },
+        was: if step.from == NO { .None } else { was },
+        end,
+        kind: s.side(m.to).kind,
+        gives: s.side(m.from).item,
+        gets: s.side(m.to).item,
+        takes: s.place(entry, m.from),
+        lands: s.place(entry, m.to),
+    }
+}
+
+priv fn Labels.birth(mut own: Labels, s: Scope, step: Step, turn: Turn) -> u32 {
+    let entry = s.entry(step.rank)
+    let m = entry.moves[step.index]
+    let what = if turn.gets.is_none() { s.side(m.to).named.name } else { turn.gets }
+    own.arise(s, step, Origin { unit: s.side(m.to).unit, source: how(s, step), what, place: turn.lands, job: turn.job, party: s.near(entry, m).party }, step.amount)
+}
+
+pub fn how(s: Scope, step: Step) -> gaiap.ledger.Sym {
+    let (from, to) = s.real(step.rank, step.index)
+    if s.side(from).spot != .Purse { return s.roles[s.side(from).class].line }
+    let spot = s.side(to).spot
+    if spot == .Stock || spot == .Plant || spot == .Right { s.find("bought") } else { s.find("paid") }
+}
+
+priv fn Labels.arise(mut own: Labels, s: Scope, step: Step, origin: Origin, amount: i64) -> u32 {
+    let at = own.born.lookup(origin) ?? own.origins.len().to_u32()
+    if at.to_u64() == own.origins.len() {
+        own.born.insert(origin, at)
+        own.origins.push(Source { origin })
+    }
+    if s.inside(step.rank) { own.origins[at.to_u64()].added.add(step.rank, amount) }
+    own.colour(Label { origin: at, owner: origin.job, batch: 0 })
+}
+
+priv fn Labels.colour(mut own: Labels, label: Label) -> u32 {
+    if own.colours.lookup(label) is .Some(at) { return at }
+    let at = own.labels.len().to_u32()
+    own.colours.insert(label, at)
+    own.labels.push(label)
+    at
+}
+
+priv fn Labels.lay(mut own: Labels, lot: gaiap.ledger.Sym, item: gaiap.ledger.Sym, place: gaiap.ledger.Sym) -> u32 {
+    let key = Laid { lot, item, place }
+    if own.placed.lookup(key) is .Some(at) { return at }
+    let at = own.batches.len().to_u32()
+    own.placed.insert(key, at)
+    own.batches.push(Batch { lot, item, place })
+    at
+}
+
+priv fn Labels.batch(mut own: Labels, step: Step, turn: Turn, old: Label, owner: gaiap.ledger.Sym) -> u32 {
+    let .Some(end) = turn.end else {
+        if !turn.within.is_none() { return own.lay(turn.within, NONE, NONE) }
+        if !turn.lot.is_none() && (step.from == NO || turn.leaves == turn.lot) { return own.lay(turn.lot, turn.gets, turn.lands) }
+        return if owner == old.owner { old.batch } else { 0 }
+    }
+    if old.batch != 0 && (end == .Sold || end == .Returned || end.loses()) {
+        let batch = own.batches[old.batch.to_u64()]
+        return if batch.item.is_none() { own.lay(batch.lot, turn.gives, turn.takes) } else { old.batch }
+    }
+    if turn.lot.is_none() { 0 } else { own.lay(turn.lot, NONE, NONE) }
+}
+
+priv fn Labels.sell(mut own: Labels, step: Step, item: gaiap.ledger.Sym, batch: u32, amount: i64) {
+    own.sales.push_entry(step.rank, Sale { item, share: Share { colour: batch, amount } })
+}
+
+priv fn Labels.tell(mut own: Labels, s: Scope, t: Tanks, step: Step, turn: Turn, old: Label, new: Label, amount: i64) {
+    let kind = turn.kind
+    if turn.end == .Some(.Unexplained) || turn.was == .Some(.Unexplained) { own.gape(s, step.rank, step.index, .Some(old.owner), amount) }
+    if turn.was is .Some(was) {
+        own.batches[old.batch.to_u64()].went.add(was, kind, -amount)
+        if was == .Sold && kind == .Goods { own.sell(step, turn.gives, old.batch, amount) }
+        own.tally(s, t, step, step.from, old, -amount)
+    }
+    if old.batch != new.batch { own.pass(s, step, turn, old, new, amount) }
+    if old.owner != new.owner && s.inside(step.rank) {
+        loaded(mut own.handed, Pass { from: old.owner, to: new.owner, item: turn.gives, place: turn.takes }, step.rank, kind, amount)
+    }
+    let .Some(end) = turn.end else { return }
+    own.batches[new.batch.to_u64()].went.add(end, kind, amount)
+    if end == .Sold && kind == .Goods { own.sell(step, turn.gives, new.batch, amount) }
+    own.tally(s, t, step, step.to, new, amount)
+    if (end == .Lost || end == .Wasted) && kind == .Money {
+        let lot = own.batches[new.batch.to_u64()].lot
+        noted(mut own.bills, Bill { lot, group: .Lost, named: s.side(s.move_at(step.rank, step.index).to).named, place: turn.lands }, step.rank, amount)
+    }
+}
+
+priv fn Labels.pass(mut own: Labels, s: Scope, step: Step, turn: Turn, old: Label, new: Label, size: i64) {
+    let left = own.batches[old.batch.to_u64()]
+    let open = own.batches[new.batch.to_u64()]
+    if !open.item.is_none() {
+        own.batches[new.batch.to_u64()].out.add(turn.kind, size)
+        own.batches[new.batch.to_u64()].rank = std.num.max(open.rank, step.rank)
+    }
+    if left.lot == open.lot && left.item.is_none() { return }
+    own.batches[old.batch.to_u64()].went.passed.add(turn.kind, size)
+    if open.lot.is_none() { return }
+    let to = s.side(s.move_at(step.rank, step.index).to)
+    let item = if step.from != NO { turn.gives } else if to.spot == .End { NONE } else { turn.gets }
+    if item.is_none() && turn.kind == .Money {
+        noted(mut own.bills, Bill { lot: open.lot, group: .Costs, named: to.named, place: turn.lands }, step.rank, size)
+        return
+    }
+    let outside = step.from == NO
+    let took = Took { lot: open.lot, item, place: if outside { turn.lands } else { turn.takes }, how: if outside { how(s, step) } else { s.find("stock") }, from: old.owner }
+    loaded(mut own.loads, took, step.rank, turn.kind, size)
+}
+
+priv fn Labels.tally(mut own: Labels, s: Scope, t: Tanks, step: Step, tank: u32, label: Label, size: i64) {
+    let way = if tank == NO { way_out(s, step, label.owner) } else { way(s, t, tank, label.owner) }
+    if s.inside(step.rank) { noted(mut own.ends, Ending { origin: label.origin, way }, step.rank, size) }
+    if tank == NO { return }
+    let key = t.key(tank)
+    let item = if s.roles[key.class].element == .Out { NONE } else { key.item }
+    own.book(s, step.rank, Booked { unit: key.unit, job: label.owner, class: key.class, what: s.names(key.class, key.detail, item).what }, size)
+}
+
+fn Labels.book(mut own: Labels, s: Scope, rank: u64, line: Booked, size: i64) {
+    if s.inside(rank) { noted(mut own.books, line, rank, size) }
+}
+
+fn Labels.gape(mut own: Labels, s: Scope, rank: u64, index: u64, owner: Option<gaiap.ledger.Sym>, amount: i64) {
+    let .Some(gap) = s.gap(rank, index) else { return }
+    let kind = s.side(gap.m.to).kind
+    let size = if gap.back { -amount } else { amount }
+    let at: Option<u64> = .None
+    if gap.root is .Some(root) { if s.inside(root.rank) { at = .Some(root.rank) } }
+    let .Some(at) = at else {
+        if kind == .Money && s.inside(rank) { own.older += if gap.missing { -size } else { size } }
+        return
+    }
+    let entry = s.entry(at)
+    let known = if gap.missing { gap.m.from } else { gap.m.to }
+    let side = s.side(known)
+    let goods = kind != .Money || side.spot == .Stock || side.spot == .Job || side.spot == .Plant
+    let hole = Hole {
+        at,
+        job: owner ?? s.job(entry, gap.m),
+        place: s.place(entry, known),
+        lot: side.at.lot,
+        item: s.side(gap.m.from).item.or(s.side(gap.m.to).item),
+        goods,
+        missing: gap.missing,
+    }
+    loaded(mut own.holes, hole, rank, kind, size)
+}
+
+priv fn Labels.touch(mut own: Labels, step: Step) {
+    if step.fresh { own.last[step.to.to_u64()] = step.rank }
+    if step.from != NO { own.last[step.from.to_u64()] = step.rank }
+}
+
+pub fn way(s: Scope, t: Tanks, tank: u32, job: gaiap.ledger.Sym) -> Way {
+    let key = t.key(tank)
+    let named = s.names(key.class, key.detail, key.item)
+    Way { unit: key.unit, end: t.end(tank) ?? .Held, name: named.name, what: named.what, item: key.item, place: NONE, lot: NONE, job }
+}
+
+pub fn rests(s: Scope, t: Tanks, tank: u32, job: gaiap.ledger.Sym) -> Way {
+    let way = way(s, t, tank, job)
+    if way.end == .Held { Way { place: t.key(tank).place, lot: t.key(tank).lot, ..way } } else { way }
+}
+
+pub fn way_out(s: Scope, step: Step, job: gaiap.ledger.Sym) -> Way {
+    let m = s.move_at(step.rank, step.index)
+    let to = s.side(m.to)
+    let item = s.side(m.from).item
+    let named = s.names(to.class, to.detail, item)
+    Way { unit: to.unit, end: .Returned, name: named.name, what: named.what, item, place: NONE, lot: NONE, job }
+}
+
+priv fn held(t: Tanks, pots: [Pot]) -> Vec<Held> {
+    let out: Vec<Held> = []
+    for tank in 0..pots.len() {
+        if t.keys[tank].spot == .End { continue }
+        for share in pots[tank].parts { out.push(Held { tank, share }) }
+    }
+    out
+}

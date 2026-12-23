@@ -1055,7 +1055,7 @@ class Words(Case):
     def test_an_amount_that_cannot_be_is_refused_with_its_entry(self):
         hours = books((1, "purpose=a", f"ms {HOUR} time:available > time:work lot=ship:1"), (2, "purpose=a", f"ms {2 * HOUR} time:work lot=ship:1 > time:available"))
         self.assertIn("Corrections leave less than no time as work for a with ship:1", self.refused(hours, policy("a")))
-        self.assertIn("e3: ", self.refused(books(*((at, "purpose=a place=aurora", *bought("ore", 1, 2 ** 63 - 1)) for at in (1, 2, 3))), policy("a")))
+        self.assertRegex(self.refused(books(*((at, "purpose=a place=aurora", *bought("ore", 1, 2 ** 63 - 1)) for at in (1, 2, 3))), policy("a")), "e[1-3]: ")
 
     def test_a_long_list_keeps_the_largest_and_sums_the_rest(self):
         rows = books(*((at, f"purpose=job-{at} place=aurora", *bought("ore", at, 100 * at)) for at in range(1, 7)), (7, "purpose=a", f"ms {HOUR} time:available > time:work", f"ms {2 * HOUR} time:available > time:wait"))

@@ -1,0 +1,70 @@
+namespace gaiap.flow
+
+@derive(Copy, Eq)
+enum Part { Found, Missing, Made, Piece, Other }
+
+@derive(Copy, Eq, Ord)
+enum When { Now, InCircle, BeforeItsParts, Found, Overdrawn, Missing, InEmptyCircle }
+
+@derive(Copy)
+struct Waiting { step: Step, part: Part }
+
+pub struct Tick { waiting: Vec<Waiting>, coming: Vec<u64>, parts: Vec<u64> }
+
+pub fn tick(s: Scope, t: Tanks) -> Tick { Tick { waiting: [], coming: Vec.filled(t.keys.len(), 0), parts: Vec.filled(s.len(), 0) } }
+
+pub fn Tick.fill(mut own: Tick, s: Scope, t: Tanks, first: u64, next: u64) {
+    for back in 0..next - first {
+        let rank = next - 1 - back
+        let moves = s.entry(rank).moves
+        for behind in 0..moves.len() {
+            let index = moves.len() - 1 - behind
+            let (from, to) = t.pair(s, rank, index)
+            if from == to { continue }
+            let part = part_of(s, rank, index)
+            if to != NO && part != .Found { own.coming[to.to_u64()] += 1 }
+            if part == .Piece { own.parts[rank] += 1 }
+            own.waiting.push(Waiting { step: Step { rank, index, from, to, amount: moves[index].amount, fresh: false }, part })
+        }
+    }
+}
+
+pub fn Tick.next(mut own: Tick, pots: [Pot]) -> Option<Step> {
+    if own.waiting.is_empty() { return .None }
+    let best = own.waiting.len() - 1
+    let least = own.when(own.waiting[best], pots)
+    let at = best
+    while at > 0 && least != .Now {
+        at -= 1
+        let when = own.when(own.waiting[at], pots)
+        if when < least {
+            least = when
+            best = at
+        }
+    }
+    let .Some(taken) = own.waiting.try_remove(best) else { return .None }
+    let step = taken.step
+    if step.to != NO && taken.part != .Found { own.coming[step.to.to_u64()] -= 1 }
+    if taken.part == .Piece { own.parts[step.rank] -= 1 }
+    .Some(step)
+}
+
+priv fn Tick.when(own: Tick, one: Waiting, pots: [Pot]) -> When {
+    let from = one.step.from.to_u64()
+    let there = one.step.from == NO || pots[from].total >= one.step.amount
+    let more = one.step.from != NO && own.coming[from] > 0
+    match one.part {
+        .Found => .Found,
+        .Missing => .Missing,
+        .Made if own.parts[one.step.rank] > 0 => .BeforeItsParts,
+        _ => if there { if more { .InCircle } else { .Now } } else if more { .InEmptyCircle } else { .Overdrawn },
+    }
+}
+
+priv fn part_of(s: Scope, rank: u64, index: u64) -> Part {
+    let m = s.move_at(rank, index)
+    if s.gap(rank, index) is .Some(gap) {
+        if !gap.back { return if gap.missing { .Missing } else { .Found } }
+    }
+    if s.is(m.from, "in:made") { .Made } else if s.side(m.to).end == .MadeInto { .Piece } else { .Other }
+}

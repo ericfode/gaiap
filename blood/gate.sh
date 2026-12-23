@@ -23,7 +23,7 @@ blood build gaiap_program.main -o "$scratch/gaiap-first"
 python3 tests/conformance.py "$scratch/gaiap-first"
 python3 tests/operations.py "$scratch/gaiap-first"
 blood build gaiap_main.main -o "$scratch/gaiap"
-for name in journal book value close; do
+for name in journal book value close flow; do
   (cd .. && PATH="$scratch:$PATH" python3 -B "tests/$name.py" "$scratch/gaiap")
 done
 

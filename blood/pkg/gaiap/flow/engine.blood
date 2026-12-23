@@ -1,0 +1,127 @@
+namespace gaiap.flow
+
+pub const NO: u32 = 0xffff_ffff
+
+@derive(Copy, Eq, Hash)
+pub struct Key {
+    pub spot: Spot,
+    pub class: u64,
+    pub unit: gaiap.ledger.Sym,
+    pub detail: gaiap.ledger.Sym,
+    pub item: gaiap.ledger.Sym,
+    pub place: gaiap.ledger.Sym,
+    pub lot: gaiap.ledger.Sym,
+    pub job: gaiap.ledger.Sym,
+    pub party: gaiap.ledger.Sym,
+}
+
+pub struct Tanks { pub keys: Vec<Key>, of: Vec<u32>, gaps: Vec<u32> }
+
+@derive(Copy)
+pub struct Step { pub rank: u64, pub index: u64, pub from: u32, pub to: u32, pub amount: i64, pub fresh: bool }
+
+pub fn tanks(s: Scope) -> Tanks {
+    let seen: Map<Key, u32> = Map.new()
+    let own = Tanks { keys: [], of: [], gaps: Vec.filled(s.gaps.len(), NO) }
+    for at in 0..s.sides.len() {
+        let .Some(key) = key(s, at.to_u32()) else {
+            own.of.push(NO)
+            continue
+        }
+        let tank = seen.lookup(key) ?? own.keys.len().to_u32()
+        if tank.to_u64() == own.keys.len() {
+            own.keys.push(key)
+            seen.insert(key, tank)
+        }
+        own.of.push(tank)
+    }
+    for at in 0..s.gaps.len() {
+        let gap = s.gaps[at]
+        if !gap.missing { continue }
+        let side = s.side(gap.m.to)
+        if own.of[gap.m.from.to_u64()] == NO && side.element != .Out { continue }
+        let class = if side.element == .In { base("out:missing") } else { side.class }
+        own.gaps[at] = own.keys.len().to_u32()
+        own.keys.push(Key { spot: .End, class, unit: side.unit, detail: side.detail, item: side.item, place: NONE, lot: NONE, job: NONE, party: NONE })
+    }
+    own
+}
+
+pub fn Tanks.pair(own: Tanks, s: Scope, rank: u64, index: u64) -> (u32, u32) {
+    let m = s.move_at(rank, index)
+    let (from, to) = (own.of[m.from.to_u64()], own.of[m.to.to_u64()])
+    let .Some(gap) = s.gap(rank, index) else { return (from, to) }
+    if !gap.missing { return (from, to) }
+    let tank = NO
+    if gap.root is .Some(root) {
+        let at = s.gap_number(root)
+        if at is .Some(at) { tank = own.gaps[at] }
+    }
+    if gap.back { (tank, to) } else { (from, tank) }
+}
+
+pub fn Tanks.key(own: Tanks, tank: u32) -> Key { own.keys[tank.to_u64()] }
+
+pub fn Tanks.end(own: Tanks, tank: u32) -> Option<End> {
+    if tank == NO { return .Some(.Returned) }
+    let key = own.key(tank)
+    if key.spot == .End { .Some(end_of(gaiap.ledger.CHART[key.class])) } else { .None }
+}
+
+priv fn key(s: Scope, at: u32) -> Option<Key> {
+    let side = s.side(at)
+    let bare = Key { spot: side.spot, class: side.class, unit: side.unit, detail: side.detail, item: side.item, place: side.at.place, lot: side.at.lot, job: NONE, party: side.at.party }
+    match side.spot {
+        .Stock => .Some(Key { detail: NONE, ..bare }),
+        .Goods => .Some(if s.pooled(at) { Key { class: base("held:free"), detail: NONE, lot: NONE, party: NONE, ..bare } } else { bare }),
+        .Plant | .Job | .Right => .Some(bare),
+        .End => .Some(Key { place: NONE, lot: NONE, party: NONE, job: side.at.purpose, ..bare }),
+        .Outside | .Purse | .Gap | .Beside => .None,
+    }
+}
+
+priv fn base(code: str) -> u64 {
+    for at in 0..gaiap.ledger.CHART.len() { if gaiap.ledger.CHART[at].code == code { return at } }
+    0
+}
+
+pub fn run(s: Scope, t: Tanks, mut labels: Labels) -> Vec<Pot> fails { gaiap.Refused } {
+    let pots: Vec<Pot> = [Pot {} for _ in t.keys]
+    let tick = tick(s, t)
+    let first: u64 = 0
+    while first < s.len() {
+        if first == s.start { labels.open(t, pots) }
+        let next = first + 1
+        while next < s.len() && s.time(next) == s.time(first) { next += 1 }
+        tick.fill(s, t, first, next)
+        while tick.next(pots) is .Some(step) {
+            taken(s, t, mut labels, mut pots, step) catch { gaiap.Refused { why } => fail gaiap.refuse("${s.text(s.id(step.rank))}: $why") }
+        }
+        for rank in first..next {
+            labels.settle(s, t, rank) catch { gaiap.Refused { why } => fail gaiap.refuse("${s.text(s.id(rank))}: $why") }
+        }
+        first = next
+    }
+    if s.start == s.len() { labels.open(t, pots) }
+    labels.close(s, t, pots)
+    pots
+}
+
+priv fn taken(s: Scope, t: Tanks, mut labels: Labels, mut pots: Vec<Pot>, next: Step) fails { gaiap.Refused } {
+    let step = Step { fresh: next.to != NO && pots[next.to.to_u64()].total == 0, ..next }
+    let parts: Vec<Share> = []
+    if step.from != NO {
+        let from = step.from.to_u64()
+        let (job, lot) = labels.who(s, t, step)
+        parts = pots[from].take(std.num.min(pots[from].total, step.amount), { colour => labels.first(colour, job, lot) })?
+        let short = step.amount - sum(parts)
+        if short > 0 {
+            if t.end(step.from).is_none() { pots[from].hole += short }
+            plus(mut parts, labels.missing(s, t, step, short), short)
+        }
+    }
+    let painted = labels.paint(s, t, step, parts)?
+    if step.to == NO { return }
+    let filled = pots[step.to.to_u64()].put(painted)?
+    labels.filled(s, t, step, filled)
+}

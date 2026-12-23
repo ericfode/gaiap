@@ -1,0 +1,362 @@
+namespace gaiap.flow
+
+pub enum Ask { Entry(u64), From(u32), To(End, Option<gaiap.ledger.Sym>) }
+
+@derive(Copy, Eq, Hash)
+struct Spots { tank: u32, colour: u32 }
+
+@derive(Copy, Eq)
+struct Mine { asked: i64 = 0, all: i64 = 0 }
+
+@derive(Copy, Eq, Ord, Hash)
+struct Began { rank: u64, origin: u32 }
+
+@derive(Copy, Eq, Hash)
+struct Flows { named: Named, place: gaiap.ledger.Sym, lot: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Hash)
+struct Told { rank: u64, unit: gaiap.ledger.Sym, job: gaiap.ledger.Sym, from: Flows, to: Flows }
+
+@derive(Copy)
+struct Leg { told: Told, amount: i64 = 0, of: i64 = 0 }
+
+@derive(Copy)
+struct Origins { began: Began, amount: i64 }
+
+@derive(Copy)
+struct Sales { of: i64 = 0, received: i64 = 0 }
+
+struct Trail {
+    starts: std.BTreeMap<Began, i64>,
+    back: std.BTreeMap<u64, i64>,
+    ahead: std.BTreeMap<u64, i64>,
+    ends: Map<Way, Sum>,
+}
+
+pub fn traced(f: Facts, ask: Ask, words: [(str, str)], most: u64) -> gaiap.wire.J fails { gaiap.Refused } {
+    let trail = Trail { starts: std.BTreeMap.new(), back: std.BTreeMap.new(), ahead: std.BTreeMap.new(), ends: Map.new() }
+    let entry: gaiap.wire.J = .Null
+    match ask {
+        .Entry(rank) => {
+            trail.look_back(f, ask)?
+            trail.look_ahead(f, rank)?
+            entry = entry_row(f, rank)
+        }
+        .From(origin) => trail.follow(f, origin),
+        .To(end, job) => {
+            trail.look_back(f, ask)?
+            trail.gather(f, end, job)
+        }
+    }
+    let s = f.s
+    let sold = trail.sold(f)
+    let starts: Vec<Origins> = []
+    for (began, amount) in trail.starts.entries_cloned() { if amount != 0 { starts.push(Origins { began, amount }) } }
+    let ends: Vec<Reached> = []
+    for (way, sum) in trail.ends.entries() { if sum.amount != 0 { ends.push(Reached { way, sum: sum.clone() }) } }
+    by_name(mut ends)
+    let asked = gaiap.wire.Row {}
+    for word in words { asked.word(word.0, word.1) }
+    let out = head(s, "gaiap-trace/1")
+    out.add("asked", asked.done())
+    out.add("entry", entry)
+    out.add("starts", rows(starts, most, "cr", { row => credits_of(s, f.labels.origins[row.began.origin.to_u64()].origin.unit, row.amount) }, { row => start_row(f, row) }))
+    out.add("back", rows(steps(f, trail.back), most, "cr", { row => credits_of(s, row.told.unit, row.amount) }, { row => step_row(s, row) }))
+    out.add("ahead", rows(steps(f, trail.ahead), most, "cr", { row => credits_of(s, row.told.unit, row.amount) }, { row => step_row(s, row) }))
+    out.add("ends", rows(ends, most, "cr", { row => credits_of(s, row.way.unit, row.sum.amount) }, { row => outcome_row(s, row, sold.lookup(row.way)) }))
+    out.done()
+}
+
+priv fn credits_of(s: Scope, unit: gaiap.ledger.Sym, amount: i64) -> Option<i64> { if s.text(unit) == "cr" { .Some(amount) } else { .None } }
+
+priv fn part(mut cell: Mine, amount: i64) -> i64 fails { gaiap.Refused } {
+    if amount == 0 { return 0 }
+    if amount > cell.all { fail gaiap.refuse("The trail does not add up") }
+    let .Some(cut) = gaiap.tally.split(cell.asked.abs(), [amount, cell.all - amount]) else { fail gaiap.refuse("The trail does not add up") }
+    let mine = if cell.asked < 0 { -cut[0] } else { cut[0] }
+    cell.asked -= mine
+    cell.all -= amount
+    mine
+}
+
+priv fn drawn(mut cells: Map<Spots, Mine>, at: Spots, amount: i64) -> i64 fails { gaiap.Refused } {
+    let place = cells.ensure(at, Mine {})
+    let mines = cells.values_view_mut()
+    part(mut mines[place], amount)?
+}
+
+priv fn laid(mut cells: Map<Spots, Mine>, at: Spots, asked: i64, all: i64) {
+    let place = cells.ensure(at, Mine {})
+    let mines = cells.values_view_mut()
+    mines[place].asked += asked
+    mines[place].all += all
+}
+
+priv fn birth_of(turned: Turned, colour: u32) -> i64 { if turned.born.colour == colour { turned.born.amount } else { 0 } }
+
+priv fn colours(strands: [Strand]) -> Vec<u32> {
+    let out: Vec<u32> = [strand.new for strand in strands]
+    out.sort()
+    out.dedup()
+    out
+}
+
+priv fn Trail.follow(mut own: Trail, f: Facts, origin: u32) {
+    let labels = f.labels
+    for at in 0..labels.tape.len() {
+        let turned = labels.tape[at]
+        if !f.s.inside(turned.step.rank) { continue }
+        let size: i64 = 0
+        for strand in turned.strands { if labels.label(strand.old).origin == origin { size += strand.amount } }
+        if size > 0 { own.ahead.insert(at, size) }
+        let fresh = turned.step.from == NO || f.t.end(turned.step.from).is_none()
+        if fresh && turned.born.amount > 0 && labels.label(turned.born.colour).origin == origin { own.start(turned.step.rank, origin, turned.born.amount) }
+    }
+    for (key, sum) in labels.ends.entries() { if key.origin == origin { own.ends.insert(key.way, sum.clone()) } }
+}
+
+priv fn Trail.start(mut own: Trail, rank: u64, origin: u32, amount: i64) {
+    let key = Began { rank, origin }
+    own.starts.insert(key, (own.starts.get_cloned(key) ?? 0) + amount)
+}
+
+priv fn Trail.mark(mut own: Trail, way: Way, rank: u64, amount: i64) {
+    let at = own.ends.ensure(way, Sum {})
+    let sums = own.ends.values_view_mut()
+    sums[at].refs.note(rank, amount)
+}
+
+priv fn Trail.look_ahead(mut own: Trail, f: Facts, rank: u64) fails { gaiap.Refused } {
+    let s = f.s
+    let t = f.t
+    let labels = f.labels
+    let cells: Map<Spots, Mine> = Map.new()
+    for at in 0..labels.tape.len() {
+        let turned = labels.tape[at]
+        let step = turned.step
+        let lands: Map<Spots, Mine> = Map.new()
+        let asked: i64 = 0
+        for strand in turned.strands {
+            let from = drawn(mut cells, Spots { tank: step.from, colour: strand.old }, strand.amount - birth_of(turned, strand.old))?
+            if from > 0 && step.from != NO && t.end(step.from).is_some() || from > 0 && step.from == NO { own.mark(way(s, t, step.from, labels.label(strand.old).owner), step.rank, from) }
+            let size = if step.rank == rank { strand.amount } else { from }
+            laid(mut lands, Spots { tank: step.to, colour: strand.new }, size, strand.amount)
+            asked += size
+        }
+        if asked > 0 { own.ahead.insert(at, asked) }
+        for share in turned.filled {
+            let size = drawn(mut lands, Spots { tank: step.to, colour: share.colour }, share.amount)?
+            noted(mut own.ends, Way { end: .Overdrawn, ..way(s, t, step.to, labels.label(share.colour).owner) }, step.rank, size)
+        }
+        for (spot, land) in lands.entries() {
+            let owner = labels.label(spot.colour).owner
+            if step.to == NO {
+                noted(mut own.ends, way_out(s, step, owner), step.rank, land.asked)
+                continue
+            }
+            laid(mut cells, spot, land.asked, land.all)
+            if t.end(step.to).is_some() { own.mark(way(s, t, step.to, owner), step.rank, land.asked) }
+        }
+    }
+    for (spot, cell) in cells.entries() {
+        if cell.asked <= 0 { continue }
+        let at = own.ends.ensure(rests(s, t, spot.tank, labels.label(spot.colour).owner), Sum {})
+        let sums = own.ends.values_view_mut()
+        sums[at].amount += cell.asked
+    }
+}
+
+priv fn wants(f: Facts, ask: Ask, end: End, colour: u32) -> bool {
+    let .To(asked, job) = ask else { return false }
+    if asked != end { return false }
+    if job is .Some(job) { f.labels.label(colour).owner == job } else { true }
+}
+
+priv fn Trail.look_back(mut own: Trail, f: Facts, ask: Ask) fails { gaiap.Refused } {
+    let t = f.t
+    let labels = f.labels
+    let cells: Map<Spots, Mine> = Map.new()
+    for tank in 0..f.pots.len() {
+        for share in f.pots[tank].parts {
+            let asked = t.end(tank.to_u32()).is_none() && wants(f, ask, .Held, share.colour)
+            cells.insert(Spots { tank: tank.to_u32(), colour: share.colour }, Mine { asked: if asked { share.amount } else { 0 }, all: share.amount })
+        }
+    }
+    for behind in 0..labels.tape.len() {
+        let at = labels.tape.len() - 1 - behind
+        let turned = labels.tape[at]
+        let step = turned.step
+        let within = f.s.inside(step.rank)
+        let goes = t.end(step.to)
+        let leaves: Option<End> = if step.from == NO { .None } else { t.end(step.from) }
+        let asked: i64 = 0
+        for new in colours(turned.strands) {
+            let whole: i64 = 0
+            for strand in turned.strands { if strand.new == new { whole += strand.amount } }
+            let filled: i64 = 0
+            for share in turned.filled { if share.colour == new { filled = share.amount } }
+            let size: i64 = 0
+            if step.to != NO { size = drawn(mut cells, Spots { tank: step.to, colour: new }, whole - filled)? }
+            if within && wants(f, ask, .Overdrawn, new) { size += filled }
+            if within && goes is .Some(end) { if wants(f, ask, end, new) { size += whole } }
+            if ask is .Entry(rank) { if rank == step.rank { size = whole } }
+            let open = Mine { asked: size, all: whole }
+            for strand in turned.strands {
+                if strand.new != new { continue }
+                let mine = Mine { asked: part(mut open, strand.amount)?, all: strand.amount }
+                if within && leaves is .Some(end) { if wants(f, ask, end, strand.old) { mine.asked -= strand.amount } }
+                asked += mine.asked
+                let first = part(mut mine, birth_of(turned, strand.old))?
+                if first != 0 { own.start(step.rank, labels.label(strand.old).origin, first) }
+                laid(mut cells, Spots { tank: step.from, colour: strand.old }, mine.asked, mine.all)
+            }
+        }
+        if asked != 0 { own.back.insert(at, asked) }
+    }
+    for cell in cells.values() { if cell.asked != 0 || cell.all != 0 { fail gaiap.refuse("The trail does not add up: it does not end where the books begin") } }
+}
+
+priv fn Trail.gather(mut own: Trail, f: Facts, end: End, job: Option<gaiap.ledger.Sym>) {
+    for (key, sum) in f.labels.ends.entries() {
+        if key.way.end != end { continue }
+        if job is .Some(job) { if key.way.job != job { continue } }
+        joined(mut own.ends, key.way, sum)
+    }
+}
+
+priv fn Trail.sold(own: Trail, f: Facts) -> Map<Way, Sales> {
+    let s = f.s
+    let labels = f.labels
+    let sales: Map<Way, std.BTreeSet<u64>> = Map.new()
+    for steps in [own.ahead.keys_cloned(), own.back.keys_cloned()] {
+        for at in steps {
+            let turned = labels.tape[at]
+            if f.t.end(turned.step.to) != .Some(.Sold) { continue }
+            for strand in turned.strands {
+                let place = sales.ensure(way(s, f.t, turned.step.to, labels.label(strand.new).owner), std.BTreeSet.new())
+                let ranks = sales.values_view_mut()
+                let _ = ranks[place].insert(turned.step.rank)
+            }
+        }
+    }
+    let out: Map<Way, Sales> = Map.new()
+    for (way, ranks) in sales.into_entries() {
+        let sum = Sales {}
+        for rank in ranks.to_vec_cloned() {
+            for m in s.entry(rank).moves {
+                for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
+                    let side = s.side(cell)
+                    if side.item != way.item { continue }
+                    if s.is(cell, "revenue:goods") { sum.received -= amount }
+                    if side.unit == way.unit && side.end == .Sold { sum.of += amount }
+                }
+            }
+        }
+        out.insert(way, sum)
+    }
+    out
+}
+
+priv fn steps(f: Facts, carried: std.BTreeMap<u64, i64>) -> Vec<Leg> {
+    let tape = f.labels.tape
+    let ranks: Set<u64> = Set.new()
+    for at in carried.keys_cloned() { let _ = ranks.insert(tape[at].step.rank) }
+    let places: Map<Told, u64> = Map.new()
+    let out: Vec<Leg> = []
+    for at in 0..tape.len() {
+        if !ranks.contains(tape[at].step.rank) { continue }
+        let told = told_of(f, tape[at].step)
+        let place = places.lookup(told) ?? out.len()
+        if place == out.len() {
+            places.insert(told, place)
+            out.push(Leg { told })
+        }
+        out[place].amount += carried.get_cloned(at) ?? 0
+        out[place].of += tape[at].step.amount
+    }
+    out.retain({ row => row.amount != 0 })
+    out
+}
+
+priv fn told_of(f: Facts, step: Step) -> Told {
+    let entry = f.s.entry(step.rank)
+    let m = entry.moves[step.index]
+    Told { rank: step.rank, unit: f.s.side(m.to).unit, job: f.s.job(entry, m), from: side_of(f, step.from, how(f.s, step)), to: side_of(f, step.to, f.s.find("returned")) }
+}
+
+priv fn side_of(f: Facts, tank: u32, outside: gaiap.ledger.Sym) -> Flows {
+    if tank == NO { return Flows { named: Named { name: outside, what: NONE }, place: NONE, lot: NONE } }
+    let way = way(f.s, f.t, tank, NONE)
+    Flows { named: Named { name: way.name, what: way.what }, place: f.t.key(tank).place, lot: f.t.key(tank).lot }
+}
+
+priv fn evidence(s: Scope, rank: u64) -> Vec<gaiap.wire.J> { [gaiap.wire.s(s.text(id)) for id in s.entry(rank).evidence] }
+
+priv fn start_row(f: Facts, one: Origins) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.word("key", f.origin_key(one.began.origin))
+    row.sum("amount", one.amount)
+    row.word("entry", f.s.text(f.s.id(one.began.rank)))
+    row.clock("atMs", f.s.entry(one.began.rank).effective)
+    row.list("evidence", evidence(f.s, one.began.rank))
+    row.done()
+}
+
+priv fn step_row(s: Scope, one: Leg) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.word("entry", s.text(s.id(one.told.rank)))
+    row.clock("atMs", s.entry(one.told.rank).effective)
+    row.word("unit", s.text(one.told.unit))
+    row.sum("amount", one.amount)
+    row.sum("of", one.of)
+    s.name(mut row, "job", one.told.job)
+    for (key, side) in [("from", one.told.from), ("to", one.told.to)] {
+        let own = gaiap.wire.Row {}
+        own.word("name", s.text(side.named.name))
+        s.name(mut own, "what", side.named.what)
+        s.name(mut own, "place", side.place)
+        s.name(mut own, "lot", side.lot)
+        row.add(key, own.done())
+    }
+    row.done()
+}
+
+priv fn outcome_row(s: Scope, one: Reached, sold: Option<Sales>) -> gaiap.wire.J {
+    let row = way_row(s, one.way, one.sum.amount)
+    row.word("unit", s.text(one.way.unit))
+    row.known("of", if sold is .Some(sold) { .Some(sold.of) } else { .None })
+    row.known("received", if sold is .Some(sold) { .Some(sold.received) } else { .None })
+    s.told(mut row, one.sum.refs.seen(s))
+    row.done()
+}
+
+priv fn entry_row(f: Facts, rank: u64) -> gaiap.wire.J {
+    let s = f.s
+    let entry = s.entry(rank)
+    let moves: Vec<gaiap.wire.J> = []
+    for m in entry.moves {
+        if s.side(m.to).kind == .Paper { continue }
+        let row = gaiap.wire.Row {}
+        row.word("unit", s.text(s.side(m.to).unit))
+        row.sum("amount", m.amount)
+        for (key, at) in [("from", m.from), ("to", m.to)] {
+            let cell = s.j.cell_at(at)
+            let own = gaiap.wire.Row {}
+            own.word("account", s.text(cell.account))
+            s.name(mut own, "place", cell.at.place)
+            s.name(mut own, "item", cell.at.item)
+            s.name(mut own, "lot", cell.at.lot)
+            s.name(mut own, "purpose", cell.at.purpose)
+            s.name(mut own, "party", cell.at.party)
+            row.add(key, own.done())
+        }
+        moves.push(row.done())
+    }
+    let row = gaiap.wire.Row {}
+    row.word("id", s.text(entry.id))
+    row.word("kind", s.text(entry.kind))
+    row.clock("atMs", entry.effective)
+    row.list("evidence", evidence(s, rank))
+    row.list("moves", moves)
+    row.done()
+}
