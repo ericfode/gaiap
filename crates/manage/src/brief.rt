@@ -245,21 +245,21 @@ impl Page {
         let often = |row: &Lever| if row.again { format!("a {}", facts.turn()) } else { "once".to_string() };
         let number = |name: &str| levers.rows.iter().position(|row| row.name == name).map_or(0, |at| at + 1);
         for (at, row) in levers.rows.iter().take(self.most).enumerate() {
-            let mut same: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-            for (name, what) in row.shares.iter().filter(|share| number(&share.0) <= self.most) { same.entry(what).or_default().push(number(name).to_string()); }
-            let same: Vec<String> = same.iter().map(|(what, others)| format!("the same {} as {}", match *what { "ask" => "goods", "way" => "place", "craft" => "work", what => what }, listed(others))).collect();
+            let mut same: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+            for (name, what) in row.shares.iter().filter(|share| number(&share.0) <= self.most) { same.entry(what).or_default().insert(number(name)); }
+            let same: Vec<String> = same.iter().map(|(what, others)| format!("the same {} as {}", match *what { "ask" => "goods", "way" => "place", "craft" => "work", what => what }, listed(&others.iter().map(|at| at.to_string()).collect::<Vec<_>>()))).collect();
             self.put(format!("  {}. {} {}: {}{}", at + 1, signed(row.adds()), often(row), row.says, if same.is_empty() { String::new() } else { format!(" It needs {}.", listed(&same)) }), 5);
         }
         if levers.rows.len() > self.most { self.say(more(levers.rows.len() - self.most, "")); }
         let (each, once) = (levers.sum(true), levers.sum(false));
         let shown = |row: &&Taken| row.lever < self.most;
-        let mut parts: Vec<String> = levers.plan.iter().filter(shown).map(|own| { let row = &levers.rows[own.lever]; if own.units == row.units { (own.lever + 1).to_string() } else { format!("{} for {} of {}", own.lever + 1, units(own.units), units(row.units)) } }).collect();
+        let parts: Vec<String> = levers.plan.iter().filter(shown).map(|own| { let row = &levers.rows[own.lever]; if own.units == row.units { (own.lever + 1).to_string() } else { format!("{} for {} of {}", own.lever + 1, units(own.units), units(row.units)) } }).collect();
         let others = levers.plan.len() - parts.len();
-        if others > 0 { parts.push(format!("{others} more from the full report")); }
+        let all = listed(&parts) + &if others > 0 { format!("{}{others} more from the full report", if parts.is_empty() { "" } else { ", and " }) } else { String::new() };
         if levers.plan.is_empty() { return self.say("Nothing of this can be done with the ships and credits that are free.".to_string()); }
         let sums = listed(&[(each, format!("a {}", facts.turn())), (once, "once".to_string())].into_iter().filter(|row| row.0 != 0).map(|(amount, often)| format!("{} {often}", signed(amount))).collect::<Vec<_>>());
         let then = levers.then(facts).map_or(String::new(), |then| format!(" This {} would have ended at {} instead of {}.", facts.turn(), credits(then), credits(facts.result)));
-        self.say(if levers.plan.len() == 1 && levers.plan[0].units == levers.rows[levers.plan[0].lever].units { format!("Do {}.{then}", listed(&parts)) } else { format!("Do {}. Together: {sums}.{then}", listed(&parts)) });
+        self.say(if levers.plan.len() == 1 && levers.plan[0].units == levers.rows[levers.plan[0].lever].units { format!("Do {all}.{then}") } else { format!("Do {all}. Together: {sums}.{then}") });
     }
 
     fn wheel(&mut self, facts: &Facts, wheel: &J) {

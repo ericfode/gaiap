@@ -114,7 +114,7 @@ flowchart LR
 
 | Lever | When | Adds |
 |---|---|---|
-| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. What lies there free, beyond the stock to `keep`, is not counted: it serves the best bid first |
+| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. Bids of one price count as one. What lies there free, beyond the stock to `keep`, is not counted: it serves the best bid first |
 | `move` | The same, with ships from the job that is furthest below the usual hour. Others can buy outside what it gave | The same − what the ships earned there |
 | `stop` | A job lost credits even without its lost ships, and others can buy outside what it gave | Its loss − what nobody else would pay for the goods it took |
 | `stop`, `buy` | Goods that we make bring less than their parts and fees, wherever our own ways carry them. Where another job needs them, they cost less to buy | The difference |
@@ -173,7 +173,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `runsOut` | Goods that will be missed first: `units` there, how many at the `start`, how many to `keep`, and when the shelf is empty (`emptyMs`) |
 | `stuck` | `ships` `goods` | Idle ships with `names`, and goods that nobody uses, with the places `at` which they sell best and the sources of these prices, `from` |
 | | `orders` `claims` `unfinished` `unresolved` | `lot` `kind` `party` `amount`, its age (`ageMs`), since the last word (`quietMs`), when it is due (`dueMs`) |
-| `levers` | `kind` `name` `says` `units` | What to do, in one sentence |
+| `levers` | `kind` `name` `says` `units` | What to do, in one sentence. No two have the same `name` |
 | | `adds` `per` `once` `perHour` `ends` | For each `turn` or `once`. What new ships cost once. When it ends |
 | | `needs` `after` `shares` `evidence` | Credits that go out first, also for goods that a moved ship no longer brings. Ships that are `idle`, taken `from` a job or left to `buy`. Levers that come first. The `lever` that wants the same |
 | | `plan` | Each `lever` taken, with its `units` `of` all, what they add together, and the `result` that this period would have had |

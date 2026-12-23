@@ -10,7 +10,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CLASSES = ("Plates", "Small", "Aboard", "Pages", "Large", "Factions")
-NOTHING = ("nothing", "lib", "const ROWS: usize = 25;", "const ROWS: usize = 25;")
 MUTANTS = (
     ("a store is a station of its own", "dock", 'const INSIDE: [&str; 2] = ["ship", "storage"];', 'const INSIDE: [&str; 2] = ["ship", "hold"];'),
     ("a deal aboard counts where the ship lies now", "dock", "Some(_) if passes && ", "Some(_) if !passes && "),
@@ -91,6 +90,8 @@ MUTANTS = (
     ("goods for a new sale cost nothing at first", "levers", "if bought == 0 { lever.first += costs; }", "if bought != 0 { lever.first += costs; }"),
     ("what we bought cost nothing", "levers", 'let saved = Proof { what: "bought".to_string(), item: item.clone(), place: place.clone(), units: count, amount: cost, ', 'let saved = Proof { what: "bought".to_string(), item: item.clone(), place: place.clone(), units: count, amount: 2 * cost, '),
     ("old stock is sold every week", "levers", 'Lever { kind: "sell", ', 'Lever { kind: "sell", again: true, '),
+    ("only the first of two equal bids counts", "levers", "row.0.saturating_add(bid.depth.unwrap_or(1))", "if row.0 > 0 { row.0 } else { bid.depth.unwrap_or(1) }"),
+    ("two recipes for one good are one craft", "levers", ".chain(row.recipe.as_deref())", ""),
     ("a stop is named twice", "levers", 'if !lever.after.contains(&format!("stop {job}")) {', 'if !job.is_empty() {'),
     ("a claim comes again", "levers", "says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0),", "says, job: open.job.clone(), place: open.place.clone(), units: 1, again: true, once: Some(0),"),
     ("the plan buys ships", "plan", "if row.buys() == 0 && ready {", "if ready {"),
@@ -175,7 +176,7 @@ def main():
         shutil.copytree(ROOT, folder, ignore=shutil.ignore_patterns(".git", "__pycache__", "build", "docs"))
         run(folder, "git", "init", "-q")
         plant = lambda row: refused(folder, told.program.format(part=first), told.run.split(), *row)
-        if by := plant(NOTHING):
+        if by := plant(("nothing", "lib", "const ROWS: usize = 25;", "const ROWS: usize = 25;")):
             sys.exit(f"The tests fail without a mistake: {by}")
         for row in rows:
             by = plant(row)

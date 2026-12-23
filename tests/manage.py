@@ -160,6 +160,8 @@ class Plates(unittest.TestCase):
         self.assertEqual((best["adds"], best["needs"]["credits"]), ("72000", "48000"))
         self.assertIn({"lever": best["name"], "what": "ask"}, buy["shares"])
         self.assertEqual(([lever["lever"] for lever in own["plan"]["rows"]], own["plan"]["adds"]), ([best["name"]], "72000"))
+        rows = page(self.altered(lambda events, policy: (row(policy["quotes"], item="plate", side="ask").update(price="280", depth="900"), policy["period"].update(fromMs=week(1)[1]["period"]["fromMs"]), events["plates-2-start"]["data"].update(recipe="plate-from-scrap")), 2))["levers"]["rows"]
+        self.assertEqual([(lever["name"], [other["lever"] for other in lever["shares"]]) for lever in rows if lever["kind"] == "buy"], [(f"buy plate foundry smelt plate-from-{what}", ["stop smelt"]) for what in ("scrap", "ore")])
 
     def test_gaps_above_one_hundredth_make_everything_unsure(self):
         for missing, share, status in ((2_400, "100", "sound"), (3_000, "124", "unsure")):
@@ -452,8 +454,7 @@ class Pages(unittest.TestCase):
         events, policy = EXAMPLES / "lantern" / "events.ndjson", loaded(EXAMPLES / "lantern" / "policy.json")
         start = int(policy["period"]["fromMs"])
         for first, last in itertools.combinations(range(0, 11, 2), 2):
-            ends = {"fromMs": str(start + first * DAY), "toMs": str(start + last * DAY), "knownByMs": str(start + last * DAY)}
-            cls.books[f"lantern-{first}-{last}"] = (events, {**policy, "period": ends})
+            cls.books[f"lantern-{first}-{last}"] = (events, {**policy, "period": {"fromMs": str(start + first * DAY), "toMs": str(start + last * DAY), "knownByMs": str(start + last * DAY)}})
         cls.books |= {f"story-{seed}": (book_events.World(seed, 45).events, make.policy()) for seed in range(9)}
         folder = Path(tempfile.mkdtemp(dir=HOME.name))
         subprocess.run([sys.executable, EXAMPLES / "wheel" / "make.py", folder], check=True)
@@ -526,7 +527,7 @@ class Pages(unittest.TestCase):
 class Factions(unittest.TestCase):
     def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
         noticed = dict.fromkeys(("cost", "books", "lost", "craft"), 0)
-        for seed in (*range(120), 6412, 25786, 31156):
+        for seed in (*range(120), 2263, 6412, 25786, 31156):
             with self.subTest(seed=seed):
                 world = World(seed)
                 own = page(booked(f"random/{seed}", world.events, world.policy()))
@@ -550,8 +551,7 @@ class Finished(unittest.TestCase):
             self.assertIs(type(part), type(whole), name)
             for key, value in part.items() if isinstance(part, dict) else enumerate(part) if isinstance(part, list) else ():
                 inside(value, whole[key], f"{name} {key}")
-            if not isinstance(part, (dict, list)):
-                self.assertEqual(part, whole, name)
+            self.assertTrue(isinstance(part, (dict, list)) or part == whole, name)
         sample = re.search(r"## gaiap-report/1\n.*?```json\n(.*?)```", (ROOT / "docs" / "formats.md").read_text(), re.S)[1]
         inside(json.loads(sample), page(booked("week-1", *week(1))), "page")
 
