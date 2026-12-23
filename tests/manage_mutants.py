@@ -50,7 +50,7 @@ MUTANTS = (
     ("a job that builds has no costs", "jobs", 'if work.aim == "build" {', 'if work.aim == "built" {'),
     ("a goal is missed because nobody recorded it", "jobs", "goal.reached.is_some_and(|reached| reached < goal.goal.unwrap_or(0) as i128)", "goal.reached.unwrap_or(0) < goal.goal.unwrap_or(0) as i128"),
     ("a guard that costs something loses", "jobs", "result if result <= 0 && serves => ", "result if result == 0 && serves => "),
-    ("a plan has no share of quantity", "jobs", "scaled(plan.amount, done - planned, planned)", "scaled(plan.amount, done, planned)"),
+    ("a plan has no share of quantity", "jobs", "scaled(plan.amount, done - by.amount, by.amount)", "scaled(plan.amount, done, by.amount)"),
     ("every trip pays the same for what it took", "jobs", "let mut units: Vec<u64> = took.iter().map(|row| row.map_or(0, |row| row.1.units)).collect();", "let mut units: Vec<u64> = took.iter().map(|row| row.map_or(0, |_| 1)).collect();"),
     ("an average trip is the sum of all", "page", '("each", maybe(per(step.amount, many, 1)))', '("each", maybe(per(step.amount, 1, 1)))'),
     ("what lies apart from the trips is not told", "page", "big(work.result - work.flights", "big(work.facts.books - work.flights"),
