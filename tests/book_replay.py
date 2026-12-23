@@ -353,7 +353,7 @@ class Books:
             need(self.has(pool[0]), "no goods to carry the cost")
             return pool[2], "out:spent", at
         name = account(COST, row["as"])
-        way = {"expense:aid": "out:given", "expense:labor": "out:given", "equity:distributed": "out:given"} | dict.fromkeys(("expense:waste", "expense:loss", "expense:shrinkage"), "out:lost")
+        way = {"expense:aid": "out:given", "expense:labor": "out:given", "equity:distributed": "out:given:distributed"} | dict.fromkeys(("expense:waste", "expense:loss", "expense:shrinkage"), "out:lost")
         at["item"] = row.get("item") or item or at["item"]
         return self.money(name, at), way.get(code(name), "out:used"), at
 
@@ -366,6 +366,8 @@ class Books:
         if row.get("as") == "kind" and not row.get("to"):
             return self.deal(pots, amount, lambda pot: self.money(account(COST, self.word(pot)), self.fill(row)))
         cell = self.aim(row)[0]
+        if row.get("to"):
+            self.change(row["to"], doubt=max(self.lots[name]["doubt"] for name in (row["to"], self.at["lot"])))
         return self.deal(pots, amount, lambda _: cell)
 
     def word(self, pot):
@@ -719,18 +721,21 @@ class Books:
         self.change(name, open=False)
 
     def dismiss(self, name, to):
-        rows = self.data.get("into", [])
+        rows, pools = self.data.get("into", []), self.inside_of(name)
         need(rows or to, "nobody says where it goes")
         if not rows:
-            for pool in self.inside_of(name):
+            for pool in pools:
                 self.carry(pool, self.pool((to.get("place"), to.get("lot")), pool[0][0].removeprefix("item:")), self.has(pool[0]))
-            return self.change(name, open=False)
-        parts = self.strip(name)
-        for pool, load in parts:
-            self.out(pool, load, "out:used", self.at)
-        for row, amount in zip(rows, share(lines(rows), sum(load[2] for _, load in parts))):
-            self.sink(row, [pool[2] for pool, _ in parts], amount)
-        return None
+            return self.end(name)
+        _, way, at = self.aim(rows[0])
+        need(way, "this lot takes no goods")
+        loads = [self.take(pool, self.has(pool[0])) for pool in pools]
+        for pool, load in zip(pools, loads):
+            self.out(pool, load, way, at)
+            self.taint(name, load)
+        for row, amount in zip(rows, share(lines(rows), sum(load[2] for load in loads))):
+            self.sink(row, [pool[2] for pool in pools], amount)
+        return self.end(name)
 
     def lose(self):
         side, name = self.data.get("from"), f"expense:loss:{self.data['cause']}"

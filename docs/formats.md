@@ -96,7 +96,7 @@ Everything below may be left out. So may `parent`, `ceiling`, `depth`, the `plac
 |---|---|
 | `prior` | The period to compare this one with |
 | `materiality` | An amount too small to change a decision. Nothing up to it is worth a question or a step |
-| `purposes.plan` | `[{"measure":"result","amount":"90000"}]`: what you expect of this job in the period. `result`, `received`, `spent`, `hours`, `units:<item>`, `metric:<name>` |
+| `purposes.plan` | `[{"measure":"result","amount":"90000"}]`: what you expect of this job in the period. `result`, `received` and `spent` in centi-credits, `hours` of its ships in whole hours, `units:<item>`, `metric:<name>` |
 | `ways` | `[{"id":"mine-ore","gives":{"item":"ore","place":"foundry","units":"20"},"needs":[{"item":"fuel","place":"quarry","units":"4"}],"fees":"0","ship":"hauler","hoursMs":"14400000","most":null}]`: how you can get a good, one run each. A trip that carries is a way too: it needs the good in one place and gives it in another. `needs` and `fees` are always there, even `[]` and `"0"`. `most`: units per turn |
 | `keep` | `[{"item":"water","place":"aurora","units":"10"}]`: the stock to be ready with. Without it, the opening stock |
 | `reserve` | The free credits you want to keep |
