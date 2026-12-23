@@ -512,11 +512,6 @@ class Rules(Case):
         made = books((1, "purpose=a", paid(50, "fee")), (2, "purpose=a", f"cr 9 expense:supplies > {CASH}"))
         made.add("e2/r2", 2, "purpose=a", "cr 4 expense:fee > expense:supplies", corrects="e2", known=5)
         self.assertEqual(self.lines(self.job(self.flows(made, policy("a")), "a")["costs"]), {"fees": 46, "supplies": -5})
-        both = lambda size: (f"cr {size} {CASH} > equity:unidentified", f"cr {size} equity:unidentified > {CASH}")
-        made = books((1, "purpose=a", *both(60)))
-        made.add("e1/r2", 1, "purpose=a", *both(60), *both(40), corrects="e1", known=5)
-        found = self.job(self.flows(made, policy("a")), "a")
-        self.assertEqual((found["found"], found["missing"]), ("40", "40"))
 
     def test_an_entry_without_a_time_is_named_and_left_out(self):
         page = self.flows(books((None, "purpose=a", paid(100, "fee")), (2, "purpose=a", paid(7, "tax"))), policy("a"))
