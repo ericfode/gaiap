@@ -15,7 +15,7 @@ gaiap book EVENTS.ndjson POLICY.json > journal.ndjson
 gaiap book --prior journal.ndjson EVENTS.ndjson POLICY.json >> journal.ndjson
 ```
 
-The second line reads all events again, old and new, and prints only the entries that are new.
+The second line reads all events again, old and new, and prints only the entries that are new. The `admittedMs` of a new event must be later than that of every old one.
 
 | You want to | Look at |
 |---|---|
