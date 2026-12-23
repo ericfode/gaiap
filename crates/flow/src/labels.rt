@@ -146,7 +146,6 @@ struct Turn<'a> {
     gets: &'a str,
     takes: Sym,
     lands: Sym,
-    inside: bool,
 }
 
 pub struct Labels<'a, 'b> {
@@ -273,7 +272,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         let kind = self.scope.kind(self.moved(step).to);
         for (colour, amount) in parts {
             let label = self.label(*colour);
-            if label.batch != 0 { self.batches[label.batch as usize].passed.add(kind, *amount as i128); }
+            self.batches[label.batch as usize].passed.add(kind, *amount as i128);
             self.lack(step, true, label.owner, *amount);
             if !self.scope.inside(step.rank) { continue; }
             let way = Way { end: End::Overdrawn, ..self.way(step.to, label.owner) };
@@ -340,7 +339,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         let holds = |tank: u32| if self.tanks.end(tank).is_some() { NONE } else { scope.work(self.tanks.key(tank).lot) };
         Turn { job: scope.job(entry, m), lot: scope.lot(entry, m), within: holds(step.to), leaves: holds(step.from),
             was: if step.from == NO { None } else { self.tanks.end(step.from) }, end: self.tanks.end(step.to), kind: scope.kind(m.to), gives: scope.item(m.from), gets: scope.item(m.to),
-            takes: scope.place(entry, m.from), lands: scope.place(entry, m.to), inside: scope.inside(step.rank) }
+            takes: scope.place(entry, m.from), lands: scope.place(entry, m.to) }
     }
 
     fn birth(&mut self, step: &Step, turn: &Turn<'a>) -> u32 {
@@ -426,7 +425,7 @@ impl<'a, 'b> Labels<'a, 'b> {
             batch.rank = step.rank;
         }
         if lifts && !lot.is_none() { return; }
-        if old.batch != 0 { self.batches[old.batch as usize].passed.add(turn.kind, size); }
+        self.batches[old.batch as usize].passed.add(turn.kind, size);
         if lot.is_none() { return; }
         let to = self.moved(step).to;
         let item = if step.from != NO { turn.gives } else if self.scope.spot(to) == Spot::End { "" } else { turn.gets };
