@@ -302,16 +302,15 @@ class Morning:
         self.fact(pilot, "lost", extra=f"req=r{first} spacemolt/buy")
         self.fact(pilot, "read", second=first + 5)
         self.post(amount, "cr", f"wallet:{pilot}", "nobody")
-        seen = sum(line[0].isdigit() for line in self.lines)
         self.second += 10 if self.dice.random() < 0.7 else 3600
         if self.second > 10_000 or self.dice.random() < 0.3:
             self.second, self.asked[pilot] = first + 10, first
             return self.vanish(pilot, f"wallet:{pilot}", "cr", amount)
         self.asked.pop(pilot, None)
-        self.fact(pilot, "late", extra=f"req=r{first} spacemolt/buy")
+        self.fact(pilot, "late", {"item_id": "water", "quantity": units, "total_cost": amount / 100}, extra=f"req=r{first} spacemolt/buy")
         self.post(units, "water", "revenue:purchase_volume", f"hold:{pilot}")
-        self.lines.append(f"  in postgres:N|suspense:postgres:{seen}:0")
-        self.post(amount, "cr", "nobody", "expense:market_purchase", f" ~postgres:{seen}:0")
+        self.lines.append("  in postgres:N|suspense:postgres:1:0")
+        self.post(amount, "cr", "nobody", "expense:market_purchase", " ~postgres:1:0")
         self.apart.append((first + 5, self.second, amount))
         self.count("buy", "", "cr", amount)
         self.count("buy", "", "water", units)

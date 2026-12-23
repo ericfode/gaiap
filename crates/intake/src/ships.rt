@@ -146,7 +146,7 @@ impl Story<'_> {
     }
 
     fn bought(&mut self, id: &str, item: &str) -> Sym {
-        let paid = pick(&mut self.flows, |flow| flow.word == "buy:ship");
+        let paid = pick(&mut self.flows, |flow| flow.word == "ship");
         let mut lot = self.names.intern(&format!("ship:{id}"));
         if self.lots.contains_key(&lot) { lot = self.names.intern(&format!("ship:{id}:{}", self.names.text(self.now.id).to_string())); }
         if paid.is_empty() { return self.unknown(id, item); }
@@ -184,7 +184,7 @@ impl Story<'_> {
     }
 
     fn sold(&mut self) {
-        let got = pick(&mut self.flows, |flow| flow.word == "sell:ship");
+        let got = pick(&mut self.flows, |flow| flow.word == "ship" && flow.comes());
         let scraps = self.told.ok("spacemolt_ship/scrap_ship");
         if got.is_empty() && !scraps { return; }
         let (id, class) = (self.told.named(&["scrapped_ship_id", "ship_id", "id"]), self.told.named(&["scrapped_class", "class_id"]));

@@ -13,11 +13,12 @@ const NOWHERE: usize = usize::MAX;
 pub const PAYOUT: &str = "collect:recovery:insurance";
 pub const CASUALTY: &str = "lose:casualty";
 pub const SUPPORT: &str = "collect:support";
-const UNSHOWN: &str = "a message or a late answer names a sum that no reading shows";
+const UNSHOWN: &str = "a message names a sum that no reading shows";
 const MIXED: &str = "one answer names several partners, and their parts do not add up";
 
 struct Claim {
     teller: usize,
+    late: bool,
     from: i64,
     until: i64,
     flows: Vec<Flow>,
@@ -48,7 +49,6 @@ pub struct Tale {
     pub passing: Vec<(Spot, Sym, i64, i64)>,
     pub doubts: Vec<Doubt>,
     numbers: BTreeMap<(Sym, Sym, &'static str), usize>,
-    seqs: BTreeMap<i64, usize>,
     by: BTreeMap<Sym, Vec<usize>>,
 }
 
@@ -77,20 +77,18 @@ impl Tale {
         let (mut teller, count) = (teller, facts.all.len());
         let mut tale = Tale {
             facts, flows: Vec::new(), rests: vec![Vec::new(); count], named: Vec::new(), lost: Vec::new(), deals: vec![NONE], passing: Vec::new(),
-            doubts: Vec::new(), numbers: BTreeMap::new(), seqs: BTreeMap::new(), by: BTreeMap::new(),
+            doubts: Vec::new(), numbers: BTreeMap::new(), by: BTreeMap::new(),
         };
         let (mut sheet, mut claims) = (Sheet::new(), Vec::new());
         for at in 0..count {
             let told = told(rows, &mut sheet, &tale.facts.all[at])?;
             let fact = &tale.facts.all[at];
             let flows = Pairing { names: &mut *teller.names, register: &mut *teller.register, fact, told: &told }.flows();
-            if fact.line.is_some() { tale.seqs.insert(fact.seq, at); }
             if !fact.pilot.is_none() { tale.by.entry(fact.pilot).or_default().push(at); }
             tale.flows.push(flows);
             tale.lost.push(told.lost);
             teller.hear(&mut tale, at, &told, &mut claims);
         }
-        for at in 0..count { tale.receipt(at); }
         for claim in claims { tale.hold(teller.names, claim); }
         Ok(tale)
     }
@@ -111,10 +109,10 @@ impl Tale {
     fn doubt(&mut self, what: &'static str, fact: usize, spot: Spot, unit: Sym, amount: i128) { self.doubts.push(Doubt { what, fact, spot, unit, amount }); }
 
     fn settle(&mut self, names: &Names, claim: &Claim) -> bool {
-        let (cells, mut found) = (cells(&claim.flows), Vec::new());
+        let (cells, settled, mut found) = (cells(&claim.flows), claim.flows.iter().any(|flow| flow.settled), Vec::new());
         for ((spot, unit), amount) in &cells {
             let at = self.shown(claim, *spot, *unit, *amount);
-            if at == NOWHERE && watched(names, *spot) { return false; }
+            if at == NOWHERE && !claim.late && watched(names, *spot) { return false; }
             found.push(at);
         }
         let home = found.iter().copied().min().unwrap_or(NOWHERE).min(claim.teller);
@@ -123,11 +121,17 @@ impl Tale {
             if *at != NOWHERE {
                 self.take(claim, *at, *spot, *unit, *amount);
                 self.brought(*spot, *unit, home, *at);
-                continue;
+            } else if watched(names, *spot) || settled && spot.kind == Kind::Cash {
+                let left = amount.abs() - self.take(claim, home, *spot, *unit, *amount);
+                self.flows[home].push(if *amount > 0 { Flow::went(*unit, left, *spot, MISSING) } else { Flow::came(*unit, left, *spot, FOUND) });
+            } else if !settled {
+                for flow in flows.iter_mut().filter(|flow| flow.unit == *unit) {
+                    flow.early = [flow.early[0] || flow.from == *spot, flow.early[1] || flow.to == *spot];
+                }
             }
-            for flow in flows.iter_mut().filter(|flow| flow.unit == *unit) {
-                flow.early = [flow.early[0] || flow.from == *spot, flow.early[1] || flow.to == *spot];
-            }
+        }
+        if flows.iter().all(|flow| flow.from.kind == Kind::Cash) {
+            for flow in self.flows[home].iter_mut().filter(|flow| flow.word == FOUND && flow.to.kind == Kind::Goods) { flow.word = BUY; }
         }
         self.rests[home].push(claim.teller);
         self.flows[home].append(&mut flows);
@@ -140,56 +144,28 @@ impl Tale {
     }
 
     fn shown(&self, claim: &Claim, spot: Spot, unit: Sym, amount: i128) -> usize {
-        let all = &self.facts.all;
-        let own = self.by.get(&all[claim.teller].pilot).map(|all| all.as_slice()).unwrap_or(&[]);
-        let mut best = (true, true, NOWHERE);
-        for at in &own[own.partition_point(|at| all[*at].at < claim.from)..] {
-            if all[*at].at > claim.until { break; }
+        let (all, mut best) = (&self.facts.all, (true, true, NOWHERE));
+        for at in all.partition_point(|fact| fact.at < claim.from)..all.len() {
+            if all[at].at > claim.until { break; }
             let (mut whole, mut free) = (0, 0);
-            for flow in self.flows[*at].iter().filter(|flow| claim.means(flow, spot, unit, amount)) {
+            for flow in self.flows[at].iter().filter(|flow| claim.means(flow, spot, unit, amount)) {
+                if !flow.loose() && all[at].pilot != all[claim.teller].pilot { continue; }
                 whole += flow.amount;
-                if flow.loose() || *at == claim.teller { free += flow.amount; }
+                if flow.loose() || at == claim.teller { free += flow.amount; }
             }
-            if whole == amount.abs() || free >= amount.abs() { best = best.min((*at != claim.teller, whole != amount.abs(), *at)); }
-            if claim.until == i64::MAX && *at > claim.teller && self.flows[*at].iter().any(|flow| flow.unit == unit && (flow.from == spot || flow.to == spot)) { break; }
+            if whole == amount.abs() || free >= amount.abs() { best = best.min((at != claim.teller, whole != amount.abs(), at)); }
+            if at > claim.teller && self.flows[at].iter().any(|flow| flow.unit == unit && (flow.from == spot || flow.to == spot)) { break; }
         }
         best.2
     }
 
-    fn take(&mut self, claim: &Claim, at: usize, spot: Spot, unit: Sym, amount: i128) {
-        let mut left = amount.abs();
-        for loose in [true, false] {
-            for flow in carve(&mut self.flows[at], left, |flow| flow.loose() == loose && claim.means(flow, spot, unit, amount)) {
-                left -= flow.amount;
-                if flow.word != GUESSED { continue; }
-                self.flows[at].push(if flow.from == spot { Flow::came(unit, flow.amount, flow.to, FOUND) } else { Flow::went(unit, flow.amount, flow.from, MISSING) });
-            }
+    fn take(&mut self, claim: &Claim, at: usize, spot: Spot, unit: Sym, amount: i128) -> i128 {
+        self.flows[at].sort_by_key(|flow| !flow.loose());
+        let taken = carve(&mut self.flows[at], amount.abs(), |flow| claim.means(flow, spot, unit, amount));
+        for flow in taken.iter().filter(|flow| flow.word == GUESSED) {
+            self.flows[at].push(if flow.from == spot { Flow::came(unit, flow.amount, flow.to, FOUND) } else { Flow::went(unit, flow.amount, flow.from, MISSING) });
         }
-    }
-
-    fn receipt(&mut self, at: usize) {
-        if self.flows[at].iter().all(|flow| flow.root == 0) { return; }
-        let firsts: Vec<Option<usize>> = self.flows[at].iter().map(|flow| if flow.root == 0 { Some(at) } else { self.seqs.get(&flow.root.abs()).copied() }).collect();
-        let home = firsts.iter().flatten().copied().min().unwrap_or(at);
-        for (flow, first) in std::mem::take(&mut self.flows[at]).into_iter().zip(firsts) {
-            let (spent, own) = (flow.root > 0, Flow { root: 0, ..flow });
-            let Some(first) = first else {
-                self.flows[home].extend([own, if spent { Flow::came(flow.unit, flow.amount, flow.from, FOUND) } else { Flow::went(flow.unit, flow.amount, flow.to, MISSING) }]);
-                continue;
-            };
-            self.brought(flow.own(), flow.unit, home, first);
-            if flow.root == 0 {
-                self.flows[home].push(own);
-                continue;
-            }
-            let mut left = flow.amount;
-            for part in carve(&mut self.flows[first], left, |one| one.unit == flow.unit && one.loose() && if spent { one.goes() } else { one.comes() }) {
-                left -= part.amount;
-                self.flows[home].push(if spent { Flow { amount: part.amount, from: part.from, ..own } } else { Flow { amount: part.amount, to: part.to, ..own } });
-            }
-            if left > 0 { self.doubt(UNSHOWN, at, flow.own(), flow.unit, left); }
-        }
-        self.rests[home].push(at);
+        sum(&taken, |_| true)
     }
 
     fn deal(&mut self, party: Sym, unit: Sym, word: &'static str) -> usize {
@@ -242,22 +218,24 @@ impl<'a> Teller<'a> {
         let named = self.known(&told.other(&["target", "senderId", "sender"], &who.pilot));
         let deal = tale.deal(named, NONE, "");
         tale.named.push(named);
-        let (fuel, between, gives) = (self.names.intern("item:fuel"), self.spot(Kind::Between, String::new()), told.ok("spacemolt/refuel") && filled(&told.args, "target").is_some());
+        let (cr, fuel, between, gives) = (self.names.intern("cr"), self.names.intern("item:fuel"), self.spot(Kind::Between, String::new()), told.ok("spacemolt/refuel") && filled(&told.args, "target").is_some());
         for flow in tale.flows[at].iter_mut() {
             if gives && flow.unit == fuel && flow.word == MISSING { *flow = Flow { to: between, word: "", ..*flow }; }
             if flow.from.kind == Kind::Between || flow.to.kind == Kind::Between { flow.deal = deal; }
         }
         let (said, shared): (Vec<Fill>, Vec<Fill>) = told.fills().into_iter().partition(|fill| fill.said && fill.own);
+        let settled = pick(&mut tale.flows[at], |flow| flow.settled);
         let shown = placed(self.names, told, place, std::mem::take(&mut tale.flows[at]));
-        tale.flows[at] = self.shares(tale, at, &who, &shared, shown);
+        tale.flows[at] = if told.late { shown } else { self.shares(tale, at, &who, &shared, shown) };
         let mut flows = self.filled(tale, at, &said, &who);
         flows.extend(self.offered(tale, at, told, &who));
         flows.extend(self.sums(tale, told, &who));
-        claim(claims, at, [now - TICK, now + TICK], flows);
-        if !told.late { return; }
+        claim(claims, Claim { teller: at, late: false, from: now - TICK, until: now + TICK, flows });
+        if !told.late && settled.is_empty() { return; }
         let since = if told.since > 0 { told.since } else { first.map(|at| tale.facts.all[at].at).unwrap_or(0) };
-        let late = self.late(told, &who);
-        claim(claims, at, [since, i64::MAX], self.shares(tale, at, &who, &shared, late));
+        let (until, mut late) = (if settled.is_empty() { i64::MAX } else { now }, if told.late { self.late(told, &who) } else { Vec::new() });
+        if !late.iter().any(|flow| flow.unit == cr && flow.amount != 0) { late.extend(settled); }
+        claim(claims, Claim { teller: at, late: true, from: since, until, flows: self.shares(tale, at, &who, &shared, late) });
     }
 
     fn sums(&mut self, tale: &mut Tale, told: &Told, who: &Person) -> Vec<Flow> {
@@ -445,10 +423,9 @@ impl<'a> Teller<'a> {
     }
 }
 
-fn claim(claims: &mut Vec<Claim>, teller: usize, span: [i64; 2], flows: Vec<Flow>) {
-    let mut flows = flows;
-    flows.retain(|flow| flow.amount > 0);
-    if !flows.is_empty() { claims.push(Claim { teller, from: span[0], until: span[1], flows }); }
+fn claim(claims: &mut Vec<Claim>, mut one: Claim) {
+    one.flows.retain(|flow| flow.amount > 0);
+    if !one.flows.is_empty() { claims.push(one); }
 }
 
 pub fn tag(name: &str) -> &str { name.strip_prefix('[').and_then(|rest| rest.split_once(']')).map(|parts| parts.0).unwrap_or(name) }
