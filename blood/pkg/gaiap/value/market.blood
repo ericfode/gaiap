@@ -1,0 +1,301 @@
+namespace gaiap.value
+
+@derive(Copy, Eq)
+pub enum Origin { Ask, Way, Sale, Pile }
+
+pub struct Maker { pub kind: Origin, pub name: str, pub fees: u64, pub ship: Option<str>, pub hours: u64 }
+
+@derive(Eq, Ord, Hash)
+pub struct Good { pub item: str, pub place: str }
+
+pub struct Market {
+    pub goods: Vec<Good>,
+    pub sources: Vec<Source>,
+    pub makers: Vec<Maker>,
+    pub givers: Vec<Vec<u64>>,
+    pub least: Vec<Wide>,
+    pub picks: Vec<u64>,
+    priv fed: Vec<bool>,
+    priv places: Map<Good, u64>,
+}
+
+@derive(Copy, Eq, Ord)
+pub struct Pick { pub good: u64, pub giver: u64 }
+
+@derive(Copy)
+pub struct Run { pub source: u64, pub times: Number }
+
+struct Equation { good: u64, once: Number, terms: Vec<Term> }
+
+@derive(Copy)
+struct Term { by: u64, times: Number }
+
+const NOBODY: u64 = 0xffff_ffff_ffff_ffff
+const MUCH: Wide = Wide { hi: 1, lo: 0 }
+const HURRY: u64 = 200
+const ROUNDS: u64 = 10_000
+
+pub fn opened(asks: [gaiap.policy.Quote], ways: [gaiap.policy.Way], usual: Map<str, i64>) -> Market fails { gaiap.Refused } {
+    let own = stall(asks, ways, usual)?
+    own.ready()
+    own
+}
+
+pub fn stall(asks: [gaiap.policy.Quote], ways: [gaiap.policy.Way], usual: Map<str, i64>) -> Market fails { gaiap.Refused } {
+    let own = Market { goods: [], sources: [], makers: [], givers: [], least: [], picks: [], fed: [], places: Map.new() }
+    for ask in asks {
+        let good = own.good(ask.item, ask.place)
+        let .Some(costs) = priced(ask.price, 0, 0) else { fail gaiap.refuse("${ask.item} at ${ask.place}: the price is too large") }
+        own.add(Source { good, gives: 1, needs: [], costs, most: .Some((ask.depth ?? 1).to_u64()) }, seller(.Ask, "ask"))
+    }
+    for way in ways {
+        let hourly = if way.ship is .Some(ship) { usual.lookup(ship) ?? 0 } else { 0 }
+        let .Some(costs) = priced(way.fees, way.hours, hourly) else { fail gaiap.refuse("${way.id}: the costs are too large") }
+        let needs: Vec<Need> = []
+        for need in way.needs { needs.push(Need { good: own.good(need.item, need.place), units: need.units.to_u64() }) }
+        let good = own.good(way.gives.item, way.gives.place)
+        own.add(Source { good, gives: way.gives.units.to_u64(), needs, costs, most: limit(way) }, carrier(way))
+    }
+    own
+}
+
+pub fn limit(way: gaiap.policy.Way) -> Option<u64> {
+    let .Some(most) = way.most else { return .None }
+    .Some(most.to_u64())
+}
+
+pub fn seller(kind: Origin, name: str) -> Maker { Maker { kind, name: name.clone(), fees: 0, ship: .None, hours: 0 } }
+
+pub fn carrier(way: gaiap.policy.Way) -> Maker {
+    Maker { kind: .Way, name: way.id.clone(), fees: way.fees.to_u64(), ship: way.ship.clone(), hours: way.hours.to_u64() }
+}
+
+priv fn priced(credits: i64, hours: i64, hourly: i64) -> Option<u64> {
+    let all = wide(credits.to_u64()).grown(FINE).heaped(wide(hours.to_u64()).grown(hourly.to_u64()))
+    if all.hi == 0 { .Some(all.lo) } else { .None }
+}
+
+pub fn Market.find(own: Market, item: str, place: str) -> Option<u64> { own.places.lookup(Good { item: item.clone(), place: place.clone() }) }
+
+pub fn Market.good(mut own: Market, item: str, place: str) -> u64 {
+    if own.find(item, place) is .Some(good) { return good }
+    let good = own.twin(item, place)
+    own.places.insert(own.goods[good].clone(), good)
+    good
+}
+
+pub fn Market.twin(mut own: Market, item: str, place: str) -> u64 {
+    own.goods.push(Good { item: item.clone(), place: place.clone() })
+    own.givers.push([])
+    own.goods.len() - 1
+}
+
+pub fn Market.add(mut own: Market, move source: Source, move maker: Maker) {
+    own.givers[source.good].push(own.sources.len())
+    own.sources.push(source)
+    own.makers.push(maker)
+}
+
+pub fn Market.leave(mut own: Market, good: u64, price: i64) -> bool {
+    let .Some(costs) = priced(price, 0, 0) else { return false }
+    own.givers[good].push(own.sources.len())
+    own.sources.push(Source { good, gives: 1, needs: [], costs, most: .None })
+    true
+}
+
+pub fn Market.take_back(mut own: Market, good: u64) {
+    let _ = own.givers[good].try_pop()
+    let _ = own.sources.try_pop()
+}
+
+pub fn Market.ready(mut own: Market) {
+    let picks = own.reach()
+    let sources = std.mem.take(mut own.sources)
+    let makers = std.mem.take(mut own.makers)
+    for good in 0..own.givers.len() { own.givers[good].clear() }
+    makers.reverse()
+    for source in move sources {
+        let .Some(maker) = makers.try_pop() else { break }
+        if starts(source, picks) { own.add(source, maker) }
+    }
+    own.worth()
+}
+
+priv fn starts(source: Source, picks: [u64]) -> bool {
+    for need in source.needs { if picks[need.good] == NOBODY { return false } }
+    true
+}
+
+priv fn Market.reach(own: Market) -> Vec<u64> {
+    let goods = [good for good in 0..own.goods.len()]
+    let picks = Vec.filled(goods.len(), NOBODY)
+    let prices = Vec.filled(goods.len(), MUCH)
+    own.settle(goods, Vec.filled(own.sources.len(), NOTHING), true, mut prices, mut picks)
+    while true {
+        let lost = [good for good in goods if picks[good] != NOBODY && !starts(own.sources[picks[good]], picks)]
+        if lost.is_empty() { break }
+        for good in lost { picks[good] = NOBODY }
+    }
+    picks
+}
+
+priv fn Market.worth(mut own: Market) {
+    let goods = [good for good in 0..own.goods.len()]
+    let costs = own.costs()
+    let prices = Vec.filled(goods.len(), ENDLESS)
+    let picks = own.reach()
+    own.settle(goods, costs, true, mut prices, mut picks)
+    let fed = [prices[good] == ENDLESS && picks[good] != NOBODY for good in goods]
+    let loops: Vec<u64> = [good for good in goods if fed[good]]
+    own.exact(loops, costs, true, mut prices, picks)
+    own.settle(goods, costs, true, mut prices, mut picks)
+    let passing = picks.clone()
+    own.settle(goods, costs, false, mut prices, mut passing)
+    for good in goods { if prices[good] == ENDLESS { prices[good] = NOTHING } }
+    own.least = prices
+    own.picks = picks
+    own.fed = fed
+}
+
+pub fn Market.costs(own: Market) -> Vec<Wide> { [wide(source.costs).grown(GRID) for source in own.sources] }
+
+pub fn Market.begin(own: Market, goods: [u64], costs: [Wide], mut prices: Vec<Wide>) {
+    for good in goods { prices[good] = ENDLESS }
+    let loops: Vec<u64> = [good for good in goods if own.fed[good]]
+    own.exact(loops, costs, true, mut prices, own.picks)
+}
+
+pub fn Market.settle(own: Market, goods: [u64], costs: [Wide], up: bool, mut prices: Vec<Wide>, mut picks: Vec<u64>) {
+    let last: Vec<u64> = []
+    let round: u64 = 0
+    while true {
+        round += 1
+        let moved: Vec<u64> = []
+        for back in 0..goods.len() {
+            let good = goods[goods.len() - 1 - back]
+            let before = prices[good]
+            for giver in own.givers[good] {
+                let gives = own.sources[giver].gives
+                let all = costs[giver]
+                for need in own.sources[giver].needs { all = all.heaped(prices[need.good].grown(need.units)) }
+                if all >= prices[good].grown(gives) { continue }
+                let each = if up { all.up(gives) } else { all.down(gives) }
+                if each >= prices[good] { continue }
+                prices[good] = each
+                picks[good] = giver
+            }
+            if prices[good] < before { moved.push(good) }
+        }
+        if moved.is_empty() || up && round % HURRY == 0 && last == picks { return }
+        if round > ROUNDS {
+            for good in moved { prices[good] = NOTHING }
+        } else if round % HURRY == 0 {
+            own.exact(moved, costs, up, mut prices, picks)
+            last = picks.clone()
+        }
+    }
+}
+
+priv fn Market.exact(own: Market, goods: [u64], costs: [Wide], up: bool, mut prices: Vec<Wide>, picks: [u64]) {
+    let rows: std.BTreeMap<u64, Equation> = std.BTreeMap.new()
+    let next = goods.to_vec()
+    while next.try_pop() is .Some(good) {
+        if picks[good] == NOBODY || rows.contains(good) { continue }
+        let gives = whole(own.sources[picks[good]].gives)
+        let row = Equation { good, once: number(costs[picks[good]]), terms: [] }
+        for need in own.sources[picks[good]].needs {
+            let units = whole(need.units)
+            row.once = if up { row.once.plus(units) } else { row.once.minus(units) }
+            if picks[need.good] == NOBODY { row.once = row.once.plus(units.times(number(prices[need.good]))) } else { row.add(need.good, units.over(gives)) }
+            next.push(need.good)
+        }
+        row.once = row.once.over(gives)
+        rows.insert(good, row)
+    }
+    let equations: Vec<Equation> = []
+    while rows.pop_first() is .Some((_, row)) { equations.push(row) }
+    solve(mut equations)
+    for row in equations {
+        let price = row.once.floor().heaped(wide(if up { 1 } else { 0 }))
+        if price < prices[row.good] { prices[row.good] = price }
+    }
+}
+
+pub fn Market.follow(own: Market, target: u64, choice: [u64], mut inside: Vec<u64>) -> Option<Vec<Pick>> {
+    let picks: std.BTreeMap<u64, u64> = std.BTreeMap.new()
+    let next: Vec<u64> = [target]
+    let at: u64 = 0
+    while at < next.len() {
+        let good = next[at]
+        at += 1
+        if choice[good] == NOBODY { return .None }
+        if picks.contains(good) { continue }
+        picks.insert(good, choice[good])
+        if !inside.contains(good) { inside.push(good) }
+        for need in own.sources[choice[good]].needs { next.push(need.good) }
+    }
+    .Some([Pick { good: pick.0, giver: pick.1 } for pick in picks.entries_cloned()])
+}
+
+pub fn Market.runs(own: Market, target: u64, picks: [Pick]) -> Vec<Run> {
+    let owed = [Equation { good: pick.good, once: if pick.good == target { ONE } else { NONE }, terms: [] } for pick in picks]
+    for pick in picks {
+        let gives = whole(own.sources[pick.giver].gives)
+        for need in own.sources[pick.giver].needs {
+            let at = place(picks, need.good)
+            owed[at].add(pick.good, whole(need.units).over(gives))
+        }
+    }
+    solve(mut owed)
+    let out = [Run { source: picks[at].giver, times: owed[at].once.over(whole(own.sources[picks[at].giver].gives)) } for at in 0..picks.len()]
+    out.sort_by_key({ run => run.source })
+    out
+}
+
+priv fn place(picks: [Pick], good: u64) -> u64 {
+    let low: u64 = 0
+    let high = picks.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if picks[middle].good < good { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+priv fn Equation.add(mut own: Equation, by: u64, times: Number) {
+    for at in 0..own.terms.len() {
+        if own.terms[at].by != by { continue }
+        own.terms[at].times = own.terms[at].times.plus(times)
+        return
+    }
+    own.terms.push(Term { by, times })
+}
+
+priv fn Equation.remove(mut own: Equation, by: u64) -> Option<Number> {
+    for at in 0..own.terms.len() {
+        if own.terms[at].by != by { continue }
+        let times = own.terms[at].times
+        let _ = try own.terms.swap_remove(at)
+        return .Some(times)
+    }
+    .None
+}
+
+priv fn solve(mut rows: Vec<Equation>) {
+    for at in 0..rows.len() {
+        let good = rows[at].good
+        let rest = ONE.minus(rows[at].remove(good) ?? NONE)
+        let once = rows[at].once.over(rest)
+        let terms = [Term { by: term.by, times: term.times.over(rest) } for term in rows[at].terms]
+        for other in 0..rows.len() {
+            if other == at { continue }
+            let .Some(times) = rows[other].remove(good) else { continue }
+            rows[other].once = rows[other].once.plus(once.times(times))
+            for term in terms { rows[other].add(term.by, term.times.times(times)) }
+        }
+        rows[at].once = once
+        rows[at].terms = terms
+    }
+}
+
+pub fn near(parts: Wide) -> i64 { parts.heaped(wide(WHOLE - 1 - SLACK)).down(WHOLE).amount() ?? std.i64.MAX }

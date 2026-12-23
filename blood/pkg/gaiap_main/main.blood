@@ -30,6 +30,11 @@ priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { g
             gaiap.book.later(gaiap.ledger.journal(file(args[2])?)?, gaiap.book.book(file(args[3])?, file(args[4])?)?)?
         }
         ("book", _) => fail gaiap.refuse(BOOK),
+        ("value", _) => {
+            if args.len() < 3 { fail gaiap.refuse(gaiap.value.USAGE) }
+            let j = gaiap.ledger.journal(file(args[1])?)?
+            lines(gaiap.value.answer(j, gaiap.policy.read(file(args[2])?)?, args[3..])?)
+        }
         ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
         _ => fail gaiap.refuse(USAGE),
     }

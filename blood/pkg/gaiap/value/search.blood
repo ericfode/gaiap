@@ -1,0 +1,219 @@
+namespace gaiap.value
+
+@derive(Copy)
+struct Part { row: u64, units: Number }
+
+struct Column { cells: Vec<Part>, costs: Number, size: Number, picks: Vec<Pick>, runs: Vec<Run> }
+
+struct Board {
+    units: u64,
+    columns: Vec<Column>,
+    rows: Vec<u64>,
+    level: Vec<Number>,
+    shares: Vec<Vec<Number>>,
+    capped: Vec<u64>,
+}
+
+struct Worth { rows: Vec<Number>, all: Number }
+
+const IDLE: u64 = 0
+const DEMAND: u64 = 0
+const LACKING: u64 = 1
+const TURNS: u64 = 5_000
+const PATIENCE: u64 = 100
+const TRIFLE: Number = Number { hi: 8.673617379884035e-19, lo: 0.0 }
+const NOISE: Number = Number { hi: 8.470329472543003e-22, lo: 0.0 }
+const HAIR: Number = Number { hi: 9.094947017729282e-13, lo: 0.0 }
+
+pub fn search(market: Market, target: u64, units: u64) -> Option<Proof> {
+    let board = Board.new(units)
+    let inside: Vec<u64> = [target]
+    let .Some(scarce) = board.fill(market, target, mut inside, false) else { return .None }
+    let short = board.at(IDLE).minus(HAIR).times(whole(WHOLE)).floor().up(WHOLE).lo
+    if short >= units { return .Some(Proof { runs: Vec.filled(market.sources.len(), NOTHING), prices: market.least.clone(), scarce }) }
+    let served = whole(units - short)
+    for at in 0..board.level.len() { board.level[at] = board.level[at].minus(board.shares[at][LACKING].times(served)) }
+    let .Some(prices) = board.fill(market, target, mut inside, true) else { return .None }
+    let runs = Vec.filled(market.sources.len(), NOTHING)
+    for at in 0..board.rows.len() {
+        for run in board.columns[board.rows[at]].runs {
+            runs[run.source] = runs[run.source].heaped(run.times.times(board.level[at]).times(whole(WHOLE)).floor())
+        }
+    }
+    for at in 0..runs.len() {
+        if market.sources[at].most is .Some(most) { runs[at] = std.num.min(runs[at], wide(most).grown(WHOLE).down(market.sources[at].gives)) }
+    }
+    .Some(Proof { runs, prices, scarce })
+}
+
+priv fn Board.new(units: u64) -> Board {
+    let all = whole(units)
+    Board {
+        units,
+        columns: [spare([Part { row: DEMAND, units: ONE }, Part { row: LACKING, units: ONE }], all), spare([Part { row: LACKING, units: ONE }], all)],
+        rows: [IDLE, 1],
+        level: [all, NONE],
+        shares: [[ONE, NONE], [ONE.turned(), ONE]],
+        capped: [NOBODY, NOBODY],
+    }
+}
+
+priv fn spare(move cells: Vec<Part>, size: Number) -> Column { Column { cells, costs: NONE, size, picks: [], runs: [] } }
+
+priv fn Board.fill(mut own: Board, market: Market, target: u64, mut inside: Vec<u64>, paid: bool) -> Option<Vec<Wide>> {
+    let grid = whole(GRID).times(whole(if paid { FINE } else { WHOLE }))
+    let nothing = Vec.filled(market.sources.len(), NOTHING)
+    let base = if paid { market.costs() } else { nothing }
+    let least = if paid { market.least.clone() } else { Vec.filled(market.goods.len(), NOTHING) }
+    for _ in 0..TURNS {
+        let .Some(worth) = own.improve(paid) else { return .None }
+        let costs = base.clone()
+        for at in 2..own.capped.len() {
+            let source = own.capped[at]
+            costs[source] = costs[source].heaped(worth.rows[at].turned().times(grid).floor().grown(market.sources[source].gives))
+        }
+        let prices: Vec<Wide> = []
+        let choice: Vec<u64> = []
+        let picks: Vec<Pick> = []
+        while true {
+            prices = least.clone()
+            choice = market.picks.clone()
+            market.begin(inside, costs, mut prices)
+            market.settle(inside, costs, true, mut prices, mut choice)
+            let known = inside.len()
+            let .Some(found) = market.follow(target, choice, mut inside) else { return .None }
+            picks = found
+            if inside.len() == known { break }
+        }
+        let gain = worth.rows[DEMAND].minus(number(prices[target]).over(grid)).times(whole(own.units))
+        if !worth.all.times(TRIFLE).is_under(gain) || own.has(picks) {
+            market.settle(inside, costs, false, mut prices, mut choice)
+            return .Some(prices)
+        }
+        own.add(market, target, move picks)
+    }
+    .None
+}
+
+priv fn Board.has(own: Board, picks: Vec<Pick>) -> bool {
+    for column in own.columns { if column.picks == picks { return true } }
+    false
+}
+
+priv fn Board.add(mut own: Board, market: Market, target: u64, move picks: Vec<Pick>) {
+    let cells: Vec<Part> = [Part { row: DEMAND, units: ONE }]
+    let costs = NONE
+    let runs = market.runs(target, picks)
+    for run in runs {
+        costs = costs.plus(run.times.times(whole(market.sources[run.source].costs).over(whole(FINE))))
+        let .Some(most) = market.sources[run.source].most else { continue }
+        let row = own.capped.find_index({ capped => capped == run.source }) ?? own.cap(run.source, most)
+        cells.push(Part { row, units: run.times.times(whole(market.sources[run.source].gives)) })
+    }
+    own.columns.push(Column { cells, costs, size: whole(own.units), picks, runs })
+}
+
+priv fn Board.cap(mut own: Board, source: u64, most: u64) -> u64 {
+    let row = own.rows.len()
+    for at in 0..row { own.shares[at].push(NONE) }
+    own.shares.push([if at == row { ONE } else { NONE } for at in 0..row + 1])
+    own.level.push(whole(most))
+    own.rows.push(own.columns.len())
+    own.columns.push(spare([Part { row, units: ONE }], whole(most)))
+    own.capped.push(source)
+    row
+}
+
+priv fn Board.at(own: Board, column: u64) -> Number {
+    for row in 0..own.rows.len() { if own.rows[row] == column { return own.level[row] } }
+    NONE
+}
+
+priv fn Board.costs(own: Board, column: u64, paid: bool) -> Number {
+    if paid { own.columns[column].costs } else if column == IDLE { ONE } else { NONE }
+}
+
+priv fn Board.worth(own: Board, paid: bool) -> Worth {
+    let rows = Vec.filled(own.rows.len(), NONE)
+    let all = NONE
+    for row in 0..own.rows.len() {
+        let costs = own.costs(own.rows[row], paid)
+        if costs.sign() == 0 { continue }
+        heap(mut all, costs, own.level[row])
+        for at in 0..rows.len() { heap(mut rows[at], costs, own.shares[row][at]) }
+    }
+    Worth { rows, all }
+}
+
+priv fn heap(mut all: Number, one: Number, other: Number) {
+    if one.sign() != 0 && other.sign() != 0 { all = all.plus(one.times(other)) }
+}
+
+priv fn Board.improve(mut own: Board, paid: bool) -> Option<Worth> {
+    let still: u64 = 0
+    while true {
+        let worth = own.worth(paid)
+        let enters = own.enters(worth, paid, still)
+        if enters.is_none() || still >= TURNS { return .Some(worth) }
+        let column = enters ?? 0
+        let rates = [NONE for _ in 0..own.rows.len()]
+        for row in 0..rates.len() {
+            for cell in own.columns[column].cells { heap(mut rates[row], own.shares[row][cell.row], cell.units) }
+        }
+        let .Some(leaves) = own.leaves(rates, still) else { return .None }
+        let step = own.level[leaves].over(rates[leaves])
+        still = if own.columns[column].size.times(NOISE).is_under(step) { 0 } else { still + 1 }
+        own.turn(rates, leaves, column, step)
+    }
+    .None
+}
+
+priv fn Board.enters(own: Board, worth: Worth, paid: bool, still: u64) -> Option<u64> {
+    let best = worth.all.times(TRIFLE)
+    let found: Option<u64> = .None
+    for at in 0..own.columns.len() {
+        if still >= PATIENCE && found.is_some() { break }
+        if own.rows.contains(at) { continue }
+        let gain = NONE
+        for cell in own.columns[at].cells { heap(mut gain, worth.rows[cell.row], cell.units) }
+        gain = gain.minus(own.costs(at, paid)).times(own.columns[at].size)
+        if !best.is_under(gain) { continue }
+        best = gain
+        found = .Some(at)
+    }
+    found
+}
+
+priv fn Board.leaves(own: Board, rates: [Number], still: u64) -> Option<u64> {
+    let most = NONE
+    for rate in rates { if most.is_under(rate) { most = rate } }
+    most = most.times(NOISE)
+    let found: Option<u64> = .None
+    let least = NONE
+    for row in 0..rates.len() {
+        if !most.is_under(rates[row]) { continue }
+        let ends = own.level[row].over(rates[row])
+        if found is .Some(old) {
+            let order = ends.against(least)
+            let tied = if still < PATIENCE { rates[row].against(rates[old]) == .Greater } else { own.rows[row] < own.rows[old] }
+            if order == .Greater || order == .Equal && !tied { continue }
+        }
+        found = .Some(row)
+        least = ends
+    }
+    found
+}
+
+priv fn Board.turn(mut own: Board, rates: [Number], leaves: u64, column: u64, step: Number) {
+    for row in 0..rates.len() { own.level[row] = own.level[row].minus(rates[row].times(step)) }
+    own.rows[leaves] = column
+    own.level[leaves] = step
+    let turned = [share.over(rates[leaves]) for share in own.shares[leaves]]
+    for row in 0..rates.len() {
+        if row == leaves || rates[row].sign() == 0 { continue }
+        for at in 0..turned.len() {
+            if turned[at].sign() != 0 { own.shares[row][at] = own.shares[row][at].minus(rates[row].times(turned[at])) }
+        }
+    }
+    own.shares[leaves] = turned
+}

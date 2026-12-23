@@ -1,0 +1,197 @@
+namespace gaiap.value
+
+pub struct Material { pub item: str, pub place: str, pub units: i64, pub brings: Option<i64>, pub best: Option<i64> }
+
+pub struct Craft {
+    pub recipe: Option<str>,
+    pub item: str,
+    pub place: str,
+    pub job: Option<str>,
+    pub count: i64,
+    pub units: i64,
+    pub parts: Vec<Material>,
+    pub fees: i64,
+    pub cost: i64,
+    pub brings: Option<i64>,
+    pub adds: Option<i64>,
+    pub raises: Option<i64>,
+    pub saves: Option<i64>,
+    pub loses: bool,
+    pub best: Best,
+    pub best_adds: Option<i64>,
+}
+
+struct Work {
+    done: bool = false,
+    job: str = "",
+    recipe: str = "",
+    used: std.BTreeMap<Good, i64> = std.BTreeMap.new(),
+    made: std.BTreeMap<Good, i64> = std.BTreeMap.new(),
+    stock: std.BTreeMap<str, i64> = std.BTreeMap.new(),
+}
+
+@derive(Eq, Ord)
+struct Recipe { recipe: str, item: str, place: str, job: str }
+
+struct Batch { count: i64 = 0, units: i64 = 0, cost: i64 = 0, fees: i64 = 0, used: std.BTreeMap<Good, i64> = std.BTreeMap.new() }
+
+const PRODUCT: str = "memo:open:product:"
+
+pub fn Prices.crafts(own: Prices, j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Vec<Craft> fails { gaiap.Refused } {
+    let rows: std.BTreeMap<Recipe, Batch> = std.BTreeMap.new()
+    let works = works(j, period)?
+    for work in works.values_view() {
+        if work.done { work.spread(mut rows)? }
+    }
+    let out: Vec<Craft> = []
+    while rows.pop_first() is .Some((of, batch)) { out.push(own.craft(of, batch)?) }
+    out
+}
+
+priv fn Work.spread(own: Work, mut rows: std.BTreeMap<Recipe, Batch>) fails { gaiap.Refused } {
+    let made = own.made.entries_cloned()
+    let costs: Vec<i64> = [std.num.max(own.stock.get_cloned(one.0.item) ?? 0, 0) for one in made]
+    let all: i64 = 0
+    for one in own.stock.entries_cloned() { all = gaiap.tally.sum(all, one.1)? }
+    let fees = part(all, costs)
+    let used = own.used.entries_cloned()
+    let parts: Vec<Vec<i64>> = [part(one.1, costs) for one in used]
+    for at in 0..made.len() {
+        let of = Recipe { recipe: own.recipe.clone(), item: made[at].0.item.clone(), place: made[at].0.place.clone(), job: own.job.clone() }
+        let row = rows.remove(of) ?? Batch {}
+        row.count += 1
+        row.units = gaiap.tally.sum(row.units, made[at].1)?
+        row.cost = gaiap.tally.sum(row.cost, costs[at])?
+        row.fees = gaiap.tally.sum(row.fees, fees[at])?
+        for i in 0..used.len() { more(mut row.used, used[i].0, parts[i][at])? }
+        rows.insert(of, row)
+    }
+}
+
+priv fn part(amount: i64, costs: [i64]) -> Vec<i64> {
+    let weights: Vec<Wide> = [wide(cost.to_u64()) for cost in costs]
+    share(std.num.max(amount, 0), none(costs.len()), weights) ?? none(costs.len())
+}
+
+priv fn more(mut goods: std.BTreeMap<Good, i64>, good: Good, amount: i64) fails { gaiap.Refused } {
+    goods.insert(good.clone(), gaiap.tally.sum(goods.get_cloned(good) ?? 0, amount)?)
+}
+
+priv fn Prices.craft(own: Prices, move of: Recipe, move batch: Batch) -> Craft fails { gaiap.Refused } {
+    let count = batch.count
+    let units = batch.units
+    if units < 0 { fail gaiap.refuse("${of.item} at ${of.place}: a job makes or uses less than nothing") }
+    let parts: Vec<Material> = []
+    let went: Option<i64> = .Some(batch.fees)
+    let best_went: Option<i64> = .Some(batch.fees)
+    while batch.used.pop_first() is .Some((good, units)) {
+        if units < 0 { fail gaiap.refuse("${of.item} at ${of.place}: a job makes or uses less than nothing") }
+        let brings = own.brings(good.item, good.place, units)?
+        let best = own.best(good.item, good.place, units)?
+        let row = Material { brings: settled(brings.amount, brings.short), best: settled(best.amount, best.short), units, item: good.item, place: good.place }
+        went = both(went, row.brings, 1)?
+        best_went = both(best_went, row.best, 1)?
+        parts.push(row)
+    }
+    let here = own.brings(of.item, of.place, units)?
+    let best = own.best(of.item, of.place, units)?
+    let brings = settled(here.amount, here.short)
+    let adds = both(brings, went, -1)?
+    let best_adds = both(settled(best.amount, best.short), best_went, -1)?
+    let bought = own.outside(of.item, of.place, units)?
+    Craft {
+        recipe: spoken(of.recipe),
+        job: spoken(of.job),
+        count,
+        units,
+        parts,
+        fees: batch.fees,
+        cost: batch.cost,
+        brings,
+        adds,
+        raises: raises(brings, went),
+        saves: both(settled(bought.amount, bought.short), .Some(batch.cost), -1)?,
+        loses: (adds ?? 0) < 0,
+        best,
+        best_adds,
+        item: of.item,
+        place: of.place,
+    }
+}
+
+priv fn settled(amount: i64, short: i64) -> Option<i64> { if short == 0 { .Some(amount) } else { .None } }
+
+priv fn spoken(text: str) -> Option<str> { if text.is_empty() { .None } else { .Some(text.clone()) } }
+
+priv fn both(one: Option<i64>, other: Option<i64>, sign: i64) -> Option<i64> fails { gaiap.Refused } {
+    let .Some(one) = one else { return .None }
+    let .Some(other) = other else { return .None }
+    .Some(gaiap.tally.sum(one, sign * other)?)
+}
+
+priv fn raises(brings: Option<i64>, went: Option<i64>) -> Option<i64> {
+    let .Some(brings) = brings else { return .None }
+    let .Some(went) = went else { return .None }
+    if went <= 0 { return .None }
+    wide(brings.to_u64()).grown(gaiap.policy.WHOLE.to_u64()).down(went.to_u64()).amount()
+}
+
+priv fn works(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Map<gaiap.ledger.Sym, Work> fails { gaiap.Refused } {
+    let works: Map<gaiap.ledger.Sym, Work> = Map.new()
+    let kinds = [kind(j.text(cell.account)) for cell in j.cells]
+    for entry in j.entries {
+        if !j.visible(entry, period.to, period.known)? { continue }
+        for m in entry.moves {
+            for (from, to, amount) in [(m.from.to_u64(), m.to.to_u64(), m.amount), (m.to.to_u64(), m.from.to_u64(), -m.amount)] {
+                let left = kinds[from]
+                let right = kinds[to]
+                if left == .Other && right == .Other { continue }
+                let out = j.cells[from].at.or(entry.at)
+                let into = j.cells[to].at.or(entry.at)
+                if left == .Job && right == .Against {
+                    let work = works.take_or(out.lot, Work {})
+                    work.done = amount > 0 && (entry.effective ?? 0) > period.from
+                    work.job = j.text(out.purpose).to_owned()
+                    works.insert(out.lot, work)
+                }
+                if left == .Product {
+                    let work = works.take_or(out.lot, Work {})
+                    work.recipe = j.text(j.cells[from].account).strip_prefix(PRODUCT) ?? ""
+                    works.insert(out.lot, work)
+                }
+                if left == .Made {
+                    let work = works.take_or(out.lot, Work {})
+                    more(mut work.made, Good { item: item(j.text(j.cells[from].unit)), place: j.text(out.place).to_owned() }, amount)?
+                    works.insert(out.lot, work)
+                }
+                if right == .Used {
+                    let work = works.take_or(into.lot, Work {})
+                    more(mut work.used, Good { item: item(j.text(j.cells[to].unit)), place: j.text(into.place).to_owned() }, amount)?
+                    works.insert(into.lot, work)
+                }
+                if left == .Bench && right == .Stock {
+                    let work = works.take_or(out.lot, Work {})
+                    let name = j.text(into.item).to_owned()
+                    let all = gaiap.tally.sum(work.stock.get_cloned(name) ?? 0, amount)?
+                    work.stock.insert(name, all)
+                    works.insert(out.lot, work)
+                }
+            }
+        }
+    }
+    works
+}
+
+@derive(Copy, Eq)
+enum Role { Job, Against, Product, Made, Used, Bench, Stock, Other }
+
+priv fn kind(account: str) -> Role {
+    match account {
+        "memo:open:job" => .Job,
+        "memo:contra" => .Against,
+        "in:made" => .Made,
+        "out:spent" | "out:used" => .Used,
+        "asset:stock" => .Stock,
+        _ => if account.starts_with(PRODUCT) { .Product } else if account.starts_with("asset:wip") { .Bench } else { .Other },
+    }
+}

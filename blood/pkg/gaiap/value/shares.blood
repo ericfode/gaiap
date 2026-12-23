@@ -1,0 +1,16 @@
+namespace gaiap.value
+
+pub fn share(total: i64, fixed: [i64], weights: [Wide]) -> Option<Vec<i64>> {
+    let (known, rest) = gaiap.tally.clear(fixed, total)
+    let all = NOTHING
+    for weight in weights { all = all.heaped(weight) }
+    let scale = all.halves(62)
+    if scale.hi != 0 || scale.lo == std.u64.MAX { return .None }
+    let small = [weight.down(scale.lo + 1).lo.to_i64() for weight in weights]
+    let alike = Vec.filled(weights.len(), 1i64)
+    let parts = gaiap.tally.split(rest, small) ?? gaiap.tally.split(rest, alike) ?? []
+    if known.len() != parts.len() { return .None }
+    .Some([known[at] + parts[at] for at in 0..parts.len()])
+}
+
+pub fn none(count: u64) -> Vec<i64> { [0i64 for _ in 0..count] }

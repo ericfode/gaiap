@@ -1,0 +1,94 @@
+namespace gaiap.value
+
+@derive(Copy)
+pub struct Need { pub good: u64, pub units: u64 }
+
+pub struct Source {
+    pub good: u64,
+    pub gives: u64,
+    pub needs: Vec<Need>,
+    pub costs: u64,
+    pub most: Option<u64>,
+}
+
+pub struct Proof { pub runs: Vec<Wide>, pub prices: Vec<Wide>, pub scarce: Vec<Wide> }
+
+@derive(Copy)
+pub struct Answer { pub amount: i64, pub units: u64 }
+
+struct Balance { spent: Wide, made: Vec<Wide>, used: Vec<Wide> }
+
+pub const FINE: u64 = 3_600_000
+pub const WHOLE: u64 = 1_000_000_000_000_000
+pub const GRID: u64 = 1_000_000_000
+pub const SLACK: u64 = 1_000_000_000
+
+pub fn accept(sources: [Source], goods: u64, target: u64, units: u64, proof: Proof) -> Option<Answer>
+    requires target < goods
+{
+    let judged = try judge(sources, goods, target, units, proof)
+    match judged {
+        .Ok(answer) => answer,
+        .Err(_) => .None,
+    }
+}
+
+priv fn judge(sources: [Source], goods: u64, target: u64, units: u64, proof: Proof) -> Option<Answer> fails { std.Overflow } {
+    let .Some(all) = balance(sources, goods, proof.runs)? else { return .None }
+    let over = all.made[target].plus(wide(SLACK))?.less(all.used[target]).down(WHOLE)
+    let given = if over < wide(units) { over.lo } else { units }
+    all.used[target] = all.used[target].plus(wide(given).times(WHOLE)?)?
+    if !covers(all.made, all.used) { return .None }
+    if given < units {
+        let .Some(proven) = bound(sources, proof.scarce, 0, target, given + 1)? else { return .None }
+        if proven == NOTHING { return .None }
+    }
+    let .Some(least) = bound(sources, proof.prices, GRID, target, given)? else { return .None }
+    let .Some(amount) = least.up(FINE * GRID).amount() else { return .None }
+    if all.spent >= wide(amount.to_u64() + 1).times(FINE)?.times(WHOLE)? { return .None }
+    .Some(Answer { amount, units: given })
+}
+
+priv fn balance(sources: [Source], goods: u64, runs: [Wide]) -> Option<Balance> fails { std.Overflow } {
+    if runs.len() != sources.len() { return .None }
+    let all = Balance { spent: NOTHING, made: Vec.filled(goods, NOTHING), used: Vec.filled(goods, NOTHING) }
+    for i in 0..sources.len() {
+        let source = sources[i]
+        let run = runs[i]
+        if run == NOTHING { continue }
+        let gives = run.times(source.gives)?
+        if source.most is .Some(most) && gives > wide(most).times(WHOLE)? { return .None }
+        all.spent = all.spent.plus(run.times(source.costs)?)?
+        all.made[source.good] = all.made[source.good].plus(gives)?
+        for need in source.needs { all.used[need.good] = all.used[need.good].plus(run.times(need.units)?)? }
+    }
+    .Some(all)
+}
+
+priv fn covers(made: [Wide], used: [Wide]) -> bool {
+    for good in 0..used.len() {
+        if used[good].less(wide(SLACK)) > made[good] { return false }
+    }
+    true
+}
+
+priv fn bound(sources: [Source], prices: [Wide], grid: u64, target: u64, units: u64) -> Option<Wide> fails { std.Overflow } {
+    let rents = NOTHING
+    for source in sources {
+        let rent = rent(source, prices, grid)?
+        if rent == NOTHING { continue }
+        let .Some(most) = source.most else { return .None }
+        rents = rents.plus(rent.up(source.gives).times(most)?)?
+    }
+    .Some(prices[target].times(units)?.less(rents))
+}
+
+pub fn rent(source: Source, prices: [Wide], grid: u64) -> Wide fails { std.Overflow } {
+    prices[source.good].times(source.gives)?.less(outlay(source, prices, grid)?)
+}
+
+pub fn outlay(source: Source, prices: [Wide], grid: u64) -> Wide fails { std.Overflow } {
+    let all = wide(source.costs).times(grid)?
+    for need in source.needs { all = all.plus(prices[need.good].times(need.units)?)? }
+    all
+}

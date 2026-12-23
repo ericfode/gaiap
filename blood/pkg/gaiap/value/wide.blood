@@ -1,0 +1,59 @@
+namespace gaiap.value
+
+@derive(Copy, Eq, Ord)
+pub struct Wide { pub hi: u64, pub lo: u64 }
+
+pub const NOTHING: Wide = Wide { hi: 0, lo: 0 }
+pub const ENDLESS: Wide = Wide { hi: 0xffff_ffff_ffff_ffff, lo: 0xffff_ffff_ffff_ffff }
+
+pub fn wide(value: u64) -> Wide { Wide { hi: 0, lo: value } }
+
+pub fn Wide.plus(own: Wide, other: Wide) -> Wide fails { std.Overflow } {
+    let (lo, carry) = std.u64.add_carry(own.lo, other.lo, 0)
+    let (hi, over) = std.u64.add_carry(own.hi, other.hi, carry)
+    if over != 0 { fail std.Overflow {} }
+    Wide { hi, lo }
+}
+
+pub fn Wide.times(own: Wide, by: u64) -> Wide fails { std.Overflow } {
+    let low = own.lo.mul_wide(by)
+    let high = own.hi.mul_wide(by)
+    let (hi, over) = std.u64.add_carry(high.lo, low.hi, 0)
+    if high.hi != 0 || over != 0 { fail std.Overflow {} }
+    Wide { hi, lo: low.lo }
+}
+
+pub fn Wide.heaped(own: Wide, other: Wide) -> Wide { own.plus(other) catch { _ => ENDLESS } }
+
+pub fn Wide.grown(own: Wide, by: u64) -> Wide { own.times(by) catch { _ => ENDLESS } }
+
+pub fn Wide.less(own: Wide, other: Wide) -> Wide {
+    if own <= other { return NOTHING }
+    let (lo, borrow) = std.u64.sub_borrow(own.lo, other.lo, 0)
+    let (hi, _) = std.u64.sub_borrow(own.hi, other.hi, borrow)
+    Wide { hi, lo }
+}
+
+pub fn Wide.halves(own: Wide, times: u64) -> Wide
+    requires times > 0 && times < 64
+{
+    Wide { hi: own.hi >> times, lo: (own.lo >> times) | (own.hi << (64 - times)) }
+}
+
+pub fn Wide.shared(own: Wide, by: u64) -> (Wide, u64)
+    requires by > 0
+{
+    let (lo, rest) = std.u64.div_rem_wide(std.u64.Wide { hi: own.hi % by, lo: own.lo }, by) catch { std.DivByZero | std.Overflow => return (ENDLESS, 0) }
+    (Wide { hi: own.hi / by, lo }, rest)
+}
+
+pub fn Wide.down(own: Wide, by: u64) -> Wide { own.shared(by).0 }
+
+pub fn Wide.up(own: Wide, by: u64) -> Wide {
+    let (whole, rest) = own.shared(by)
+    if rest == 0 { whole } else { whole.heaped(wide(1)) }
+}
+
+pub fn Wide.amount(own: Wide) -> Option<i64> {
+    if own.hi != 0 || own.lo > std.i64.MAX.to_u64() { .None } else { .Some(own.lo.to_i64()) }
+}
