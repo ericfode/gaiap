@@ -1,0 +1,156 @@
+namespace gaiap.ledger
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Element { Asset, Liability, Equity, Revenue, Expense, Held, In, Out, Custody, Time, Operator, Outcome, Register }
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Activity { Operating, Investing, Financing, Unidentified, Internal }
+
+pub struct Class {
+    pub code: str,
+    pub element: Element,
+    pub line: str,
+    pub activity: Activity,
+    pub repeats: bool,
+    pub takes: str,
+}
+
+pub const CHART: [Class; 88] = [
+    Class { code: "asset:cash", element: .Asset, line: "cash", activity: .Internal, repeats: true, takes: "p" },
+    Class { code: "asset:restricted", element: .Asset, line: "restricted", activity: .Internal, repeats: true, takes: "plw" },
+    Class { code: "asset:receivable", element: .Asset, line: "receivables", activity: .Operating, repeats: true, takes: "lw" },
+    Class { code: "asset:advance", element: .Asset, line: "advances", activity: .Operating, repeats: true, takes: "lw" },
+    Class { code: "asset:lent", element: .Asset, line: "loans", activity: .Investing, repeats: true, takes: "lw" },
+    Class { code: "asset:stock", element: .Asset, line: "stock", activity: .Operating, repeats: true, takes: "pil" },
+    Class { code: "asset:wip", element: .Asset, line: "work-in-progress", activity: .Operating, repeats: true, takes: "pl" },
+    Class { code: "asset:plant", element: .Asset, line: "plant", activity: .Investing, repeats: true, takes: "pil" },
+    Class { code: "asset:right", element: .Asset, line: "rights", activity: .Investing, repeats: true, takes: "lw" },
+    Class { code: "liability:payable", element: .Liability, line: "payables", activity: .Operating, repeats: true, takes: "lw" },
+    Class { code: "liability:deposit", element: .Liability, line: "deposits", activity: .Financing, repeats: true, takes: "lw" },
+    Class { code: "liability:unearned", element: .Liability, line: "unearned", activity: .Operating, repeats: true, takes: "lw" },
+    Class { code: "liability:tax", element: .Liability, line: "tax-due", activity: .Operating, repeats: true, takes: "lw" },
+    Class { code: "liability:borrowed", element: .Liability, line: "borrowings", activity: .Financing, repeats: true, takes: "lw" },
+    Class { code: "liability:interest", element: .Liability, line: "interest-due", activity: .Financing, repeats: true, takes: "lw" },
+    Class { code: "liability:declared", element: .Liability, line: "distributions-due", activity: .Financing, repeats: true, takes: "lw" },
+    Class { code: "liability:provision", element: .Liability, line: "provisions", activity: .Operating, repeats: true, takes: "lw" },
+    Class { code: "equity:opening", element: .Equity, line: "opening", activity: .Internal, repeats: true, takes: "w" },
+    Class { code: "equity:contributed", element: .Equity, line: "contributed", activity: .Financing, repeats: true, takes: "w" },
+    Class { code: "equity:distributed", element: .Equity, line: "distributed", activity: .Financing, repeats: true, takes: "w" },
+    Class { code: "equity:unidentified", element: .Equity, line: "unidentified", activity: .Unidentified, repeats: true, takes: "pil" },
+    Class { code: "revenue:goods", element: .Revenue, line: "sales", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "revenue:service", element: .Revenue, line: "services", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "revenue:interest", element: .Revenue, line: "finance-income", activity: .Operating, repeats: true, takes: "lqw" },
+    Class { code: "revenue:support", element: .Revenue, line: "support", activity: .Operating, repeats: false, takes: "pilqaw" },
+    Class { code: "revenue:grant", element: .Revenue, line: "grants", activity: .Operating, repeats: false, takes: "pilqaw" },
+    Class { code: "revenue:recovery", element: .Revenue, line: "recoveries", activity: .Operating, repeats: false, takes: "pilqaw" },
+    Class { code: "revenue:gain", element: .Revenue, line: "disposal-gains", activity: .Investing, repeats: false, takes: "pilqaw" },
+    Class { code: "expense:goods", element: .Expense, line: "cost-of-sales", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:fuel", element: .Expense, line: "fuel", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:supplies", element: .Expense, line: "supplies", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:upkeep", element: .Expense, line: "upkeep", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:labor", element: .Expense, line: "labor", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:fee", element: .Expense, line: "fees", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:freight", element: .Expense, line: "freight", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:premium", element: .Expense, line: "insurance", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:waste", element: .Expense, line: "waste", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:loss", element: .Expense, line: "casualties", activity: .Operating, repeats: false, takes: "pilqaw" },
+    Class { code: "expense:shrinkage", element: .Expense, line: "shrinkage", activity: .Operating, repeats: false, takes: "pilqaw" },
+    Class { code: "expense:impairment", element: .Expense, line: "impairment", activity: .Operating, repeats: false, takes: "pilqaw" },
+    Class { code: "expense:credit", element: .Expense, line: "uncollectible", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:interest", element: .Expense, line: "finance-cost", activity: .Operating, repeats: true, takes: "lqw" },
+    Class { code: "expense:tax", element: .Expense, line: "tax", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:penalty", element: .Expense, line: "penalties", activity: .Operating, repeats: false, takes: "pilqaw" },
+    Class { code: "expense:aid", element: .Expense, line: "aid-given", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "expense:other", element: .Expense, line: "other-costs", activity: .Operating, repeats: true, takes: "pilqaw" },
+    Class { code: "held:free", element: .Held, line: "free", activity: .Internal, repeats: true, takes: "pl" },
+    Class { code: "held:reserved", element: .Held, line: "reserved", activity: .Internal, repeats: true, takes: "pl" },
+    Class { code: "held:transit", element: .Held, line: "in-transit", activity: .Internal, repeats: true, takes: "pl" },
+    Class { code: "held:service", element: .Held, line: "in-service", activity: .Internal, repeats: true, takes: "pl" },
+    Class { code: "held:away", element: .Held, line: "with-others", activity: .Internal, repeats: true, takes: "plw" },
+    Class { code: "held:custody", element: .Custody, line: "held-for-others", activity: .Internal, repeats: true, takes: "plw" },
+    Class { code: "custody:owner", element: .Custody, line: "owed-to-owners", activity: .Internal, repeats: true, takes: "plw" },
+    Class { code: "in:opening", element: .In, line: "opening", activity: .Internal, repeats: true, takes: "p" },
+    Class { code: "in:bought", element: .In, line: "bought", activity: .Internal, repeats: true, takes: "plqaw" },
+    Class { code: "in:mined", element: .In, line: "mined", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "in:made", element: .In, line: "made", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "in:salvaged", element: .In, line: "salvaged", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "in:looted", element: .In, line: "looted", activity: .Internal, repeats: true, takes: "plqaw" },
+    Class { code: "in:given", element: .In, line: "received", activity: .Internal, repeats: true, takes: "plqaw" },
+    Class { code: "in:found", element: .In, line: "unexplained-gain", activity: .Internal, repeats: true, takes: "pl" },
+    Class { code: "out:sold", element: .Out, line: "sold", activity: .Internal, repeats: true, takes: "plqaw" },
+    Class { code: "out:used", element: .Out, line: "used", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "out:spent", element: .Out, line: "made-into", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "out:lost", element: .Out, line: "lost", activity: .Internal, repeats: true, takes: "plqaw" },
+    Class { code: "out:given", element: .Out, line: "given", activity: .Internal, repeats: true, takes: "plqaw" },
+    Class { code: "out:missing", element: .Out, line: "unexplained-loss", activity: .Internal, repeats: true, takes: "pl" },
+    Class { code: "time:available", element: .Time, line: "available", activity: .Internal, repeats: true, takes: "a" },
+    Class { code: "time:work", element: .Time, line: "working", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "time:travel", element: .Time, line: "travelling", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "time:wait", element: .Time, line: "waiting", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "time:idle", element: .Time, line: "idle", activity: .Internal, repeats: true, takes: "plqa" },
+    Class { code: "time:offline", element: .Time, line: "offline", activity: .Internal, repeats: true, takes: "qa" },
+    Class { code: "operator:budget", element: .Operator, line: "budget", activity: .Internal, repeats: true, takes: "q" },
+    Class { code: "operator:spent", element: .Operator, line: "spent", activity: .Internal, repeats: true, takes: "lqa" },
+    Class { code: "outcome:measured", element: .Outcome, line: "measured", activity: .Internal, repeats: true, takes: "w" },
+    Class { code: "outcome:achieved", element: .Outcome, line: "achieved", activity: .Internal, repeats: true, takes: "plqaw" },
+    Class { code: "holder:register", element: .Register, line: "holders", activity: .Internal, repeats: true, takes: "lw" },
+    Class { code: "holder:outstanding", element: .Register, line: "outstanding", activity: .Internal, repeats: true, takes: "l" },
+    Class { code: "memo:open", element: .Register, line: "open-work", activity: .Internal, repeats: true, takes: "plqw" },
+    Class { code: "memo:committed", element: .Register, line: "committed", activity: .Internal, repeats: true, takes: "lqw" },
+    Class { code: "memo:promised", element: .Register, line: "promised", activity: .Internal, repeats: true, takes: "lqw" },
+    Class { code: "memo:claimed", element: .Register, line: "claimed", activity: .Internal, repeats: true, takes: "lqw" },
+    Class { code: "memo:exposed", element: .Register, line: "exposed", activity: .Internal, repeats: true, takes: "lqw" },
+    Class { code: "memo:due", element: .Register, line: "due", activity: .Internal, repeats: true, takes: "lw" },
+    Class { code: "memo:counted", element: .Register, line: "counted", activity: .Internal, repeats: true, takes: "pil" },
+    Class { code: "memo:unknown", element: .Register, line: "not-counted", activity: .Internal, repeats: true, takes: "pil" },
+    Class { code: "memo:contra", element: .Register, line: "commitments", activity: .Internal, repeats: true, takes: "l" },
+]
+
+pub const UNEXPLAINED: [str; 3] = ["equity:unidentified", "in:found", "out:missing"]
+
+pub fn code(account: str) -> view str {
+    let colons: u64 = 0
+    for at in 0..account.len() {
+        if account.byte(at) != ':' { continue }
+        colons += 1
+        if colons == 2 { return account[..at] }
+    }
+    account
+}
+
+pub fn class(account: str) -> u64 fails { gaiap.Refused } {
+    let wanted = code(account)
+    for i in 0..CHART.len() {
+        if CHART[i].code == wanted { return i }
+    }
+    fail gaiap.refuse("Account $account is outside the standard chart")
+}
+
+pub fn Element.name(own: Element) -> str {
+    match own {
+        .Asset => "asset",
+        .Liability => "liability",
+        .Equity => "equity",
+        .Revenue => "revenue",
+        .Expense => "expense",
+        .Held => "held",
+        .In => "in",
+        .Out => "out",
+        .Custody => "custody",
+        .Time => "time",
+        .Operator => "operator",
+        .Outcome => "outcome",
+        .Register => "register",
+    }
+}
+
+pub fn fits(element: Element, unit: str) -> bool {
+    match element {
+        .Asset | .Liability | .Equity | .Revenue | .Expense => unit == "cr",
+        .Held | .In | .Out | .Custody => unit.starts_with("item:") || unit.starts_with("unpriced:"),
+        .Time => unit == "ms",
+        .Operator => gaiap.wire.among(["tokens", "micro_usd", "ms", "cr"], unit),
+        .Outcome => unit.starts_with("metric:"),
+        .Register => gaiap.wire.among(["cr", "count", "clock"], unit) || unit.starts_with("share:") || unit.starts_with("debt:") || unit.starts_with("item:"),
+    }
+}

@@ -1,0 +1,514 @@
+namespace gaiap.manage
+
+const LINES: u64 = 80
+const WIDTH: u64 = 110
+
+pub struct Told {
+    pub f: view Facts,
+    pub jobs: view Jobs,
+    pub crafts: view Vec<gaiap.value.Craft>,
+    pub from: view Vec<Vec<str>>,
+    pub low: view Vec<gaiap.wire.J>,
+    pub idle: view Idle,
+    pub levers: view Levers,
+    pub wheel: view gaiap.wire.J,
+    pub asks: view Vec<Ask>,
+    pub shelves: view Shelves,
+}
+
+struct Page { lines: Vec<str> = [], most: u64 }
+
+struct Spent { what: str, amount: i64 }
+
+struct Lack { worth: i64, says: str }
+
+pub fn brief(it: Told) -> str {
+    let most: u64 = 5
+    loop {
+        let page = Page { most }
+        page.fill(it)
+        if page.lines.len() <= LINES || most == 1 { return "${std.text.join(page.lines, "\n")}\n" }
+        most -= 1
+    }
+}
+
+fn Page.put(mut own: Page, text: str, hang: u64) {
+    let start: u64 = 0
+    while start < text.len() && text.byte(start) == ' ' { start += 1 }
+    let line = " ".repeat(start)
+    let width = start
+    let body: view str = text[start..]
+    let words = body.to_owned().split(" ")
+    for at in 0..words.len() {
+        let long = letters(words[at])
+        if width + long >= WIDTH {
+            own.lines.push(line)
+            line = " ".repeat(hang)
+            width = hang
+        } else if at > 0 {
+            line.push(" ")
+            width += 1
+        }
+        line.push(words[at])
+        width += long
+    }
+    own.lines.push(line.trim_end())
+}
+
+fn Page.say(mut own: Page, text: str) { own.put("  $text", 2) }
+
+fn Page.few(mut own: Page, rows: Vec<str>, what: str) {
+    for at in 0..std.num.min(own.most, rows.len()) { own.say(rows[at]) }
+    if rows.len() > own.most { own.say(more((rows.len() - own.most).to_i64(), what)) }
+}
+
+fn Page.head(mut own: Page, text: str) {
+    own.lines.push("")
+    own.lines.push(text.clone())
+}
+
+fn Page.first(own: Page) -> u64 { std.num.min(own.most, 3) }
+
+priv fn Page.fill(mut own: Page, it: Told) {
+    let p = it.f.p()
+    let turn = if it.f.turn() == "turn" { " A turn is ${exact(p.turn ?? it.f.whole())}." } else { "" }
+    own.put("${title(it.f.books.f.j.entity)}, ${days(p.period.from, p.period.to)}.$turn", 0)
+    own.lines.push("")
+    own.opening(it.f, it.shelves)
+    own.went(it.f)
+    own.jobs(it.f, it.jobs)
+    own.crafts(it)
+    if !it.low.is_empty() {
+        own.head("WHAT RUNS OUT FIRST")
+        own.few([word(row, "says") for row in it.low.to_owned()], " good")
+    }
+    own.idle(it.f, it.jobs, it.idle)
+    own.levers(it.f, it.levers, it.wheel)
+    if last(it.wheel).is_some() {
+        own.head("DOES IT GROW BY ITSELF?")
+        for text in told(it.wheel, it.f.turn()) { own.say(text) }
+    }
+    own.head("WHAT TO FIND OUT FIRST")
+    if it.asks.is_empty() { own.say("Nothing. The books answer every question of this page.") } else { own.few([row.says.clone() for row in it.asks.to_owned()], " question") }
+}
+
+priv fn Page.opening(mut own: Page, f: Facts, shelves: Shelves) {
+    own.put(relies(f.trust(), f.p().limits.fresh), 0)
+    let ms = f.whole()
+    let whole = exact(ms)
+    let short = if whole.starts_with("1 ") { whole[2..].clone() } else { whole.clone() }
+    let earlier = span(ms) ?? short.clone()
+    let one = !(earlier.byte(0) >= '0' && earlier.byte(0) <= '9')
+    let time = if span(ms) is .Some(word) { "this $word" } else if whole.starts_with("1 ") { "in this $short" } else { "in these $whole" }
+    let once = f.result - f.repeats
+    let text = if f.result == 0 { "Nothing was earned and nothing was lost $time." } else if f.result < 0 { "${size(f.result)} lost $time." } else { "${credits(f.result)} earned $time." }
+    if once != 0 {
+        let need = if once < 0 { "need not" } else { "will not" }
+        let left = if f.repeats == 0 { "nothing" } else { size(f.repeats) }
+        let done = if std.num.min(f.repeats, f.result) < 0 && f.repeats <= 0 { "lost" } else { "earned" }
+        text.push(" Without ${size(once)} that $need come again, $left would have been $done.")
+    } else if f.result > 0 {
+        text.push(" All of it can come again.")
+    }
+    if f.before is .Some(before) {
+        if before == f.result { text.push(" The $earlier before ${if one { "was" } else { "were" }} the same.") } else { text.push(" That is ${than(f.result - before)} than the $earlier before.") }
+    } else {
+        text.push(" The $earlier before ${if one { "is" } else { "are" }} not in the books.")
+    }
+    own.put(text, 0)
+    let free = f.free()
+    let reserve = credits(f.p().reserve)
+    let purse = "${credits(f.credits.end)} in the purse, ${beside(f.credits.end - f.credits.start)}."
+    if f.aside != 0 { purse.push(" ${credits(f.aside)} of it is set aside.") }
+    if f.p().reserve != 0 { purse.push(if free > 0 { " ${credits(free)} is free above your reserve of $reserve." } else if free == 0 { " Nothing is free above your reserve of $reserve." } else { " You are ${size(free)} short of your reserve of $reserve." }) }
+    own.put(purse, 0)
+    let owns = "${credits(f.owns.end)} is what you own at cost, ${beside(f.owns.end - f.owns.start)}."
+    if shelves.cost != 0 {
+        if shelves.brings is .Some(brings) {
+            let by = if shelves.from.is_empty() { "" } else { ", going by ${origins_said(shelves.from, f.p().haircut)}" }
+            owns.push(" Your stock cost ${credits(shelves.cost)} and would bring ${credits(brings)}$by.")
+            if shelves.unknown != 0 { owns.push(" For ${credits(shelves.unknown)} of it nobody knows a price.") }
+        } else {
+            owns.push(" Your stock cost ${credits(shelves.cost)}, and nobody knows what it would bring.")
+        }
+    }
+    own.put(owns, 0)
+}
+
+priv fn called(row: Arrow, f: Facts) -> str {
+    let word = f.text(row.word)
+    let item = f.text(row.item)
+    let bare = item.is_empty()
+    match word {
+        "equipment" if row.inward => "sold equipment",
+        "equipment" if bare => "equipment",
+        "equipment" if row.count == 1 => a(item),
+        "stock" | "sales" if bare => "goods",
+        "stock" | "sales" | "equipment" => many(item, 2),
+        "services" | "claims" | "debts" if !bare => line(item),
+        _ => line(word),
+    }
+}
+
+priv fn Page.went(mut own: Page, f: Facts) {
+    own.head("WHERE THE CREDITS WENT")
+    for inward in [true, false] {
+        let verb = if inward { "came in" } else { "went out" }
+        let sums: Map<str, i64> = Map.new()
+        for row in moves(f, NONE, inward) { counted(mut sums, called(row, f), row.amount) }
+        let rows: Vec<Spent> = []
+        for (what, amount) in move sums.into_entries() { rows.push(Spent { what, amount }) }
+        rows.sort_by({ a, b => b.amount.cmp(a.amount).then(a.what.cmp(b.what)) })
+        let parts: Vec<str> = []
+        let rest: i64 = 0
+        for at in 0..rows.len() { if at < own.most { parts.push("${credits(rows[at].amount)} ${towards(rows[at].what)}") } else { rest += rows[at].amount } }
+        if rows.len() > own.most { parts.push("${credits(rest)} for other things") }
+        let whole = credits(moved_all(f, inward))
+        own.say(if rows.is_empty() { "Nothing $verb." } else if rows.len() == 1 { "$whole $verb ${towards(rows[0].what)}." } else { "$whole $verb: ${listed(parts)}." })
+    }
+}
+
+priv fn fleet_said(f: Facts, work: Work) -> str {
+    if work.ships.is_empty() { return "no ships" }
+    let out: Vec<str> = []
+    for (kind, row) in work.ships.entries() { out.push(some(f.text(kind), row.ships)) }
+    listed(out)
+}
+
+priv fn widest(rows: Vec<str>) -> u64 {
+    let out: u64 = 0
+    for row in rows { out = std.num.max(out, letters(row)) }
+    out
+}
+
+priv fn is_peer(other: Work, work: Work) -> bool {
+    for (kind, _) in other.ships.entries() { if work.ships.contains(kind) { return true } }
+    false
+}
+
+priv fn pace_said(jobs: Jobs, work: Work) -> str {
+    let .Some(each) = work.each() else { return "" }
+    let peers: u64 = 0
+    for other in jobs.works { if is_peer(other, work) { peers += 1 } }
+    if work.above() is .Some(whole) {
+        let above = hourly(whole, work.ms) ?? 0
+        if peers > 1 && above != 0 { return "${credits(each)} an hour, ${size(above)} ${if above > 0 { "above" } else { "below" }} the usual hour" }
+    }
+    "${credits(each)} an hour"
+}
+
+priv fn Page.jobs(mut own: Page, f: Facts, jobs: Jobs) {
+    own.head("WHAT EACH JOB EARNED")
+    let shown: Vec<Work> = [work.clone() for work in jobs.works if work.is_active() || planned(work).is_some()]
+    if shown.is_empty() {
+        own.say("No job had work or credits.")
+        return
+    }
+    let most = 2 * own.most + 2
+    let low: u64 = if shown.len() > most { most / 3 } else { 0 }
+    let begins = if low > 0 { most - low } else { 0 }
+    let ends = if low > 0 { shown.len() - low } else { 0 }
+    let middle: i64 = 0
+    for at in begins..ends { middle += shown[at].result }
+    let results = [credits(work.result) for work in shown]
+    let fleets = [fleet_said(f, work) for work in shown]
+    let left = std.num.max(widest(results), letters(credits(middle)))
+    let name = widest([work.title.clone() for work in shown])
+    let flown = widest(fleets)
+    for at in 0..shown.len() {
+        if at == begins && ends > begins { own.say("${gap(left, credits(middle))}${credits(middle)}  ${ends - begins} more jobs in between") }
+        if at >= begins && at < ends { continue }
+        let work = shown[at].clone()
+        own.say("${gap(left, results[at])}${results[at]}  ${work.title}${gap(name, work.title)}  ${fleets[at]}${gap(flown, fleets[at])}  ${pace_said(jobs, work)}")
+        own.more_of(f, work, left + 4)
+    }
+    own.priced_at(f, shown)
+    own.pace(f, jobs)
+    if jobs.works.any({ work => work.id == f.shared && work.is_active() }) { own.say("Shared by all jobs: costs without a job, and goods from before that cost less than they do today.") }
+}
+
+priv fn Page.more_of(mut own: Page, f: Facts, work: Work, hang: u64) {
+    let edge = " ".repeat(hang)
+    if planned(work) is .Some(text) { own.put("$edge$text", hang) }
+    if work.is_serving() {
+        let others: Vec<str> = []
+        for at in 0..work.goals.len() {
+            let goal = work.goals[at].clone()
+            let .Some(reached) = goal.reached else { continue }
+            if goal.goal.is_none() || at >= own.most {
+                others.push("${thing(goal.metric)} ${units(reached)}")
+                continue
+            }
+            let cost = if goal.each is .Some(each) { ", at a cost of ${credits(each)} each" } else { "" }
+            own.put("$edge${title(goal.metric)}: ${units(reached)}$cost. The goal was ${units(goal.goal ?? 0)}.", hang)
+        }
+        if !others.is_empty() { own.put("${edge}Also recorded: ${listed(others)}.", hang) }
+    }
+    if work.lost > 0 {
+        let gone = [missed(f, row.0, row.1) for row in f.lost(work.id)]
+        own.put("${edge}That counts ${credits(work.lost)} for ${if gone.is_empty() { "losses" } else { listed(gone) }}.", hang)
+    }
+}
+
+priv fn Page.priced_at(mut own: Page, f: Facts, shown: [Work]) {
+    if f.hands.is_empty() { return }
+    let names: Vec<str> = []
+    for work in shown { for row in work.gave { joins(mut names, row.source) } }
+    let unknown = "because nobody knows what they would have cost outside"
+    let source: str = if names.is_empty() { "outside" } else if names.len() > 1 { "mixed" } else { names[0].clone() }
+    let what = match source {
+        "outside" => "what they would have cost outside",
+        "cost" => "cost, $unknown",
+        "brings" => "what outsiders would pay, $unknown",
+        "gets" => "what it takes to get them, $unknown",
+        _ => "what they would have cost outside, or as the full report says where nobody knows that",
+    }
+    own.say("Goods that one job hands to the next count at $what.")
+}
+
+priv fn Page.pace(mut own: Page, f: Facts, jobs: Jobs) {
+    let whole = f.whole()
+    let (clock, word) = if whole < 10 * HOUR { (MINUTE, "minutes") } else { (HOUR, "hours") }
+    let day = units((whole + clock / 2) / clock)
+    if jobs.kinds.len() == 1 {
+        let kind = jobs.kinds[0]
+        own.say("${capital(a(f.text(kind.kind)))} usually earned ${credits(hourly(kind.result, kind.ms) ?? 0)} an hour. It was at work for ${worked(kind, clock)} of $day $word.")
+        return
+    }
+    if jobs.kinds.is_empty() { return }
+    let kinds = jobs.kinds.clone()
+    kinds.sort_by({ a, b => b.result.abs().cmp(a.result.abs()) })
+    let others = std.num.max(kinds.len(), own.most + 1) - own.most - 1
+    kinds.truncate(own.most + 1)
+    kinds.sort_by_key({ kind => kind.kind })
+    own.say("What an hour usually earned: ${listed(["${thing(f.text(kind.kind))} ${credits(hourly(kind.result, kind.ms) ?? 0)}" for kind in kinds])}.")
+    own.say("At work, of $day $word: ${listed(["${thing(f.text(kind.kind))} ${worked(kind, clock)}" for kind in kinds])}.")
+    if others > 0 { own.say(more(others.to_i64(), " kind")) }
+}
+
+priv fn worked(kind: Kind, clock: i64) -> str { units((kind.ms / std.num.max(kind.ships, 1) + clock / 2) / clock) }
+
+priv fn parts_said(row: gaiap.value.Craft, known: bool) -> str {
+    listed([many(part.item, 2) for part in row.parts if part.brings.is_some() == known && part.units > 0 && !part.item.starts_with("unpriced:")])
+}
+
+priv fn craft_said(row: gaiap.value.Craft) -> str {
+    let goods = "${some(row.item, row.units)} ${at(row.place)}"
+    let (bring, them) = if row.units == 1 { ("it would bring", "it") } else { ("they would bring", "them") }
+    let .Some(adds) = row.adds else { return unsaid(row, goods) }
+    let .Some(brings) = row.brings else { return unsaid(row, goods) }
+    let sold: i64 = 0
+    for part in row.parts { sold += part.brings ?? 0 }
+    let parts = if row.parts.is_empty() { "" } else { "the ${parts_said(row, true)} in $them would have brought ${credits(sold)}, " }
+    let saves = if row.saves is .Some(saves) { " Buying $them would have cost ${if saves == 0 { "the same" } else { than(saves) }}." } else { "" }
+    "$goods ${if adds < 0 { "lost" } else { "added" }} ${size(adds)}: $bring ${credits(brings)}, ${parts}and the fees were ${credits(row.fees)}.${carried(row)}$saves"
+}
+
+priv fn unsaid(row: gaiap.value.Craft, goods: str) -> str {
+    let parts = if row.brings.is_none() { "" } else { "the ${parts_said(row, false)} in " }
+    "Nobody knows what ${parts}the $goods would bring."
+}
+
+priv fn Page.crafts(mut own: Page, it: Told) {
+    let crafts = it.crafts.to_owned()
+    if crafts.is_empty() { return }
+    own.head("DO WE CRAFT AT A LOSS?")
+    let losing: u64 = 0
+    let here = false
+    let unknown: u64 = 0
+    for row in crafts {
+        if row.loses {
+            losing += 1
+            if carried(row).is_empty() { here = true }
+        }
+        if row.adds.is_none() { unknown += 1 }
+    }
+    let answer = if here { "Yes." } else if losing > 0 { "Only if you sell where you make." } else if unknown == crafts.len() { "Nobody can say." } else if unknown > 0 { "Not where we know the prices." } else { "No." }
+    let shown = std.num.min(own.first(), crafts.len())
+    let names: Vec<str> = []
+    for at in 0..shown {
+        let row = crafts[at].clone()
+        let said = craft_said(row)
+        own.say(if at == 0 { "$answer $said" } else { said })
+        if row.adds.is_none() { continue }
+        for name in it.from[at] { joins(mut names, name) }
+        if !carried(row).is_empty() { for sale in row.best.sales { joins(mut names, sale.source) } }
+    }
+    if crafts.len() > shown { own.say(more((crafts.len() - shown).to_i64(), "")) }
+    if names.any({ name => !it.shelves.from.contains(name) }) { own.say("These prices come from ${origins_said(names, it.f.p().haircut)}.") }
+}
+
+priv fn Page.idle(mut own: Page, f: Facts, jobs: Jobs, idle: Idle) {
+    own.head("WHAT STANDS IDLE")
+    let before = own.lines.len()
+    let most = own.most
+    let to = f.p().period.to
+    own.few([resting_said(f, row, most) for row in idle.ships], " kind")
+    own.few([unused(f, row) for row in idle.goods], " good")
+    own.few(["${credits(open.amount)} set aside for a bid ${at(f.text(open.place))} that nobody has filled for ${long((to - open.last).to_i64())}." for open in idle.orders], " bid")
+    own.few(["${credits(open.amount)} that ${who(f.text(open.party))} still owes." for open in idle.claims], " claim")
+    own.few(["${open.called(f)} began ${long((to - open.since).to_i64())} ago and has not ended." for open in idle.unfinished], " unfinished job")
+    own.few(["${if open.amount == 0 { "A command" } else { "${credits(open.amount)} held for a command" }} whose answer was lost ${long((to - open.since).to_i64())} ago." for open in idle.unresolved], " lost answer")
+    if own.lines.len() == before { own.say(if jobs.kinds.is_empty() { "Nothing." } else { "Nothing. Every ship had some work." }) }
+}
+
+priv fn resting_said(f: Facts, row: Fleet, most: u64) -> str {
+    let count = row.names.len().to_i64()
+    let few = if row.names.len() > most { "" } else { ": ${listed([ship(f.text(name)).to_owned() for name in row.names])}" }
+    let worth = if (row.worth ?? 0) > 0 { " Usually ${if count > 1 { "they" } else { "it" }} would have earned ${credits(row.worth ?? 0)}." } else { "" }
+    "${some(f.text(row.kind), count)} without work$few, for ${long(row.ms / count)}${if count > 1 { " each" } else { "" }}.$worth"
+}
+
+priv fn unused(f: Facts, row: Good) -> str {
+    let sold: i64 = 0
+    for sale in row.sales { sold += sale.units }
+    let them = if sold < row.units { "${units(sold)} of them" } else if sold == 1 { "it" } else { "they" }
+    let where = [at(place) for place in shops(row.sales)]
+    let brings = if row.chain.is_empty() { "${capital(them)} would bring ${credits(row.brings)}." } else { "${capital(listed(where))} $them would bring ${credits(row.brings)} after the costs of the way." }
+    "${some(f.text(row.item), row.units)} ${at(f.text(row.place))} that nobody uses. $brings"
+}
+
+priv fn Page.nothing(mut own: Page, f: Facts, levers: Levers, wheel: gaiap.wire.J) {
+    let lacks: Vec<Lack> = []
+    for (spot, row) in levers.waits.entries() {
+        let worth: i64 = 0
+        for wait in row.waits { worth += wait.worth }
+        lacks.push(Lack { worth, says: "no ${row.what} ${at(f.text(spot.place))}" })
+    }
+    if gaiap.value.offers(f.p(), "bid").is_empty() { lacks.push(Lack { worth: std.i64.MAX, says: "no open bid of a buyer" }) }
+    lacks.sort_by({ a, b => b.worth.cmp(a.worth).then(b.says.cmp(a.says)) })
+    let buyers = if last(wheel) is .Some(now) { word(now, "holdsBack.by") == "buyers" } else { false }
+    let says = [lacks[at].says.clone() for at in 0..std.num.min(3, lacks.len())]
+    let why = if !lacks.is_empty() { " It knows ${listed(says)}. Write that down, and it can say more." } else if buyers { " Every open bid for your goods is filled or pays too little. Find a new buyer." } else { "" }
+    own.say("This page finds nothing that adds credits.$why")
+}
+
+priv fn number_of(levers: Levers, name: str) -> u64 { if levers.rows.find_index({ row => row.name == name }) is .Some(at) { at + 1 } else { 0 } }
+
+priv fn sharing(levers: Levers, row: Lever, most: u64) -> str {
+    let same: Map<str, Vec<u64>> = Map.new()
+    for share in row.shares {
+        let at = number_of(levers, share.lever)
+        if at <= most { same.push_entry(share.what.clone(), at) }
+    }
+    let parts: Vec<str> = []
+    for (what, others) in move sorted(same).into_entries() {
+        others.sort()
+        others.dedup()
+        let kind = match what {
+            "ask" => "goods",
+            "way" => "place",
+            "craft" => "work",
+            _ => what.clone(),
+        }
+        parts.push("the same $kind as ${listed(["$at" for at in others])}")
+    }
+    if parts.is_empty() { "" } else { " It needs ${listed(parts)}." }
+}
+
+priv fn Page.levers(mut own: Page, f: Facts, levers: Levers, wheel: gaiap.wire.J) {
+    own.head("WHAT TO DO NEXT")
+    if levers.rows.is_empty() {
+        own.nothing(f, levers, wheel)
+        return
+    }
+    for at in 0..std.num.min(own.most, levers.rows.len()) {
+        let row = levers.rows[at].clone()
+        own.put("  ${at + 1}. ${signed(row.adds())} ${if row.again { "a ${f.turn()}" } else { "once" }}: ${row.says}${sharing(levers, row, own.most)}", 5)
+    }
+    if levers.rows.len() > own.most { own.say(more((levers.rows.len() - own.most).to_i64(), "")) }
+    if levers.plan.is_empty() {
+        own.say("Nothing of this can be done with the ships and credits that are free.")
+        return
+    }
+    let parts: Vec<str> = []
+    for taken in levers.plan {
+        if taken.lever >= own.most { continue }
+        let of = levers.rows[taken.lever].units
+        parts.push(if taken.units == of { "${taken.lever + 1}" } else { "${taken.lever + 1} for ${units(taken.units)} of ${units(of)}" })
+    }
+    let others = levers.plan.len() - parts.len()
+    let all = listed(parts)
+    if others > 0 { all.push("${if parts.is_empty() { "" } else { ", and " }}$others more from the full report") }
+    let then = if levers.then(f) is .Some(then) { " This ${f.turn()} would have ended at ${credits(then)} instead of ${credits(f.result)}." } else { "" }
+    if levers.plan.len() == 1 && levers.plan[0].units == levers.rows[levers.plan[0].lever].units {
+        own.say("Do $all.$then")
+        return
+    }
+    let sums: Vec<str> = []
+    if levers.sum(true) != 0 { sums.push("${signed(levers.sum(true))} a ${f.turn()}") }
+    if levers.sum(false) != 0 { sums.push("${signed(levers.sum(false))} once") }
+    own.say("Do $all. Together: ${listed(sums)}.$then")
+}
+
+priv fn carried(row: gaiap.value.Craft) -> str {
+    let adds = row.best_adds ?? -1
+    if !row.loses || adds < 0 { return "" }
+    let where = [title(place) for place in shops(row.best.sales) if place != row.place]
+    if where.is_empty() { "" } else { " Carried to ${listed(where)} ${if row.units == 1 { "it" } else { "they" }} would have added ${credits(adds)}." }
+}
+
+priv fn planned(work: Work) -> Option<str> {
+    for (name, to, did) in [("result", "", "earned"), ("received", "to receive ", "brought"), ("spent", "to spend ", "cost")] {
+        let .Some(at) = work.plan.find_index({ row => row.measure == name }) else { continue }
+        let row = work.plan[at].clone()
+        let .Some(more) = row.more() else { return .None }
+        let unit: str = if row.by.contains(":") { gaiap.ledger.after(row.by).to_owned() } else { "hours" }
+        let (fewer, each) = if uncounted(unit) { ("less", "it") } else { ("fewer", "each") }
+        let parts: Vec<Spent> = []
+        if row.quantity is .Some(part) {
+            let them = if part == 0 { "the ${many(unit, 2)}" } else { each }
+            if part != 0 { parts.push(Spent { amount: part, what: "from ${if (part > 0) == (row.plan > 0) { "more" } else { fewer }} ${many(unit, 2)}" }) }
+            if more != part { parts.push(Spent { amount: more - part, what: "as $them $did ${if more > part { "more" } else { "less" }}" }) }
+        }
+        let why = if parts.is_empty() { "" } else if parts.len() == 1 { ", ${parts[0].what}" } else { ": ${listed(["${signed(part.amount)} ${part.what}" for part in parts])}" }
+        return .Some("You planned $to${credits(row.plan)}${if more == 0 { ", and so it is" } else { ". It is ${than(more)}" }}$why.")
+    }
+    .None
+}
+
+priv fn towards(what: str) -> str { if what.starts_with("from ") || what.starts_with("to ") { what.clone() } else { "for $what" } }
+
+priv fn than(amount: i64) -> str { "${size(amount)} ${if amount > 0 { "more" } else { "less" }}" }
+
+priv fn beside(amount: i64) -> str { if amount == 0 { "as much as at the start" } else { "${than(amount)} than at the start" } }
+
+priv fn origins_said(names: [str], haircut: i64) -> str {
+    let part = credits(haircut)
+    while part.ends_with("0") { part = part[..part.len() - 1].clone() }
+    if part.ends_with(".") { part = part[..part.len() - 1].clone() }
+    let less = if haircut == 0 { "" } else { " less $part%" }
+    let out: Vec<str> = []
+    if gaiap.wire.among(names, "bid") { out.push("open bids") }
+    if gaiap.wire.among(names, "sold") { out.push("what others paid$less") }
+    if gaiap.wire.among(names, "gets") { out.push("what it takes to get the goods") }
+    listed(out)
+}
+
+priv fn gaps_said(sides: gaiap.close.Sides, what: str, mut out: Vec<str>) {
+    if sides.found > 0 { out.push("${credits(sides.found)} in $what is too much") }
+    if sides.missing > 0 { out.push("${credits(sides.missing)} in $what is missing") }
+}
+
+priv fn relies(trust: gaiap.close.Trust, fresh: u64) -> str {
+    let gaps: Vec<str> = []
+    gaps_said(trust.credits, "credits", mut gaps)
+    gaps_said(trust.goods, "goods", mut gaps)
+    let left: Vec<str> = []
+    let never = true
+    for row in trust.counted {
+        if row.counted != 0 { never = false }
+        if row.counted != row.books { left.push("${if row.counted == 0 { "none" } else { "only ${credits(row.counted)}" }} of ${credits(row.books)} in ${row.what}") }
+    }
+    let text = if !trust.sound { "Do not rely on this page yet." } else if never { "This page is only as good as your records." } else { "You can rely on this page." }
+    if !trust.failing.is_empty() { text.push(" The books break ${if trust.failing.len() == 1 { "this rule" } else { "these rules" }}: ${listed([thing(name) for name in trust.failing])}.") }
+    if !gaps.is_empty() {
+        text.push(" ${listed(gaps)}, and nobody knows why. ")
+        if trust.share is .Some(share) { text.push("That is ${credits(share)}% of all that moved, and up to ${credits(trust.limit)}% is fine.") } else { text.push("Nothing else moved.") }
+    }
+    if trust.unknown > 0 { text.push(" Nobody knows the worth of ${some("gap", trust.unknown)} more.") }
+    let whole = trust.gaps == 0 && trust.unknown == 0
+    let time = long(fresh.to_i64())
+    if never { text.push(" Nobody counted anything in the last $time.") } else if !left.is_empty() { text.push("${if whole { " Nothing went missing where somebody counted." } else { "" }} ${capital(listed(left))} was counted in the last $time.") } else if whole { text.push(" Everything was counted, and nothing went missing.") }
+    text
+}

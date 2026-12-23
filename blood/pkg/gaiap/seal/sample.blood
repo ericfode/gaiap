@@ -1,0 +1,162 @@
+namespace gaiap.seal
+
+const MOST: u64 = 20_000
+const SCALE: u64 = 1_000_000_000_000_000_000
+const ENTRIES: str = "entries"
+
+@derive(Copy)
+pub struct Ratio { pub part: u64, pub whole: u64 }
+
+pub struct Terms { pub beacon: [u8; 32], pub share: Ratio, pub sure: Ratio, pub line: Option<str>, pub since: Option<Head> }
+
+pub struct Draw { pub among: u64, pub numbers: Vec<u64> }
+
+pub fn terms(beacon: str, share: str, sure: str, by: Option<str>, since: Option<Head>) -> Terms fails { gaiap.Refused } {
+    let line = by.clone()
+    if by == .Some(ENTRIES) { line = .None }
+    if line is .Some(_) && since is .Some(_) { fail gaiap.refuse("--since draws entries. The amounts of a line are always those of the period") }
+    let beacon = print_of(beacon) catch { gaiap.Refused { why } => fail gaiap.refuse("--beacon: $why") }
+    Terms { beacon, share: ratio(share)?, sure: ratio(sure)?, line, since: since.clone() }
+}
+
+priv fn ratio(text: str) -> Ratio fails { gaiap.Refused } {
+    let parts = text.split("/")
+    let most = std.u32.MAX.to_u64()
+    let part = if parts.len() == 2 { gaiap.ledger.decimal(parts[0]) ?? 0 } else { 0 }
+    let whole = if parts.len() == 2 { gaiap.ledger.decimal(parts[1]) ?? 0 } else { 0 }
+    gaiap.require(part > 0 && part < whole && whole <= most, "$text: expected a fraction such as 1/20, above 0 and below 1")?
+    Ratio { part, whole }
+}
+
+priv fn Terms.first(own: Terms) -> u64 {
+    match own.since {
+        .None => 0,
+        .Some(head) => head.entries,
+    }
+}
+
+pub fn Terms.draw(own: Terms, head: Head, line: Option<view Row>) -> Draw fails { gaiap.Refused } {
+    let first = own.first()
+    let among = head.entries.saturating_sub(first)
+    if own.line is .Some(path) {
+        let .Some(row) = line else { fail gaiap.refuse("$path: the seal does not open that line. A line is unit|element/line") }
+        let all = moved(row.sums)?
+        gaiap.require(all.hi == 0, "$path: 2^64 or more moved, too much to draw from")?
+        gaiap.require(all.lo > 0, "$path: nothing moved in the period, so nothing can be drawn")?
+        among = all.lo
+    }
+    gaiap.require(among > 0, "No entry became known since that seal, so nothing can be drawn")?
+    let size = enough(among, own.share, own.sure)
+    gaiap.require(size <= MOST, "$size draws are needed, more than $MOST: ask for the whole journal")?
+    let numbers = drawn(head.number(), own.beacon, among, size)
+    numbers.sort()
+    Draw { among, numbers: [first + number for number in numbers] }
+}
+
+pub fn least(among: u64, share: Ratio) -> gaiap.value.Wide
+    requires share.whole > 0
+{
+    gaiap.value.wide(among).grown(share.part).up(share.whole)
+}
+
+pub fn enough(among: u64, share: Ratio, sure: Ratio) -> u64
+    requires among > 0 && share.part > 0 && share.part < share.whole && sure.part < sure.whole
+    ensures { size => size > 0 && size <= among }
+{
+    let bad = least(among, share).lo
+    let allowed = gaiap.value.wide(sure.whole - sure.part).grown(SCALE)
+    let taken: u64 = 0
+    let missed = SCALE
+    while gaiap.value.wide(missed).grown(sure.whole) > allowed {
+        let left = among - taken
+        missed = gaiap.value.wide(missed).grown(left.saturating_sub(bad)).up(left).lo
+        taken += 1
+    }
+    taken
+}
+
+pub fn drawn(seal: [u8; 32], beacon: [u8; 32], among: u64, size: u64) -> Vec<u64>
+    requires size <= among
+    ensures { numbers => numbers.len() == size }
+{
+    let chosen: Set<u64> = Set.new()
+    let out: Vec<u64> = Vec.with_capacity(size)
+    for turn in among - size..among {
+        let pick = number(seal, beacon, turn).shared(turn + 1).1
+        let next = if chosen.contains(pick) { turn } else { pick }
+        chosen.insert(next)
+        out.push(next)
+    }
+    out
+}
+
+priv fn number(seal: [u8; 32], beacon: [u8; 32], turn: u64) -> gaiap.value.Wide {
+    let out = std.bytes.Bytes.with_capacity(73)
+    out.push_byte(8)
+    out.push_bytes(seal)
+    out.push_bytes(beacon)
+    out.push_u64_be(turn)
+    let hash = std.crypto.sha256(out.view_of())
+    let own = gaiap.value.NOTHING
+    for at in 0..8 {
+        own.hi = (own.hi << 8) | hash[at].to_u64()
+        own.lo = (own.lo << 8) | hash[at + 8].to_u64()
+    }
+    own
+}
+
+pub fn Terms.found(own: Terms, shown: Checked, draw: Draw) -> gaiap.wire.J fails { gaiap.Refused } {
+    let spans: Vec<u64> = []
+    let path = own.line ?? ""
+    for at in 0..shown.spans.len() {
+        if shown.spans[at].path == path { spans.push(at) }
+    }
+    let out: Vec<gaiap.wire.J> = []
+    for number in draw.numbers {
+        let row = gaiap.wire.Row {}
+        row.word("number", "$number")
+        let place = number
+        let step: Option<u64> = .None
+        let side: Option<str> = .None
+        if own.line is .Some(path) {
+            let wanted = gaiap.value.wide(number)
+            let at = spans[..].partition_point({ at => shown.spans[at].to <= wanted })
+            if at == spans.len() || shown.spans[spans[at]].from > wanted { fail gaiap.refuse("The posting that holds number $number of $path is not disclosed") }
+            let span = shown.spans[spans[at]].clone()
+            place = span.entry
+            step = .Some(span.step)
+            side = .Some(if span.side == FROM { "from" } else { "to" })
+        }
+        let known = false
+        if shown.at(place) is .Some(seen) && seen.full is .Some(_) && shown.posted {
+            known = true
+            row.word("entry", seen.id())
+        }
+        gaiap.require(known, "The drawn entry at place $place is not disclosed with its postings")?
+        row.clock("move", step)
+        row.add("side", maybe_text(side))
+        out.push(row.done())
+    }
+    .Arr(out)
+}
+
+pub fn Terms.page(own: Terms, head: Head, draw: Draw) -> gaiap.wire.J {
+    let since: Option<str> = match own.since {
+        .None => .None,
+        .Some(old) => .Some(std.enc.hex_32(old.number())),
+    }
+    let by = own.line.clone() ?? ENTRIES.clone()
+    .Obj([
+        ("format", .Str("gaiap-draw/1")),
+        ("seal", .Str(std.enc.hex_32(head.number()))),
+        ("beacon", .Str(std.enc.hex_32(own.beacon))),
+        ("by", .Str(by)),
+        ("since", maybe_text(since)),
+        ("among", count(draw.among)),
+        ("share", .Str("${own.share.part}/${own.share.whole}")),
+        ("atLeastFalse", .Str(wide_text(least(draw.among, own.share)))),
+        ("confidence", .Str("${own.sure.part}/${own.sure.whole}")),
+        ("size", count(draw.numbers.len())),
+        ("drawn", .Arr([count(number) for number in draw.numbers])),
+    ])
+}

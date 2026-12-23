@@ -1,0 +1,215 @@
+namespace gaiap.flow
+
+pub struct Facts { pub s: Scope, pub t: Tanks, pub labels: Labels, pub pots: Vec<Pot>, pub went: Went }
+
+pub struct Table {
+    pub jobs: Vec<Job>,
+    pub handed: Vec<Handed>,
+    pub hours: Vec<Hours>,
+    pub lots: Vec<Lot>,
+    pub went: Vec<Moved>,
+    pub stock: Vec<Stock>,
+    pub assets: Vec<Asset>,
+    pub gaps: Gaps,
+    pub findings: Vec<Finding>,
+    pub checks: Vec<Check>,
+}
+
+pub struct Item { pub named: Named, pub place: gaiap.ledger.Sym, pub amount: i64, pub seen: Seen }
+
+pub struct Job {
+    pub id: gaiap.ledger.Sym,
+    pub purpose: Option<u64>,
+    pub received: Vec<Item> = [],
+    pub costs: Vec<Item> = [],
+    pub lost: Vec<Item> = [],
+    pub result: i64 = 0,
+    pub found: i64 = 0,
+    pub missing: i64 = 0,
+    pub stock: i64 = 0,
+    pub work: i64 = 0,
+    pub equipment: i64 = 0,
+    pub got: Vec<Got> = [],
+    pub sold: Vec<Sold> = [],
+    pub reached: Vec<Metric> = [],
+    pub pilots: i64 = 0,
+    pub verdict: str = "",
+    pub because: str = "",
+}
+
+@derive(Copy)
+pub struct Got { pub how: gaiap.ledger.Sym, pub item: gaiap.ledger.Sym, pub part: Amounts }
+
+@derive(Copy)
+pub struct Sold { pub item: gaiap.ledger.Sym, pub part: Amounts = Amounts {}, pub received: i64 = 0 }
+
+@derive(Copy)
+pub struct Metric { pub metric: gaiap.ledger.Sym, pub achieved: i64 = 0, pub goal: Option<i64> = .None, pub told: bool = false }
+
+pub struct Handed { pub pass: Pass, pub part: Amounts, pub seen: Seen }
+
+@derive(Copy, Eq, Ord)
+pub struct Hours { pub job: gaiap.ledger.Sym, pub ship: gaiap.ledger.Sym, pub kind: gaiap.ledger.Sym, pub state: gaiap.ledger.Sym, pub ms: i64 }
+
+pub struct Lot {
+    pub id: gaiap.ledger.Sym,
+    pub work: Work,
+    pub route: Vec<gaiap.ledger.Sym>,
+    pub received: Vec<Item> = [],
+    pub costs: Vec<Item> = [],
+    pub lost: Vec<Item> = [],
+    pub result: i64 = 0,
+    pub holds: i64 = 0,
+    pub took: Vec<Carried> = [],
+    pub gave: Vec<Batch> = [],
+}
+
+pub struct Carried { pub took: Took, pub part: Amounts, pub seen: Seen }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Path { pub unit: gaiap.ledger.Sym, pub from: gaiap.ledger.Sym, pub to: gaiap.ledger.Sym, pub what: gaiap.ledger.Sym, pub job: gaiap.ledger.Sym }
+
+pub struct Moved { pub way: Path, pub amount: i64, pub seen: Seen }
+
+@derive(Copy)
+pub struct Stock {
+    pub item: gaiap.ledger.Sym,
+    pub place: gaiap.ledger.Sym,
+    pub lot: gaiap.ledger.Sym,
+    pub units: i64,
+    pub unpriced: i64,
+    pub cost: Option<i64>,
+    pub job: gaiap.ledger.Sym,
+    pub used: i64,
+    pub by: gaiap.ledger.Sym,
+    pub since: u64,
+    pub last: gaiap.ledger.Sym,
+}
+
+@derive(Copy)
+pub struct Asset {
+    pub id: gaiap.ledger.Sym,
+    pub kind: gaiap.ledger.Sym,
+    pub place: gaiap.ledger.Sym = gaiap.ledger.NONE,
+    pub units: i64 = 0,
+    pub cost: i64 = 0,
+    pub job: gaiap.ledger.Sym = gaiap.ledger.NONE,
+    pub trip: gaiap.ledger.Sym,
+    pub since: u64 = 0,
+    pub last: gaiap.ledger.Sym = gaiap.ledger.NONE,
+    pub worked: i64,
+}
+
+@derive(Copy)
+pub struct Gaps {
+    pub credits_found: i64 = 0,
+    pub credits_missing: i64 = 0,
+    pub goods_found: i64 = 0,
+    pub goods_missing: i64 = 0,
+    pub older_explained: i64 = 0,
+}
+
+pub fn facts(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, taping: bool) -> Facts fails { gaiap.Refused } {
+    let s = read_scope(journal, p)?
+    let t = tanks(s)
+    let labels = labels(t, taping)
+    let pots = run(s, t, mut labels)?
+    let went = went(s)
+    Facts { s, t, labels, pots, went }
+}
+
+pub fn table(f: Facts) -> Table fails { gaiap.Refused } {
+    let kinds = f.kinds()
+    let own = Table {
+        jobs: f.jobs(),
+        handed: f.handed(),
+        hours: f.hours(kinds)?,
+        lots: f.lots(),
+        went: f.arrows(),
+        stock: f.stock(),
+        assets: f.assets(kinds),
+        gaps: f.gaps(),
+        findings: [],
+        checks: [],
+    }
+    judge(f.s, mut own)
+    own.findings = findings(f, own)?
+    own.checks = checks(f, own)?
+    own
+}
+
+pub fn total(items: [Item]) -> i64 {
+    let all: i64 = 0
+    for one in items { all += one.amount }
+    all
+}
+
+fn listed(mut items: Vec<Item>) { items.sort_by_key({ one => (one.named, one.place) }) }
+
+priv fn Facts.handed(own: Facts) -> Vec<Handed> {
+    let out: Vec<Handed> = []
+    for (pass, load) in own.labels.handed.entries() { out.push(Handed { pass, part: load.part, seen: load.refs.seen(own.s) }) }
+    out.sort_by_key({ one => one.pass })
+    out
+}
+
+pub fn Facts.kinds(own: Facts) -> Map<gaiap.ledger.Sym, gaiap.ledger.Sym> {
+    let here: Set<Named> = Set.new()
+    for tank in 0..own.pots.len() {
+        let key = own.t.keys[tank]
+        if own.flies(tank) { let _ = here.insert(Named { name: key.lot, what: key.item }) }
+    }
+    let out: Map<gaiap.ledger.Sym, gaiap.ledger.Sym> = Map.new()
+    for (lot, names) in own.went.names.entries() {
+        let kind = names[0]
+        for back in 0..names.len() {
+            let name = names[names.len() - 1 - back]
+            if here.contains(Named { name: lot, what: name }) { kind = name }
+        }
+        out.insert(lot, kind)
+    }
+    out
+}
+
+fn Facts.flies(own: Facts, tank: u64) -> bool {
+    let key = own.t.keys[tank]
+    own.pots[tank].total > 0 && gaiap.ledger.CHART[key.class].code == "held:service" && own.units(key)
+}
+
+fn Facts.units(own: Facts, key: Key) -> bool { own.s.text(key.unit).starts_with("item:") }
+
+priv fn Facts.hours(own: Facts, kinds: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>) -> Vec<Hours> fails { gaiap.Refused } {
+    let out: Vec<Hours> = []
+    for (key, ms) in own.went.hours.entries() {
+        if ms == 0 { continue }
+        if ms < 0 {
+            let job: view str = if key.job.is_none() { "no purpose" } else { own.s.text(key.job) }
+            let ship: view str = if key.ship.is_none() { "no ship" } else { own.s.text(key.ship) }
+            fail gaiap.refuse("Corrections leave less than no time as ${own.s.text(key.state)} for $job with $ship")
+        }
+        out.push(Hours { job: key.job, ship: key.ship, kind: kinds.lookup(key.ship) ?? NONE, state: key.state, ms })
+    }
+    out.sort()
+    out
+}
+
+priv fn Facts.gaps(own: Facts) -> Gaps {
+    let out = Gaps { older_explained: own.labels.older }
+    for (hole, load) in own.labels.holes.entries() {
+        let cost = load.part.cost
+        if hole.goods { if hole.missing { out.goods_missing += cost } else { out.goods_found += cost } } else if hole.missing { out.credits_missing += cost } else { out.credits_found += cost }
+    }
+    out
+}
+
+pub fn most(rows: Map<gaiap.ledger.Sym, i64>) -> gaiap.ledger.Sym {
+    let best: i64 = 0
+    let out = NONE
+    for (job, size) in rows.entries() {
+        if size > best || size == best && size > 0 && job < out {
+            best = size
+            out = job
+        }
+    }
+    out
+}

@@ -1,0 +1,92 @@
+namespace gaiap.flow
+
+fn Facts.lots(own: Facts) -> Vec<Lot> {
+    let s = own.s
+    let routes = routes(s)
+    let at: Map<gaiap.ledger.Sym, u64> = Map.new()
+    let out: Vec<Lot> = []
+    for (id, work) in s.works.entries() {
+        if work.ended is .Some(ended) { if ended <= s.p.period.from { continue } }
+        at.insert(id, out.len())
+        out.push(Lot { id, work, route: routes.take_or(id, []) })
+    }
+    for (key, sum) in own.labels.bills.entries() {
+        let .Some(lot) = at.lookup(key.lot) else { continue }
+        if sum.amount == 0 { continue }
+        let item = Item { named: key.named, place: key.place, amount: sum.amount, seen: sum.refs.seen(s) }
+        match key.group {
+            .Received => {
+                out[lot].result += sum.amount
+                out[lot].received.push(item)
+            }
+            .Costs => out[lot].costs.push(item),
+            .Lost => out[lot].lost.push(item),
+        }
+    }
+    for (took, load) in own.labels.loads.entries() {
+        let .Some(lot) = at.lookup(took.lot) else { continue }
+        out[lot].took.push(Carried { took, part: load.part, seen: load.refs.seen(s) })
+    }
+    for batch in own.labels.batches {
+        let .Some(lot) = at.lookup(batch.lot) else { continue }
+        out[lot].result += batch.received - batch.went.sold.cost - batch.went.used.cost - batch.went.lost.cost
+        out[lot].holds += batch.went.held.cost
+        if !batch.item.is_none() { out[lot].gave.push(batch) }
+    }
+    for lot in 0..out.len() {
+        listed(mut out[lot].received)
+        listed(mut out[lot].costs)
+        listed(mut out[lot].lost)
+        out[lot].took.sort_by_key({ one => (one.took.how, one.took.from, one.took.item, one.took.place) })
+        out[lot].gave.sort_by_key({ one => (one.item, one.place) })
+    }
+    out.sort_by_key({ one => one.id })
+    out
+}
+
+@derive(Copy, Eq, Hash)
+struct Flank { unit: gaiap.ledger.Sym, out: bool, named: Named, job: gaiap.ledger.Sym }
+
+priv fn joined<K: std.Eq + std.Hash>(mut own: Map<K, Sum>, move key: K, sum: Sum) {
+    let at = own.ensure(key, Sum {})
+    let sums = own.values_view_mut()
+    sums[at].join(sum)
+}
+
+fn Facts.arrows(own: Facts) -> Vec<Moved> {
+    let s = own.s
+    let sides: Map<Flank, Sum> = Map.new()
+    for (key, sum) in own.went.arrows.entries() { joined(mut sides, Flank { unit: key.unit, out: key.out, named: key.named, job: key.job }, sum) }
+    let credits = s.find("cr")
+    let opening = Named { name: s.find("opening"), what: NONE }
+    let kept = Named { name: s.find("kept"), what: NONE }
+    joined(mut sides, Flank { unit: credits, out: false, named: opening, job: NONE }, Sum { amount: own.went.opening })
+    joined(mut sides, Flank { unit: credits, out: true, named: kept, job: NONE }, Sum { amount: own.went.closing })
+    for (key, sum) in own.labels.books.entries() {
+        if !s.text(key.unit).starts_with("item:") { continue }
+        let role = s.roles[key.class]
+        joined(mut sides, Flank { unit: key.unit, out: role.element == .Out, named: Named { name: role.line, what: key.what }, job: key.job }, sum)
+    }
+    let overdrawn = Named { name: s.find("overdrawn"), what: NONE }
+    for (key, sum) in own.labels.over.entries() { joined(mut sides, Flank { unit: key.unit, out: key.out, named: overdrawn, job: key.job }, sum) }
+    for source in own.labels.origins {
+        if s.text(source.origin.unit).starts_with("item:") { joined(mut sides, Flank { unit: source.origin.unit, out: false, named: opening, job: NONE }, Sum { amount: source.opening }) }
+    }
+    for (key, sum) in own.labels.ends.entries() {
+        let unit = own.labels.origins[key.origin.to_u64()].origin.unit
+        if key.way.end == .Held && s.text(unit).starts_with("item:") { joined(mut sides, Flank { unit, out: true, named: kept, job: NONE }, Sum { amount: sum.amount }) }
+    }
+    let rows: Map<Path, Sum> = Map.new()
+    for (key, sum) in sides.entries() {
+        if sum.amount == 0 { continue }
+        let unit = s.text(key.unit)
+        let pool = s.find(if unit == "cr" { "credits" } else if unit.starts_with("item:") { "stock" } else { "budget" })
+        let leaves = key.out == (sum.amount > 0)
+        let path = Path { unit: key.unit, from: if leaves { pool } else { key.named.name }, to: if leaves { key.named.name } else { pool }, what: key.named.what, job: key.job }
+        joined(mut rows, path, Sum { amount: sum.amount.abs(), refs: sum.refs.clone() })
+    }
+    let out: Vec<Moved> = []
+    for (way, sum) in rows.entries() { out.push(Moved { way, amount: sum.amount, seen: sum.refs.seen(s) }) }
+    out.sort_by_key({ one => one.way })
+    out
+}

@@ -1,0 +1,142 @@
+namespace gaiap_main
+
+const USAGE: str = """
+    Use one of
+      import   Events, from the rows of ecdysis
+      book     The journal, from events and a policy
+      journal  The journal again, checked and in one form
+      report   One page for the one who decides
+      wheel    Does what is left over make the next turn larger?
+      value    What goods bring, and what they take to get
+      close    The statement: position, performance, cash
+      flows    Where everything came from, and where it went
+      verify   Our numbers beside the public counters
+      seal     A number to publish, and proof of any part later
+      tally    The proven arithmetic, for tests
+    """
+
+const BOOK: str = "Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json"
+
+priv fn file(path: str) -> str needs { std.sys.Fs } fails { gaiap.Refused } {
+    std.sys.Fs.read_text(path) catch { _ => fail gaiap.refuse("Cannot read $path") }
+}
+
+priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { gaiap.Refused } {
+    match (args.get_cloned(0) ?? "", args.len()) {
+        ("import", _) => {
+            if args.len() == 1 || gaiap.wire.among(args, "--help") { return plain(gaiap.intake.HELP) }
+            plain(imported(gaiap.intake.asks(args[1..])?)?)
+        }
+        ("journal", 2) => gaiap.ledger.written(gaiap.ledger.journal(file(args[1])?)?),
+        ("book", 3) => gaiap.ledger.written(gaiap.book.book(file(args[1])?, file(args[2])?)?),
+        ("book", 5) => {
+            if args[1] != "--prior" { fail gaiap.refuse(BOOK) }
+            gaiap.book.later(gaiap.ledger.journal(file(args[2])?)?, gaiap.book.book(file(args[3])?, file(args[4])?)?)?
+        }
+        ("book", _) => fail gaiap.refuse(BOOK),
+        ("value", _) => {
+            if args.len() < 3 { fail gaiap.refuse(gaiap.value.USAGE) }
+            let j = gaiap.ledger.journal(file(args[1])?)?
+            lines(gaiap.value.answer(j, gaiap.policy.read(file(args[2])?)?, args[3..])?)
+        }
+        ("close", 3) if args[1] == "--check" => lines(gaiap.close.checked(file(args[2])?)?),
+        ("close", _) => {
+            if args.len() < 3 { fail gaiap.refuse(gaiap.close.USAGE) }
+            let asks = gaiap.close.asks(args[3..])?
+            let prior: Option<str> = .None
+            if asks.prior is .Some(path) { prior = .Some(file(path)?) }
+            lines(gaiap.close.answer(file(args[1])?, file(args[2])?, prior, asks)?)
+        }
+        ("flows", _) => {
+            let asks = gaiap.flow.asks(args[1..])?
+            lines(gaiap.flow.answer(file(asks.files[0])?, file(asks.files[1])?, asks)?)
+        }
+        ("report", _) => {
+            if args.len() < 3 { fail gaiap.refuse(gaiap.manage.USAGE) }
+            let asks = gaiap.manage.asks(args[3..])?
+            match gaiap.manage.answer(file(args[1])?, file(args[2])?, asks)? {
+                .Text(text) => plain(text),
+                .Page(page) => lines(page),
+            }
+        }
+        ("wheel", 3) => lines(gaiap.wheel.answer(file(args[1])?, file(args[2])?)?),
+        ("wheel", _) => fail gaiap.refuse(gaiap.wheel.USAGE),
+        ("verify", _) => {
+            let asks = gaiap.attest.asks(args[1..])?
+            let j = gaiap.ledger.journal(file(asks.paths[0])?)?
+            let p = gaiap.policy.read(file(asks.paths[1])?)?
+            if j.entity != p.entity { fail gaiap.refuse("The journal is about ${j.entity} and the policy about ${p.entity}") }
+            if asks.paths.len() == 2 { return lines(gaiap.attest.counters(j, p)) }
+            let before = build(asks.paths[2])?
+            let after = build(asks.paths[3])?
+            let table = gaiap.attest.compare(j, p, before, after)?
+            if asks.brief { plain(table.brief(j.entity, before, after)) } else { lines(table.page(j.entity, before, after)) }
+        }
+        ("seal", _) => {
+            let asks = gaiap.seal.asks(args[1..])?
+            let files: Map<str, str> = Map.new()
+            for path in asks.paths() {
+                let text = (try file(path)).ok()
+                if text is .Some(text) { files.insert(path.clone(), text.clone()) }
+            }
+            gaiap.seal.answer(asks, files)?
+        }
+        ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
+        _ => fail gaiap.refuse(USAGE),
+    }
+}
+
+priv fn imported(asked: gaiap.intake.Asked) -> str needs { std.sys.Fs } fails { gaiap.Refused } {
+    let work = gaiap.intake.Import.new(asked.entity)
+    for path in asked.files {
+        let text = file(path)?
+        work.read(text) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why") }
+    }
+    let given: gaiap.wire.J = .Obj([])
+    if !asked.policy.is_empty() { given = gaiap.wire.parse(file(asked.policy)?)? }
+    if !(given is .Obj(_)) { fail gaiap.refuse("${asked.policy}: a policy is one object") }
+    let made = work.finish(given, asked.out)?
+    let _ = try std.sys.Fs.create_dir_mode(asked.out, 0o755)
+    save("${asked.out}/events.ndjson", made.events)?
+    save("${asked.out}/policy.json", plain(made.policy))?
+    save("${asked.out}/questions.json", plain(made.questions))?
+    made.said
+}
+
+priv fn build(folder: str) -> gaiap.attest.Build needs { std.sys.Fs } fails { gaiap.Refused } {
+    let folder = gaiap.attest.folder(folder)
+    let listing = gaiap.attest.listing(folder, file("$folder/manifest.json")?)?
+    let raw = std.sys.Fs.read(listing.path) catch { _ => fail gaiap.refuse("${listing.path}: Cannot be read") }
+    listing.build(raw)?
+}
+
+priv fn save(path: str, move text: std.bytes.Bytes) needs { std.sys.Fs } fails { gaiap.Refused } {
+    std.sys.Fs.write(path, text.into_vec()) catch { _ => fail gaiap.refuse("Cannot write $path") }
+}
+
+priv fn plain(text: str) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    out.push_str(text)
+    out
+}
+
+priv fn lines(value: gaiap.wire.J) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    value.write(mut out)
+    out.push_byte('\n')
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let answered = try answer(std.os.args())
+    match answered {
+        .Ok(text) => {
+            std.sys.Stdio.write_out(text)?
+            0
+        }
+        .Err(refused) => {
+            std.sys.Stdio.eprintln("GAIAP: ${refused.why}")
+            1
+        }
+    }
+}

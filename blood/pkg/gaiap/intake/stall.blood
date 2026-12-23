@@ -1,0 +1,62 @@
+namespace gaiap.intake
+
+const APART: [str; 5] = ["treasury", "prior-cash", "elsewhere", "drone-bays", "drones-out"]
+
+pub fn Desk.station(own: Desk, place: gaiap.ledger.Sym) -> str {
+    let parts = own.text(place).to_owned().split(":")
+    match parts[0] {
+        "locker" | "bunker" | "asks" => parts.get_cloned(1) ?? "",
+        head => if parts.len() > 1 || gaiap.wire.among(APART, head) { "" } else { head.clone() },
+    }
+}
+
+pub fn Desk.stationed(own: Desk, place: gaiap.ledger.Sym) -> gaiap.ledger.Sym { own.names.find(own.station(place)) ?? NONE }
+
+pub fn Desk.owner(mut own: Desk, spot: Spot) -> gaiap.ledger.Sym {
+    let parts = own.text(spot.name).to_owned().split(":")
+    if gaiap.wire.among(["wallet", "hold", "tank", "locker"], parts[0]) { own.intern(parts[parts.len() - 1]) } else { NONE }
+}
+
+pub fn Desk.stall(mut own: Desk, unit: gaiap.ledger.Sym, from: Spot, here: gaiap.ledger.Sym) -> Spot {
+    let owner = own.owner(from)
+    let who = if owner.is_none() { "faction" } else { own.text(owner).to_owned() }
+    if unit == own.cr { return own.spot(.Bid, "bids:$who") }
+    let base = own.text(own.stationed(from.name).or(here)).to_owned()
+    own.spot(.Ask, "asks:$base:$who")
+}
+
+@derive(Copy, Eq, Hash)
+struct Goal { spot: Spot, unit: gaiap.ledger.Sym }
+
+pub fn placed(mut d: Desk, told: Told, here: gaiap.ledger.Sym, move flows: Vec<Flow>) -> Vec<Flow> {
+    let read: Map<Goal, i64> = Map.new()
+    for flow in flows {
+        let goal = Goal { spot: flow.to, unit: flow.unit }
+        read.insert(goal, (read.lookup(goal) ?? 0) + flow.amount)
+    }
+    for flow in pick(mut flows, { flow => flow.word == .Set }) {
+        if flow.from.kind.offered() {
+            flows.push(Flow { word: .Missing, ..flow })
+            continue
+        }
+        let buys = flow.unit == d.cr
+        let lot = d.stall(flow.unit, flow.from, here)
+        let fee = if buys { std.num.clamp(told.total("listing_fee") - sum(flows, { one => one.word == .SpendFee }), 0, flow.amount) } else { 0 }
+        let rest = flow.amount - fee
+        let there = sum(flows, { one => !one.comes() && one.enters(lot, flow.unit) })
+        let shown = Waits { worth: read.lookup(Goal { spot: lot, unit: flow.unit }) ?? there + rest, tax: 0 }
+        let waits = if buys { told.waiting() ?? shown } else if told.listed(item_of(d.text(flow.unit))) is .Some(units) { Waits { worth: units, tax: 0 } } else { shown }
+        let price = std.num.clamp(waits.worth - there, 0, rest)
+        let seen = total(carve(mut flows, price, { one => one.comes() && one.enters(lot, flow.unit) }))
+        let done = !buys || waits.worth == 0 || told.results.any({ one => sold(one) > 0 })
+        let levy = if done { std.num.min(waits.tax, rest - price) } else { rest - price }
+        flows.push(Flow { amount: fee, word: .SpendFeeListing, ..flow })
+        flows.push(moved(flow.unit, seen, flow.from, lot))
+        flows.push(Flow { came_early: true, ..moved(flow.unit, price - seen, flow.from, lot) })
+        flows.push(Flow { amount: levy, word: .Levy, ..flow })
+        flows.push(Flow { amount: rest - price - levy, word: if buys { .Buy } else { .Sell }, ..flow })
+    }
+    flows
+}
+
+pub fn item_of(unit: view str) -> str { if unit.starts_with("item:") { unit[5..].clone() } else { "" } }

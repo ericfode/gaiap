@@ -1,0 +1,164 @@
+namespace gaiap.seal
+
+@derive(Copy, Eq)
+pub struct Node { pub hash: [u8; 32], pub sums: [gaiap.value.Wide; 5] }
+
+@derive(Copy)
+pub struct Leaf { pub at: u64, pub node: Node }
+
+pub struct Tree { pub root: Node, pub before: Vec<[gaiap.value.Wide; 5]> }
+
+@derive(Copy)
+pub struct Grown { pub before: Node, pub after: Node }
+
+pub struct Torn {}
+
+struct Walk { opened: u64, shut: u64, sums: [gaiap.value.Wide; 5], before: Vec<[gaiap.value.Wide; 5]> }
+
+const EMPTY: [gaiap.value.Wide; 5] = [gaiap.value.NOTHING, gaiap.value.NOTHING, gaiap.value.NOTHING, gaiap.value.NOTHING, gaiap.value.NOTHING]
+
+pub fn top(leaves: [Node]) -> Node fails { Torn } {
+    if leaves.is_empty() { fail Torn {} }
+    if leaves.len() == 1 { return leaves[0] }
+    let size = half(leaves.len())
+    join(top(leaves[..size])?, top(leaves[size..])?)?
+}
+
+pub fn rebuild(count: u64, opened: [Leaf], shut: [Node]) -> Tree fails { Torn } {
+    if count == 0 { fail Torn {} }
+    let walk = Walk { opened: 0, shut: 0, sums: EMPTY, before: [] }
+    let root = walk.read(0, count, opened, shut)?
+    if walk.opened != opened.len() || walk.shut != shut.len() { fail Torn {} }
+    Tree { root, before: walk.before }
+}
+
+pub fn grow(old: u64, count: u64, nodes: [Node]) -> Grown fails { Torn } {
+    if old == 0 || count < old { fail Torn {} }
+    let used: u64 = 0
+    let both = lengthen(old, count, nodes, mut used)?
+    if used != nodes.len() { fail Torn {} }
+    both
+}
+
+pub fn gaps(leaves: [Node], wanted: [u64]) -> Vec<Node> fails { Torn } {
+    let out: Vec<Node> = []
+    fill(leaves, 0, wanted, mut out)?
+    out
+}
+
+pub fn growth(old: u64, leaves: [Node]) -> Vec<Node> fails { Torn } {
+    let out: Vec<Node> = []
+    let kept = old
+    let rest = leaves
+    let after: Vec<Node> = []
+    while kept != rest.len() {
+        let size = half(rest.len())
+        if kept <= size {
+            after.push(top(rest[size..])?)
+            rest = rest[..size]
+        } else {
+            out.push(top(rest[..size])?)
+            kept -= size
+            rest = rest[size..]
+        }
+    }
+    out.push(top(rest)?)
+    after.reverse()
+    out.append_copy(after)
+    out
+}
+
+pub fn half(count: u64) -> u64
+    requires count >= 2
+    ensures { size => size < count && count - size <= size }
+{
+    1u64 << (63 - (count - 1).leading_zeros())
+}
+
+pub fn write_node(mut out: std.bytes.Bytes, node: Node) {
+    out.push_bytes(node.hash)
+    write_sums(mut out, node.sums)
+}
+
+pub fn write_sums(mut out: std.bytes.Bytes, sums: [gaiap.value.Wide; 5]) {
+    for sum in sums {
+        out.push_u64_be(sum.hi)
+        out.push_u64_be(sum.lo)
+    }
+}
+
+pub fn join(left: Node, right: Node) -> Node fails { Torn } {
+    let sums = added(left.sums, right.sums)?
+    let out = std.bytes.Bytes.with_capacity(225)
+    out.push_byte(1)
+    write_node(mut out, left)
+    write_node(mut out, right)
+    Node { hash: std.crypto.sha256(out.view_of()), sums }
+}
+
+priv fn added(left: [gaiap.value.Wide; 5], right: [gaiap.value.Wide; 5]) -> [gaiap.value.Wide; 5] fails { Torn } {
+    let out = left
+    for at in 0..5 { out[at] = left[at].plus(right[at]) catch { std.Overflow => fail Torn {} } }
+    out
+}
+
+priv fn Walk.read(mut own: Walk, from: u64, count: u64, opened: [Leaf], shut: [Node]) -> Node fails { Torn } {
+    let near = own.opened < opened.len() && opened[own.opened].at < from + count
+    if near && count > 1 {
+        let size = half(count)
+        let left = own.read(from, size, opened, shut)?
+        let right = own.read(from + size, count - size, opened, shut)?
+        return join(left, right)?
+    }
+    let node = if near { own.open(from, opened)? } else { own.closed(shut)? }
+    own.sums = added(own.sums, node.sums)?
+    node
+}
+
+priv fn Walk.open(mut own: Walk, from: u64, opened: [Leaf]) -> Node fails { Torn } {
+    let leaf = opened[own.opened]
+    if leaf.at != from { fail Torn {} }
+    own.opened += 1
+    own.before.push(own.sums)
+    leaf.node
+}
+
+priv fn Walk.closed(mut own: Walk, shut: [Node]) -> Node fails { Torn } {
+    if own.shut == shut.len() { fail Torn {} }
+    own.shut += 1
+    shut[own.shut - 1]
+}
+
+priv fn lengthen(old: u64, count: u64, nodes: [Node], mut used: u64) -> Grown fails { Torn } {
+    if old == count {
+        let node = taken(nodes, mut used)?
+        return Grown { before: node, after: node }
+    }
+    let size = half(count)
+    if old <= size {
+        let both = lengthen(old, size, nodes, mut used)?
+        let right = taken(nodes, mut used)?
+        return Grown { before: both.before, after: join(both.after, right)? }
+    }
+    let left = taken(nodes, mut used)?
+    let both = lengthen(old - size, count - size, nodes, mut used)?
+    Grown { before: join(left, both.before)?, after: join(left, both.after)? }
+}
+
+priv fn taken(nodes: [Node], mut used: u64) -> Node fails { Torn } {
+    if used == nodes.len() { fail Torn {} }
+    used += 1
+    nodes[used - 1]
+}
+
+priv fn fill(leaves: [Node], from: u64, wanted: [u64], mut out: Vec<Node>) fails { Torn } {
+    if wanted.is_empty() {
+        out.push(top(leaves)?)
+        return
+    }
+    if leaves.len() == 1 { return }
+    let size = half(leaves.len())
+    let cut = wanted.partition_point({ at => at < from + size })
+    fill(leaves[..size], from, wanted[..cut], mut out)?
+    fill(leaves[size..], from + size, wanted[cut..], mut out)?
+}

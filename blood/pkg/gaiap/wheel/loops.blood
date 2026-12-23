@@ -1,0 +1,108 @@
+namespace gaiap.wheel
+
+const UNIT: u64 = 1_000_000_000
+
+pub struct Loop {
+    pub item: gaiap.ledger.Sym,
+    pub made: i64,
+    pub used: i64,
+    pub ratio: i64,
+    pub before: Option<i64>,
+    pub bought: Deal,
+    pub back: Option<i64>,
+}
+
+pub fn Past.loops(own: Past) -> Vec<Loop> fails { gaiap.Refused } {
+    let now = own.flows.len() - 1
+    let flow = own.flows[now]
+    let out: Vec<Loop> = []
+    for (item, made) in flow.made.entries() {
+        if made <= 0 { continue }
+        let .Some(ratio) = flow.ratio(item)? else { continue }
+        let bought = Deal {}
+        for (line, deal) in flow.paid.entries() { if line.name == own.words.goods && line.item == item { bought = bought.plus(deal.units, deal.amount) } }
+        out.push(Loop {
+            item,
+            made,
+            used: flow.used.lookup(item) ?? 0,
+            ratio,
+            before: if now == 0 { .None } else { own.flows[now - 1].ratio(item)? },
+            bought,
+            back: own.back(flow, item)?,
+        })
+    }
+    out.sort_by_key({ row => (row.ratio, row.item) })
+    out
+}
+
+priv fn Flow.ratio(own: Flow, item: gaiap.ledger.Sym) -> Option<i64> fails { gaiap.Refused } {
+    let used = own.used.lookup(item) ?? 0
+    if used <= 0 { return .None }
+    .Some(part(std.num.max(own.made.lookup(item) ?? 0, 0), used, gaiap.policy.WHOLE)?)
+}
+
+priv fn Past.back(own: Past, flow: Flow, item: gaiap.ledger.Sym) -> Option<i64> fails { gaiap.Refused } {
+    let known: Map<Spot, gaiap.value.Wide> = Map.new()
+    let made: i64 = 0
+    let spent = gaiap.value.NOTHING
+    for lot in flow.done.keys() {
+        let .Some(batch) = own.batches.get_view(lot) else { continue }
+        let out = units(batch.outs, item)
+        let need = units(batch.ins, item)
+        if out <= need || batch.ins.is_empty() { continue }
+        made += out
+        spent = spent.heaped(own.others(flow, item, batch, mut known)).heaped(gaiap.value.wide(need.to_u64()).grown(UNIT))
+    }
+    if spent == gaiap.value.NOTHING { return .None }
+    .Some(quotient(gaiap.value.wide(made.to_u64()).grown(UNIT).grown(gaiap.policy.WHOLE.to_u64()), spent).amount() ?? fail gaiap.refuse("${own.text(item)} brings back too much to count"))
+}
+
+priv fn Past.others(own: Past, flow: Flow, item: gaiap.ledger.Sym, batch: Batch, mut known: Map<Spot, gaiap.value.Wide>) -> gaiap.value.Wide {
+    let all = gaiap.value.NOTHING
+    for (spot, need) in batch.ins.entries() {
+        if spot.item != item && need > 0 { all = all.heaped(own.toll(flow, item, spot, mut known).grown(need.to_u64())) }
+    }
+    all
+}
+
+priv fn Past.toll(own: Past, flow: Flow, item: gaiap.ledger.Sym, spot: Spot, mut known: Map<Spot, gaiap.value.Wide>) -> gaiap.value.Wide {
+    if known.lookup(spot) is .Some(found) { return found }
+    known.insert(spot, gaiap.value.NOTHING)
+    let made: i64 = 0
+    let spent = gaiap.value.NOTHING
+    for lot in flow.done.keys() {
+        let .Some(batch) = own.batches.get_view(lot) else { continue }
+        let some = batch.outs.lookup(spot) ?? 0
+        if some <= 0 || batch.ins.contains(spot) { continue }
+        let need = std.num.max(units(batch.ins, item) - units(batch.outs, item), 0)
+        let all = own.others(flow, item, batch, mut known).heaped(gaiap.value.wide(need.to_u64()).grown(UNIT))
+        let given: i64 = 0
+        for out in batch.outs.values() { given += std.num.max(out, 0) }
+        spent = spent.heaped(all.grown(some.to_u64()).heaped(gaiap.value.wide(given.to_u64() / 2)).down(given.to_u64()))
+        made += some
+    }
+    let each = if made > 0 { spent.down(made.to_u64()) } else { gaiap.value.NOTHING }
+    known.insert(spot, each)
+    each
+}
+
+fn units(rows: Map<Spot, i64>, item: gaiap.ledger.Sym) -> i64 {
+    let all: i64 = 0
+    for (spot, units) in rows.entries() { if spot.item == item { all += units } }
+    all
+}
+
+priv fn quotient(whole: gaiap.value.Wide, by: gaiap.value.Wide) -> gaiap.value.Wide {
+    if by.hi == 0 { return whole.down(by.lo) }
+    let left = whole
+    let out: u64 = 0
+    for back in 1..64 {
+        let step = 64 - back
+        let once = by.grown(1 << step)
+        if once != gaiap.value.ENDLESS && left >= once {
+            left = left.less(once)
+            out += 1 << step
+        }
+    }
+    gaiap.value.wide(if left >= by { out + 1 } else { out })
+}

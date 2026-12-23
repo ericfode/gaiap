@@ -1,0 +1,139 @@
+namespace gaiap.intake
+
+@derive(Copy)
+struct Cell { left: i64, spot: Spot, came: Word, gone: Word, settled: bool = false, job: gaiap.ledger.Sym = NONE }
+
+const NOBODY_KNOWS: str = "equity:unattributed"
+const ORDER: [(bool, bool); 4] = [(false, true), (true, true), (true, false), (false, false)]
+
+pub fn paired(mut d: Desk, fact: Fact, told: Told) -> Vec<Flow> {
+    let causes: Vec<str> = [d.text(fact.kind).to_owned(), told.did.clone()]
+    for one in told.heard { causes.push(one.name.clone()) }
+    let again = fact.legs.any({ leg => leg.again })
+    let made: Vec<Flow> = []
+    for unit in units_of(fact) {
+        let run: Vec<Cell> = []
+        let own: Vec<Flow> = []
+        for leg in fact.legs {
+            if leg.unit != unit { continue }
+            let .Some(cell) = celled(mut d, fact, told, leg, causes) else { continue }
+            net(mut run, cell)
+            if !again && balance(run) == 0 {
+                finish(mut d, fact, unit, run, mut own)
+                run = []
+            }
+        }
+        finish(mut d, fact, unit, run, mut own)
+        made.append_move(linked(own))
+    }
+    made
+}
+
+priv fn units_of(fact: Fact) -> Vec<gaiap.ledger.Sym> {
+    let all: Vec<gaiap.ledger.Sym> = []
+    for leg in fact.legs { if !all.contains(leg.unit) { all.push(leg.unit) } }
+    all
+}
+
+priv fn balance(run: [Cell]) -> i64 {
+    let sum: i64 = 0
+    for one in run { sum += one.left }
+    sum
+}
+
+priv fn net(mut run: Vec<Cell>, cell: Cell) {
+    for at in 0..run.len() {
+        if run[at].spot == cell.spot {
+            run[at].left += cell.left
+            return
+        }
+    }
+    run.push(cell)
+}
+
+priv fn celled(mut d: Desk, fact: Fact, told: Told, leg: Leg, causes: [str]) -> Option<Cell> {
+    let account = d.account(leg.account)
+    if account.kind == .Estimate { return .None }
+    let (came, gone) = d.register.words(account, causes)
+    let settled = leg.settles && came == .Found && gone == .Missing
+    let name = if account.holes { filled(mut d, fact, told, account.name, leg) } else { account.name }
+    let kind: Kind = if account.kind == .Guest { .Cause } else { account.kind }
+    let spot = if settled { purse(mut d, fact, leg.unit, d.text(leg.account).contains("treasury")) } else { Spot { kind, name } }
+    .Some(Cell { left: leg.amount, spot, came, gone, settled, job: leg.job })
+}
+
+priv fn filled(mut d: Desk, fact: Fact, told: Told, name: gaiap.ledger.Sym, leg: Leg) -> gaiap.ledger.Sym {
+    let holes = d.text(name).to_owned()
+    let from = std.text.find_byte_in(holes, 0, holes.len(), '{')
+    let to = std.text.find_byte_in(holes, from, holes.len(), '}')
+    let hole = holes[from + 1..to].clone()
+    let known = match hole {
+        "by" => d.text(leg.pilot.or(fact.pilot)).to_owned(),
+        "base_id" => {
+            let said = told.name("base_id")
+            if said.is_empty() { d.text(leg.base.or(fact.base)).to_owned() } else { said }
+        }
+        "commission_id" => told.commission(),
+        _ => told.name(hole),
+    }
+    if known.is_empty() { known = d.text(fact.id).to_owned() }
+    d.intern(holes.replace(holes[from..to + 1], known))
+}
+
+priv fn finish(mut d: Desk, fact: Fact, unit: gaiap.ledger.Sym, cells: [Cell], mut made: Vec<Flow>) {
+    let run: Vec<Cell> = cells.to_vec()
+    let name = d.intern(NOBODY_KNOWS)
+    run.push(Cell { left: -balance(run), spot: Spot { kind: .Cause, name }, came: .Found, gone: .Missing })
+    for (gives, takes) in ORDER {
+        for give in 0..run.len() {
+            for take in 0..run.len() {
+                let amount = std.num.min(-run[give].left, run[take].left)
+                if amount <= 0 || (run[give].spot.kind != .Cause) != gives || (run[take].spot.kind != .Cause) != takes { continue }
+                run[give].left += amount
+                run[take].left -= amount
+                join(mut d, fact, unit, amount, run[give], run[take], mut made)
+            }
+        }
+    }
+}
+
+priv fn join(mut d: Desk, fact: Fact, unit: gaiap.ledger.Sym, amount: i64, give: Cell, take: Cell, mut made: Vec<Flow>) {
+    let word = if give.spot.kind == .Cause { give.came } else { take.gone }
+    let flow = Flow { unit, amount, from: give.spot, to: take.spot, word, settled: give.settled || take.settled, job: give.job.or(take.job) }
+    if !flow.comes() || !flow.goes() {
+        made.push(flow)
+        return
+    }
+    if give.came == take.gone { return }
+    let own = purse(mut d, fact, unit, false)
+    made.push(Flow { to: own, ..flow })
+    made.push(Flow { from: own, word: take.gone, ..flow })
+}
+
+priv fn purse(mut d: Desk, fact: Fact, unit: gaiap.ledger.Sym, treasury: bool) -> Spot {
+    let common = fact.pilot.is_none() || treasury
+    let pilot = d.text(fact.pilot).to_owned()
+    if unit == d.cr { return d.spot(.Cash, if common { "treasury" } else { "wallet:$pilot" }) }
+    if common { Spot { kind: .Goods, name: fact.base } } else { d.spot(.Goods, "hold:$pilot") }
+}
+
+priv fn linked(flows: [Flow]) -> Vec<Flow> {
+    let made: Vec<Flow> = flows.to_vec()
+    let causes: std.BTreeSet<Spot> = std.BTreeSet.new()
+    for flow in made { if flow.goes() { let _ = causes.insert(flow.to) } }
+    for cause in causes.to_vec_cloned() {
+        for into in 0..made.len() {
+            for from in 0..made.len() {
+                let a = made[into]
+                let b = made[from]
+                if a.to != cause || b.from != cause || a.word == .Set || b.word == .Unset { continue }
+                let amount = std.num.min(a.amount, b.amount)
+                made[into].amount -= amount
+                made[from].amount -= amount
+                made.push(Flow { amount, to: b.to, word: .Guessed, ..a })
+            }
+        }
+    }
+    made.retain({ flow => flow.from != flow.to })
+    made
+}

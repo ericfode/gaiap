@@ -1,0 +1,338 @@
+namespace gaiap.manage
+
+const OTHERS: u64 = 5
+const COMMON: [str; 5] = ["bid", "ships", "way", "craft", "ask"]
+const LEADS: u64 = 25
+
+@derive(Eq, Ord, Hash)
+pub struct Key { pub what: str, pub name: str }
+
+pub struct Used { pub key: Key, pub count: i64 }
+
+pub struct Proof {
+    pub what: str,
+    pub item: str = "",
+    pub place: str = "",
+    pub units: i64 = 0,
+    pub ship: str = "",
+    pub ms: i64 = 0,
+    pub amount: i64,
+}
+
+pub struct Loan { pub job: str, pub ships: i64 }
+
+pub struct Crew { pub kind: str, pub ships: i64, pub idle: i64 = 0, pub from: Vec<Loan> = [], pub buy: i64 = 0 }
+
+pub struct Shared { pub lever: str, pub what: str }
+
+pub struct Lever {
+    pub kind: str,
+    pub name: str = "",
+    pub says: str = "",
+    pub job: str = "",
+    pub item: str = "",
+    pub place: str = "",
+    pub units: i64 = 1,
+    pub again: bool = false,
+    pub once: Option<i64> = .None,
+    pub first: i64 = 0,
+    pub crew: Vec<Crew> = [],
+    pub ends: str = "",
+    pub uses: Vec<Used> = [],
+    pub after: Vec<str> = [],
+    pub shares: Vec<Shared> = [],
+    pub proof: Vec<Proof> = [],
+}
+
+@derive(Copy)
+pub struct Taken { pub lever: u64, pub units: i64, pub adds: i64 }
+
+@derive(Eq, Ord)
+pub struct Wait { pub worth: i64, pub says: str }
+
+pub struct Unknown { pub what: str, pub waits: Vec<Wait> = [] }
+
+pub struct Levers { pub rows: Vec<Lever>, pub plan: Vec<Taken>, pub waits: Map<Spot, Unknown>, room: Map<Key, i64> }
+
+@derive(Copy)
+struct Load { key: u64, count: i64 }
+
+struct Choice { units: i64, adds: i64, buys: bool, loads: Vec<Load>, after: Vec<Vec<u64>> }
+
+struct Want { sum: i64 = 0, users: Vec<u64> = [] }
+
+pub fn Levers.new(move rows: Vec<Lever>, move waits: Map<Spot, Unknown>, move room: Map<Key, i64>, least: i64) -> Levers fails { gaiap.Refused } {
+    rows.sort_by({ a, b => b.adds().cmp(a.adds()).then(a.name.cmp(b.name)) })
+    for row in mut rows { row.uses = gathered(row.uses) }
+    share_out(mut rows, room)
+    let free: Vec<i64> = []
+    let choices = choices(rows, room, mut free)
+    let plan: Vec<Taken> = []
+    let next = orders(rows)
+    while !next.is_empty() {
+        let best: Vec<u64> = []
+        for order in next {
+            let found = fill(choices, free, order, least)?
+            if gain(found) > gain(plan) {
+                plan = found
+                best = order.clone()
+            }
+        }
+        next = led(best)
+    }
+    plan.sort_by_key({ row => row.lever })
+    Levers { rows, plan, waits, room }
+}
+
+pub fn share(whole: i64, units: i64, of: i64) -> i64
+    requires whole >= 0 && units >= 0 && of > 0
+    ensures { part => part >= 0 && (units < of || part >= whole) }
+{
+    gaiap.value.wide(whole.to_u64()).grown(units.to_u64()).heaped(gaiap.value.wide((of - 1).to_u64())).down(of.to_u64()).amount() ?? std.i64.MAX
+}
+
+pub fn Lever.adds(own: Lever) -> i64 {
+    let all: i64 = 0
+    for row in own.proof { all += row.amount }
+    all
+}
+
+pub fn Lever.per(own: Lever) -> str { if own.again { "turn" } else { "once" } }
+
+pub fn Levers.sum(own: Levers, again: bool) -> i64 {
+    let all: i64 = 0
+    for row in own.plan { if own.rows[row.lever].again == again { all += row.adds } }
+    all
+}
+
+pub fn Levers.then(own: Levers, f: Facts) -> Option<i64> {
+    let whole = f.whole()
+    if (f.p().turn ?? whole) != whole || own.sum(true) == 0 { .None } else { .Some(f.result + own.sum(true)) }
+}
+
+pub fn Levers.twice(own: Levers) -> i64 {
+    let used: Map<Key, i64> = Map.new()
+    for row in own.plan { for need in own.rows[row.lever].uses { counted(mut used, need.key.clone(), share(need.count, row.units, own.rows[row.lever].units)) } }
+    let all: i64 = 0
+    for (key, count) in used.entries() { all += std.num.max(count - (own.room.lookup(key) ?? 0), 0) }
+    all
+}
+
+pub fn Levers.show(own: Levers, f: Facts, most: u64) -> gaiap.wire.J {
+    let rows = [Row { weight: row.adds(), name: row.name.clone(), sums: [("adds", row.adds())], body: shown(row) } for row in own.rows]
+    let plan: Vec<Row> = []
+    for taken in own.plan {
+        let row = own.rows[taken.lever].clone()
+        let body = gaiap.wire.Row {}
+        body.word("lever", row.name)
+        body.sum("units", taken.units)
+        body.sum("of", row.units)
+        body.sum("adds", taken.adds)
+        body.word("per", row.per())
+        plan.push(Row { weight: taken.adds, name: row.name.clone(), sums: [("adds", taken.adds)], body: body.done() })
+    }
+    let sums = gaiap.wire.Row { fields: largest_first(plan, most) }
+    sums.sum("adds", own.sum(true))
+    sums.sum("once", own.sum(false))
+    sums.known("result", own.then(f))
+    let out = gaiap.wire.Row {}
+    out.word("status", f.trust().status())
+    out.fields.append_move(largest_first(rows, most))
+    out.add("plan", sums.done())
+    out.done()
+}
+
+priv fn gathered(uses: [Used]) -> Vec<Used> {
+    let sums: Map<Key, i64> = Map.new()
+    for need in uses { if need.count > 0 { counted(mut sums, need.key.clone(), need.count) } }
+    let out: Vec<Used> = []
+    for (key, count) in move sorted(sums).into_entries() { out.push(Used { key, count }) }
+    out
+}
+
+priv fn share_out(mut rows: Vec<Lever>, room: Map<Key, i64>) {
+    let wants: Map<Key, Want> = Map.new()
+    for at in 0..rows.len() {
+        for need in rows[at].uses {
+            if !gaiap.wire.among(COMMON, need.key.what) { continue }
+            let own = wants.ensure(need.key.clone(), Want {})
+            let sums = wants.values_view_mut()
+            sums[own].sum = sums[own].sum.saturating_add(need.count)
+            sums[own].users.push(at)
+        }
+    }
+    let short = sorted(wants)
+    for what in COMMON {
+        for (key, want) in short.entries() {
+            if key.what != what || want.sum <= (room.lookup(key) ?? 0) { continue }
+            for at in want.users {
+                for other in want.users {
+                    if other == at || rows[at].shares.len() >= OTHERS { continue }
+                    let name = rows[other].name.clone()
+                    if !rows[at].shares.any({ row => row.lever == name }) { rows[at].shares.push(Shared { lever: name, what: what.clone() }) }
+                }
+            }
+        }
+    }
+}
+
+priv fn choices(rows: [Lever], room: Map<Key, i64>, mut free: Vec<i64>) -> Vec<Choice> {
+    let keys: Map<Key, u64> = Map.new()
+    let names: Map<str, Vec<u64>> = Map.new()
+    for at in 0..rows.len() { names.push_entry(rows[at].name.clone(), at) }
+    let out: Vec<Choice> = []
+    for row in rows {
+        let loads: Vec<Load> = []
+        for need in row.uses {
+            let key = keys.lookup(need.key) ?? free.len()
+            if key == free.len() {
+                keys.insert(need.key.clone(), key)
+                free.push(room.lookup(need.key) ?? 0)
+            }
+            loads.push(Load { key, count: need.count })
+        }
+        let after = [names.lookup(name) ?? [] for name in row.after]
+        out.push(Choice { units: row.units, adds: row.adds(), buys: row.crew.any({ own => own.buy > 0 }), loads, after })
+    }
+    out
+}
+
+priv fn gain(plan: [Taken]) -> i64 {
+    let all: i64 = 0
+    for row in plan { all += row.adds }
+    all
+}
+
+priv fn orders(rows: [Lever]) -> Vec<Vec<u64>> {
+    let adds = [row.adds() for row in rows]
+    let ones: Vec<i64> = Vec.filled(rows.len(), 1i64)
+    let ships: Vec<i64> = []
+    for row in rows {
+        let all: i64 = 0
+        for own in row.crew { all += own.ships }
+        ships.push(std.num.max(all, 1))
+    }
+    let first = [std.num.max(row.first, 1) for row in rows]
+    let out = led(ranked(adds, ones))
+    out.append_move(led(ranked(adds, ships)))
+    out.append_move(led(ranked(adds, first)))
+    out
+}
+
+priv fn ranked(adds: [i64], sizes: [i64]) -> Vec<u64> {
+    let order: Vec<u64> = [at for at in 0..adds.len()]
+    order.sort_by({ a, b => times(adds[b], sizes[a]).cmp(times(adds[a], sizes[b])).then(a.cmp(b)) })
+    order
+}
+
+priv fn times(a: i64, b: i64) -> gaiap.value.Wide { gaiap.value.wide(std.num.max(a, 0).to_u64()).grown(b.to_u64()) }
+
+priv fn led(order: [u64]) -> Vec<Vec<u64>> {
+    let out: Vec<Vec<u64>> = []
+    for at in 0..std.num.min(LEADS, order.len()) {
+        let row: Vec<u64> = [order[at]]
+        for other in order { if other != order[at] { row.push(other) } }
+        out.push(row)
+    }
+    out
+}
+
+priv fn steps(choices: [Choice], order: [u64]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let seen: Vec<bool> = Vec.filled(choices.len(), false)
+    for lever in order {
+        let after = choices[lever].after.clone()
+        if !after.is_empty() {
+            for other in order {
+                if seen[other] || !after.any({ own => own.contains(other) }) { continue }
+                seen[other] = true
+                out.push(other)
+            }
+        }
+        if seen[lever] { continue }
+        seen[lever] = true
+        out.push(lever)
+    }
+    out
+}
+
+priv fn fill(choices: [Choice], room: [i64], order: [u64], least: i64) -> Vec<Taken> fails { gaiap.Refused } {
+    let left = room.to_vec()
+    let taken: Vec<bool> = Vec.filled(choices.len(), false)
+    let out: Vec<Taken> = []
+    for lever in steps(choices, order) {
+        let row = choices[lever].clone()
+        let ready = !row.buys
+        for names in row.after { if !names.any({ at => taken[at] }) { ready = false } }
+        if !ready { continue }
+        let units = row.units
+        for load in row.loads { units = std.num.min(units, floored(row.units, std.num.min(left[load.key], load.count), load.count)) }
+        let adds = part(row.adds, row.units, units)?
+        if adds <= least { continue }
+        for load in row.loads { left[load.key] -= share(load.count, units, row.units) }
+        taken[lever] = true
+        out.push(Taken { lever, units, adds })
+    }
+    out
+}
+
+priv fn shown(row: Lever) -> gaiap.wire.J {
+    let ms: i64 = 0
+    let proof: Vec<gaiap.wire.J> = []
+    for own in row.proof {
+        ms += own.ms
+        let body = gaiap.wire.Row {}
+        body.word("what", own.what)
+        body.add("item", named(own.item))
+        body.add("place", named(own.place))
+        body.known("units", if own.units == 0 { .None } else { .Some(own.units) })
+        body.sum("amount", own.amount)
+        proof.push(body.done())
+    }
+    let needs = gaiap.wire.Row {}
+    needs.sum("credits", row.first)
+    needs.list("ships", [crew(own) for own in row.crew])
+    let shares: Vec<gaiap.wire.J> = []
+    for own in row.shares {
+        let body = gaiap.wire.Row {}
+        body.word("lever", own.lever)
+        body.word("what", own.what)
+        shares.push(body.done())
+    }
+    let out = gaiap.wire.Row {}
+    out.word("kind", row.kind)
+    out.word("name", row.name)
+    out.word("says", row.says)
+    out.add("job", named(row.job))
+    out.add("item", named(row.item))
+    out.add("place", named(row.place))
+    out.sum("units", row.units)
+    out.sum("adds", row.adds())
+    out.word("per", row.per())
+    out.known("once", row.once)
+    out.add("needs", needs.done())
+    out.sum("hoursMs", ms)
+    out.known("perHour", hourly(row.adds(), ms))
+    out.add("ends", named(row.ends))
+    out.add("after", sources(row.after))
+    out.list("shares", shares)
+    out.list("evidence", proof)
+    out.done()
+}
+
+priv fn crew(own: Crew) -> gaiap.wire.J {
+    let from: Vec<gaiap.wire.J> = []
+    for loan in own.from {
+        let body = gaiap.wire.Row {}
+        body.word("job", loan.job)
+        body.sum("ships", loan.ships)
+        from.push(body.done())
+    }
+    let out = gaiap.wire.Row {}
+    out.word("kind", own.kind)
+    out.sum("ships", own.ships)
+    out.sum("idle", own.idle)
+    out.list("from", from)
+    out.sum("buy", own.buy)
+    out.done()
+}

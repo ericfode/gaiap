@@ -1,0 +1,71 @@
+namespace gaiap.tally
+
+pub fn calls(rows: gaiap.wire.J) -> gaiap.wire.J fails { gaiap.Refused } {
+    let answers: Vec<gaiap.wire.J> = []
+    for call in rows.list()? { answers.push(answer(call.list()?)?) }
+    .Arr(answers)
+}
+
+priv fn answer(call: [gaiap.wire.J]) -> gaiap.wire.J fails { gaiap.Refused } {
+    gaiap.require(!call.is_empty(), "A call needs a name")?
+    let args = call[1..]
+    let name = call[0].text()?
+    match (name.to_owned(), args.len()) {
+        ("release", 3) => perhaps(release(whole(args[0])?, whole(args[1])?, whole(args[2])?)),
+        ("scale", 3) => perhaps(scale(whole(args[0])?, whole(args[1])?, whole(args[2])?)),
+        ("split", 2) => perhaps_all(split(whole(args[0])?, wholes(args[1])?)),
+        ("clear", 2) => {
+            let (parts, left) = clear(wholes(args[0])?, whole(args[1])?)
+            .Arr([numbers(parts), .Num(left)])
+        }
+        ("gap", 2) => {
+            let (more, less) = gap(whole(args[0])?, whole(args[1])?)
+            .Arr([.Num(more), .Num(less)])
+        }
+        ("balances", 2) => moved(args[0].list()?, amounts(args[1])?)?,
+        ("gather", 3) => perhaps_all(gather(amounts(args[0])?, places(args[1])?, whole(args[2])?.to_u64())),
+        ("rollup", 2) => perhaps_all(rollup(amounts(args[0])?, places(args[1])?)),
+        _ => fail gaiap.refuse("No call $name with ${args.len()} arguments"),
+    }
+}
+
+priv fn moved(rows: [gaiap.wire.J], move cells: Vec<i64>) -> gaiap.wire.J fails { gaiap.Refused } {
+    for row in rows {
+        let row = row.list()?
+        gaiap.require(row.len() == 3, "A move is an amount, a cell it leaves and a cell it enters")?
+        let (from, to) = (place(row[1])?, place(row[2])?)
+        if from.to_u64() >= cells.len() || to.to_u64() >= cells.len() { return .Null }
+        apply(mut cells, whole(row[0])?, from, to) catch { gaiap.Refused { .. } => return .Null }
+    }
+    numbers(cells)
+}
+
+priv fn whole(value: gaiap.wire.J) -> i64 fails { gaiap.Refused } { value.nat()?.to_i64() }
+
+priv fn place(value: gaiap.wire.J) -> u32 fails { gaiap.Refused } {
+    let own = value.nat()?
+    gaiap.require(own <= std.u32.MAX.to_u64(), "$own is no unsigned 32-bit number")?
+    own.to_u32()
+}
+
+priv fn wholes(value: gaiap.wire.J) -> Vec<i64> fails { gaiap.Refused } { [whole(one)? for one in value.list()?] }
+
+priv fn places(value: gaiap.wire.J) -> Vec<u32> fails { gaiap.Refused } { [place(one)? for one in value.list()?] }
+
+priv fn amounts(value: gaiap.wire.J) -> Vec<i64> fails { gaiap.Refused } { [one.int()? for one in value.list()?] }
+
+priv fn numbers(values: Vec<i64>) -> gaiap.wire.J { .Arr([gaiap.wire.n(value) for value in values]) }
+
+priv fn perhaps(value: Option<i64>) -> gaiap.wire.J {
+    match value {
+        .None => .Null,
+        .Some(value) => .Num(value),
+    }
+}
+
+priv fn perhaps_all(values: Option<Vec<i64>>) -> gaiap.wire.J {
+    match values {
+        .None => .Null,
+        .Some(values) => numbers(values),
+    }
+}

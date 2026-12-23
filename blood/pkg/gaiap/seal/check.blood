@@ -1,0 +1,341 @@
+namespace gaiap.seal
+
+const TORN: str = "The sums pass 2^128"
+
+pub struct Row { pub unit: str, pub line: str, pub cell: str, pub sums: [gaiap.value.Wide; 5] }
+
+pub struct Span { pub path: str, pub from: gaiap.value.Wide, pub to: gaiap.value.Wide, pub entry: u64, pub step: u64, pub side: u8 }
+
+pub struct Full { pub entry: gaiap.ledger.Entry, pub key: [u8; 32], pub when: Stage }
+
+pub struct Seen { pub place: u64, pub moves: u64, pub values: Vec<Option<str>>, pub full: Option<Full> }
+
+pub struct Checked {
+    pub head: Head,
+    pub alone: bool,
+    pub lines: Vec<Row>,
+    pub cells: Vec<Row>,
+    pub units: Vec<str>,
+    pub journal: gaiap.ledger.Journal,
+    pub seen: Vec<Seen>,
+    pub posted: bool,
+    pub spans: Vec<Span>,
+    pub names: Names,
+    priv growth: Option<Vec<Node>>,
+}
+
+struct Path { ends: Set<(u64, u64, u8)>, lines: Vec<Row>, cells: Vec<Row>, units: Vec<str>, spans: Vec<Span>, names: Names }
+
+pub fn checked(text: str) -> Checked fails { gaiap.Refused } {
+    let doc = gaiap.wire.parse(text)?
+    let format = doc.at("format")?.text()?
+    if format == SEAL { return sealed(doc)? }
+    if format != DISCLOSURE { fail gaiap.refuse("Expected a gaiap-seal/1 or a gaiap-disclosure/1") }
+    doc.only(["format", "seal", "journal", "books"])?
+    let own = doc.at("seal")?
+    own.only(FIELDS)?
+    let head = head_of(own)?
+    let journal = gaiap.ledger.Journal.new(head.entity, head.source, head.epoch)
+    let names = Names.new()
+    let seen: Vec<Seen> = []
+    let shown = doc.at("journal")?
+    if !shown.is_null() { seen = entries(shown, head, mut journal, mut names)? }
+    let books = doc.at("books")?
+    gaiap.require(!books.is_null() || !seen.is_empty(), "The file shows nothing that is under the seal")?
+    let path = Path { ends: Set.new(), lines: [], cells: [], units: [], spans: [], names }
+    if !books.is_null() { path.books(books, head, journal, seen)? }
+    let posted = !path.ends.is_empty()
+    if posted { path.complete(seen)? }
+    Checked {
+        head,
+        alone: false,
+        lines: path.lines,
+        cells: path.cells,
+        units: path.units,
+        journal,
+        seen,
+        posted,
+        spans: path.spans,
+        names: path.names,
+        growth: .None,
+    }
+}
+
+priv fn sealed(doc: gaiap.wire.J) -> Checked fails { gaiap.Refused } {
+    let fields = FIELDS.to_vec()
+    fields.push("books")
+    fields.push("growth")
+    doc.only(fields)?
+    let head = head_of(doc)?
+    let journal = gaiap.ledger.Journal.new(head.entity, head.source, head.epoch)
+    let path = Path { ends: Set.new(), lines: [], cells: [], units: [], spans: [], names: Names.new() }
+    path.books(doc.at("books")?, head, journal, [])?
+    let growth: Option<Vec<Node>> = .None
+    if !doc.at("growth")?.is_null() { growth = .Some(nodes_of(doc, "growth")?) }
+    gaiap.require((growth is .Some(_)) == (head.prior is .Some(_)), "A seal names a prior seal exactly when it carries growth nodes")?
+    Checked {
+        head,
+        alone: true,
+        lines: path.lines,
+        cells: path.cells,
+        units: path.units,
+        journal,
+        seen: [],
+        posted: false,
+        spans: [],
+        names: path.names,
+        growth,
+    }
+}
+
+pub fn Checked.line(own: Checked, path: str) -> Option<view Row> {
+    for at in 0..own.lines.len() {
+        if "${own.lines[at].unit}|${own.lines[at].line}" == path { return .Some(own.lines[at]) }
+    }
+    .None
+}
+
+pub fn Checked.closed_postings(own: Checked) -> str {
+    let left = gaiap.value.wide(own.head.postings)
+    for row in own.lines {
+        if own.units.contains(row.unit) { left = left.less(row.sums[0]) }
+    }
+    wide_text(left)
+}
+
+pub fn Checked.follows(own: Checked, prior: Checked) fails { gaiap.Refused } {
+    gaiap.require(own.head.prior == .Some(prior.head.number()), "The seal names another prior seal")?
+    let same = own.head.entity == prior.head.entity && own.head.source == prior.head.source && own.head.epoch == prior.head.epoch
+    gaiap.require(same, "The prior seal is about other books")?
+    gaiap.require(prior.head.known <= own.head.known, "The prior seal knew more than this one")?
+    let .Some(nodes) = own.growth else { fail gaiap.refuse("The seal carries no growth nodes") }
+    let wrong = "The journal under the seal does not start with the journal under the prior seal"
+    let both = grow(prior.head.entries, own.head.entries, nodes) catch { Torn => fail gaiap.refuse(wrong) }
+    gaiap.require(both.before == prior.head.journal_root() && both.after == own.head.journal_root(), wrong)?
+}
+
+priv fn entries(row: gaiap.wire.J, head: Head, mut j: gaiap.ledger.Journal, mut names: Names) -> Vec<Seen> fails { gaiap.Refused } {
+    row.only(["entries", "shut"])?
+    let shut = nodes_of(row, "shut")?
+    let opened: Vec<Leaf> = []
+    let out: Vec<Seen> = []
+    for item in row.at("entries")?.list()? {
+        let at = place(item, "at")?
+        let (one, node) = if item.get("entry") is .Some(_) { whole_entry(item, at, head, mut j)? } else { part_entry(item, at)? }
+        names.entry(at, one.id(), one.known())?
+        opened.push(Leaf { at, node })
+        out.push(one)
+    }
+    let tree = try rebuild(head.entries, opened, shut)
+    let under = match tree {
+        .Ok(tree) => tree.root == head.journal_root(),
+        .Err(_) => false,
+    }
+    if !under { fail head.doubt(gaiap.refuse("The disclosed entries are not under the seal at the stated places")) }
+    for one in out {
+        let .Some(first) = one.corrects() else { continue }
+        if !first.is_empty() && !names.holds(first) { fail gaiap.refuse("${one.id()} corrects $first, which is not disclosed") }
+    }
+    out
+}
+
+priv fn whole_entry(item: gaiap.wire.J, at: u64, head: Head, mut j: gaiap.ledger.Journal) -> (Seen, Node) fails { gaiap.Refused } {
+    item.only(["at", "key", "entry"])?
+    let key = print_of(item.at("key")?.text()?) catch { gaiap.Refused { why } => fail gaiap.refuse("key: $why") }
+    let row = item.at("entry")?
+    let name = gaiap.ledger.public(row.at("id")?.text()?)?.to_owned()
+    let id = j.names.intern(name)
+    let entry = gaiap.ledger.entry(mut j, id, row) catch { gaiap.Refused { why } => fail gaiap.refuse("$name: $why") }
+    let form = form(j, entry)
+    j.add(entry.clone()) catch { gaiap.Refused { why } => fail gaiap.refuse("$name: $why") }
+    gaiap.require(gaiap.ledger.row(j, entry)?.same(row), "$name: the file says more than was sealed. Write the entry as the program does")?
+    let .Some(time) = known(entry) else { fail gaiap.refuse("$name: no time says when it was known") }
+    gaiap.require(time <= head.known, "$name: known after the seal")?
+    let node = form.leaf(key)
+    let when = stage(entry.effective, entry.admitted, head.from, head.to)
+    (Seen { place: at, moves: form.moves, values: [.Some(slot.clone()) for slot in form.slots], full: .Some(Full { entry, key, when }) }, node)
+}
+
+priv fn part_entry(item: gaiap.wire.J, at: u64) -> (Seen, Node) fails { gaiap.Refused } {
+    item.only(["at", "moves", "evidence", "slots"])?
+    let (moves, evidence) = (place(item, "moves")?, place(item, "evidence")?)
+    let most = std.u32.MAX.to_u64()
+    gaiap.require(moves > 0 && moves <= most && evidence <= most, "Entry at $at: impossible number of moves or references")?
+    let rows = item.at("slots")?.list()?
+    let fits = rows.len() == HEAD + STEP * moves + evidence
+    gaiap.require(fits, "Entry at $at: ${rows.len()} slots do not fit $moves moves and $evidence references")?
+    let hashes: Vec<[u8; 32]> = Vec.with_capacity(rows.len())
+    let values: Vec<Option<str>> = Vec.with_capacity(rows.len())
+    for i in 0..rows.len() {
+        if rows[i] is .Str(text) {
+            hashes.push(print_of(text)?)
+            values.push(.None)
+            continue
+        }
+        rows[i].only(["salt", "value"])?
+        let value = rows[i].at("value")?.text()?
+        if !proper(i, moves, value) { fail gaiap.refuse("Entry at $at: ${named(i, moves)} cannot be $value") }
+        hashes.push(field(print_of(rows[i].at("salt")?.text()?)?, value))
+        values.push(.Some(value.to_owned()))
+    }
+    (Seen { place: at, moves, values, full: .None }, entry_node(moves, evidence, hashes))
+}
+
+priv fn proper(index: u64, moves: u64, value: str) -> bool {
+    let number = (try gaiap.ledger.decimal(value)).ok()
+    if index < 2 { return gaiap.ledger.valid(value) }
+    if index < 5 { return value.is_empty() || number is .Some(_) }
+    if index == 5 { return (number ?? 0) > 0 }
+    if index < HEAD { return value.is_empty() || gaiap.ledger.valid(value) }
+    if index >= HEAD + STEP * moves { return gaiap.ledger.valid(value) }
+    match (index - HEAD) % STEP {
+        0 => gaiap.ledger.valid(value),
+        1 => (number ?? 0) > 0,
+        2 => (try gaiap.ledger.Basis.named(value)).ok() is .Some(_),
+        4 | 11 => gaiap.ledger.valid(value) && (try gaiap.ledger.class(value)).ok() is .Some(_),
+        _ => value.is_empty() || gaiap.ledger.valid(value),
+    }
+}
+
+pub fn Checked.at(own: Checked, place: u64) -> Option<view Seen> {
+    let .Some(at) = spot(own.seen, place) else { return .None }
+    .Some(own.seen[at])
+}
+
+priv fn spot(seen: [Seen], place: u64) -> Option<u64> {
+    let at = seen.partition_point({ one => one.place < place })
+    if at < seen.len() && seen[at].place == place { .Some(at) } else { .None }
+}
+
+priv fn Path.books(mut own: Path, row: gaiap.wire.J, head: Head, j: gaiap.ledger.Journal, seen: [Seen]) fails { gaiap.Refused } {
+    row.only(["opened", "shut"])?
+    let root = own.level(row, UNIT, "", "", head.units, j, seen) catch { gaiap.Refused { why } => fail head.doubt(gaiap.refuse(why)) }
+    if root != head.ledger_root() { fail head.doubt(gaiap.refuse("The books do not give the sealed ledger")) }
+}
+
+priv fn Path.level(mut own: Path, row: gaiap.wire.J, kind: u8, unit: str, line: str, count: u64, j: gaiap.ledger.Journal, seen: [Seen]) -> Node fails { gaiap.Refused } {
+    let opened: Vec<Leaf> = []
+    let starts: Vec<u64> = []
+    let within = if kind == UNIT { "" } else if kind == LINE { unit.clone() } else { "$unit|$line" }
+    for child in row.at("opened")?.list()? {
+        let name = child.at("name")?.text()?.to_owned()
+        let at = place(child, "at")?
+        own.names.part(within, at, name)?
+        starts.push(own.spans.len())
+        opened.push(Leaf { at, node: own.group(child, kind, unit, line, name, j, seen)? })
+    }
+    let what = if kind == UNIT { "the units" } else { unit.clone() }
+    let shut = nodes_of(row, "shut")?
+    let tree = rebuild(count, opened, shut) catch { Torn => fail torn(what, count) }
+    if kind != CELL { return tree.root }
+    starts.push(own.spans.len())
+    for i in 0..opened.len() {
+        let more = moved(tree.before[i])?
+        for at in starts[i]..starts[i + 1] {
+            own.spans[at].from = further(own.spans[at].from, more)?
+            own.spans[at].to = further(own.spans[at].to, more)?
+        }
+    }
+    tree.root
+}
+
+priv fn Path.group(mut own: Path, row: gaiap.wire.J, kind: u8, above: str, beside: str, name: str, j: gaiap.ledger.Journal, seen: [Seen]) -> Node fails { gaiap.Refused } {
+    let unit = if kind == UNIT { name.clone() } else { above.clone() }
+    let line = if kind == UNIT { "" } else if kind == LINE { name.clone() } else { beside.clone() }
+    titled(kind, unit, line, name)?
+    let parts = place(row, "parts")?
+    let rest = row.get("root") is .None
+    row.only(if rest { ["at", "name", "parts", "opened", "shut"] } else { ["at", "name", "parts", "root", "root"] })?
+    let inner = if !rest {
+        node_of(row.at("root")?)?
+    } else if kind == CELL {
+        own.posts(row, unit, line, name, parts, j, seen)?
+    } else {
+        own.level(row, kind - 1, unit, line, parts, j, seen)?
+    }
+    if kind == UNIT {
+        let even = inner.sums[1] == inner.sums[2] && inner.sums[3] == inner.sums[4]
+        gaiap.require(even, "$unit: what moved in is not what moved out")?
+        if rest && row.at("shut")?.list()?.is_empty() { own.units.push(unit) }
+    } else if kind == LINE {
+        own.lines.push(Row { unit, line, cell: "", sums: inner.sums })
+    } else {
+        own.cells.push(Row { unit, line, cell: name.clone(), sums: inner.sums })
+    }
+    outer(kind, parts, name, inner)
+}
+
+priv fn Path.posts(mut own: Path, row: gaiap.wire.J, unit: str, group: str, name: str, parts: u64, j: gaiap.ledger.Journal, seen: [Seen]) -> Node fails { gaiap.Refused } {
+    let opened: Vec<Leaf> = []
+    let posts: Vec<Post> = []
+    for child in row.at("opened")?.list()? {
+        child.only(["at", "entry", "move", "side"])?
+        let (at, entry, step) = (place(child, "at")?, place(child, "entry")?, place(child, "move")?)
+        let side = match child.at("side")?.text()?.to_owned() {
+            "from" => FROM,
+            "to" => TO,
+            _ => fail gaiap.refuse("A side is from or to"),
+        }
+        let closed = "$unit $name: a posting of entry $entry, which is not disclosed in full"
+        let .Some(found) = spot(seen, entry) else { fail gaiap.refuse(closed) }
+        let .Some(full) = seen[found].full else { fail gaiap.refuse(closed) }
+        let id = seen[found].id()
+        if step >= full.entry.moves.len() { fail gaiap.refuse("$id: no move $step") }
+        let m = full.entry.moves[step]
+        let cell = end(m, side)
+        let right = unit == j.text(j.cell_at(cell).unit) && name == cell_name(j, cell) && group == gaiap.seal.line(j.class(cell), full.when)
+        gaiap.require(right, "$id: move $step is booked under $unit $group $name, not where the entry says")?
+        gaiap.require(own.ends.insert((entry, step, side)), "$id: move $step is booked twice")?
+        let post = post(full.key, seen[found].values.len(), entry, step, side, full.when, m.amount)
+        opened.push(Leaf { at, node: post.node })
+        posts.push(post)
+    }
+    let shut = nodes_of(row, "shut")?
+    let tree = rebuild(parts, opened, shut) catch { Torn => fail torn(name, parts) }
+    for i in 0..posts.len() {
+        let from = moved(tree.before[i])?
+        let to = further(from, moved(posts[i].node.sums)?)?
+        own.spans.push(Span { path: "$unit|$group", from, to, entry: posts[i].entry, step: posts[i].step, side: posts[i].side })
+    }
+    tree.root
+}
+
+priv fn Path.complete(own: Path, seen: [Seen]) fails { gaiap.Refused } {
+    for one in seen {
+        let .Some(full) = one.full else { continue }
+        for step in 0..full.entry.moves.len() {
+            let both = own.ends.contains((one.place, step, FROM)) && own.ends.contains((one.place, step, TO))
+            gaiap.require(both, "${one.id()}: the books do not show both ends of move $step")?
+        }
+    }
+}
+
+pub fn moved(sums: [gaiap.value.Wide; 5]) -> gaiap.value.Wide fails { gaiap.Refused } { further(sums[3], sums[4])? }
+
+priv fn further(one: gaiap.value.Wide, more: gaiap.value.Wide) -> gaiap.value.Wide fails { gaiap.Refused } {
+    one.plus(more) catch { std.Overflow => fail gaiap.refuse(TORN) }
+}
+
+priv fn torn(what: str, count: u64) -> gaiap.Refused {
+    gaiap.refuse("$what: the opened and closed parts do not make one tree of $count, or their sums pass 2^128")
+}
+
+priv fn titled(kind: u8, unit: str, line: str, name: str) fails { gaiap.Refused } {
+    let aside = line == "undated" || line == "later"
+    if kind == UNIT { return gaiap.require(gaiap.ledger.valid(name), "Invalid unit")? }
+    if kind == LINE {
+        if aside { return }
+        for class in gaiap.ledger.CHART {
+            if gaiap.seal.line(class, .During) == name && gaiap.ledger.fits(class.element, unit) { return }
+        }
+        fail gaiap.refuse("$unit: the chart has no line $name")
+    }
+    let parts = name.split("|")
+    let fine = parts.len() == 7
+    for at in 1..parts.len() { fine = fine && (parts[at].is_empty() || gaiap.ledger.valid(parts[at])) }
+    gaiap.require(fine, "$name: malformed cell")?
+    let class = gaiap.ledger.CHART[gaiap.ledger.class(parts[0])?].clone()
+    gaiap.require(gaiap.ledger.fits(class.element, unit), "$name: the account cannot hold $unit")?
+    let right = aside || gaiap.seal.line(class, .During) == line
+    gaiap.require(right, "$unit $name: the chart puts this account in another line than $line")?
+}

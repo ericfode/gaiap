@@ -1,0 +1,151 @@
+namespace gaiap.close
+
+pub struct Outcome {
+    pub purpose: gaiap.ledger.Sym,
+    pub metric: gaiap.ledger.Sym,
+    pub goal: Option<i64>,
+    pub to_date: bool,
+    pub achieved: Option<i64> = .None,
+    pub cost: i64,
+    pub state: str = "",
+    before: Before = Before { then: 0, now: 0 },
+    trail: Trail = Trail {},
+}
+
+@derive(Copy, Eq, Ord, Hash)
+struct Aim { node: u64, metric: gaiap.ledger.Sym }
+
+struct Reached { metric: gaiap.ledger.Sym, period: Vec<i64>, ever: Vec<i64>, then: Vec<i64>, now: Vec<i64> }
+
+priv fn metric(f: Frame, cell: u64) -> Option<gaiap.ledger.Sym> {
+    if f.code(cell) == "outcome:achieved" && f.unit(cell).starts_with("metric:") { .Some(f.parts[cell]) } else { .None }
+}
+
+priv fn lasts(f: Frame, tree: Tree, node: u64) -> bool {
+    let .Some(at) = tree.nodes[node].listed else { return false }
+    f.p.purposes[at].level == "project" || f.p.purposes[at].level == "order"
+}
+
+pub fn outcomes(f: Frame, now: View, past: Option<Past>, purposes: Cut) -> Vec<Outcome> fails { gaiap.Refused } {
+    let tree = purposes.tree
+    let trails = reached(f, now, tree)
+    let rows: std.BTreeMap<Aim, Outcome> = std.BTreeMap.new()
+    for node in 0..tree.nodes.len() {
+        let .Some(at) = tree.nodes[node].listed else { continue }
+        for goal in f.p.purposes[at].goals {
+            let own = outcome(f, purposes, Aim { node, metric: f.find(goal.metric) })
+            own.goal = if goal.amount > 0 { .Some(goal.amount) } else { .None }
+            rows.insert(Aim { node, metric: own.metric }, own)
+        }
+    }
+    for sums in reaching(f, now, past, tree)? {
+        for node in 0..tree.nodes.len() {
+            let aim = Aim { node, metric: sums.metric }
+            let trail = trails.remove(aim)
+            if trail.is_none() && sums.period[node] == 0 && sums.ever[node] == 0 && sums.then[node] == 0 && sums.now[node] == 0 { continue }
+            let own = rows.remove(aim) ?? outcome(f, purposes, aim)
+            own.before = Before { then: sums.then[node], now: sums.now[node] }
+            if move trail is .Some(trail) {
+                own.achieved = .Some(if own.to_date { sums.ever[node] } else { sums.period[node] })
+                own.trail = trail
+            }
+            rows.insert(aim, own)
+        }
+    }
+    let out: Vec<Outcome> = []
+    while rows.pop_first() is .Some((_, own)) {
+        own.state = own.judged()
+        out.push(own)
+    }
+    out
+}
+
+priv fn outcome(f: Frame, purposes: Cut, aim: Aim) -> Outcome {
+    let to_date = lasts(f, purposes.tree, aim.node)
+    let cost = if to_date { purposes.cost_to_date(aim.node) } else { purposes.cost(aim.node) }
+    Outcome { purpose: purposes.tree.nodes[aim.node].name, metric: aim.metric, goal: .None, to_date, cost }
+}
+
+priv fn reaching(f: Frame, now: View, past: Option<Past>, tree: Tree) -> Vec<Reached> fails { gaiap.Refused } {
+    let out: Vec<Reached> = []
+    let index: Map<gaiap.ledger.Sym, u64> = Map.new()
+    let nothing = Vec.filled(tree.nodes.len(), 0i64)
+    for cell in 0..f.cells() {
+        let .Some(metric) = metric(f, cell) else { continue }
+        if !index.contains(metric) {
+            index.insert(metric, out.len())
+            out.push(Reached { metric, period: nothing.clone(), ever: nothing.clone(), then: nothing.clone(), now: nothing.clone() })
+        }
+        let own = index.lookup(metric) ?? 0
+        let node = tree.of(cell)
+        out[own].period[node] += now.turnover(cell)
+        out[own].ever[node] += now.closing(cell)
+        if past is .Some(past) {
+            out[own].then[node] += past.then.turnover(cell)
+            out[own].now[node] += past.now.turnover(cell)
+        }
+    }
+    for own in 0..out.len() {
+        out[own].period = tree.rolled(out[own].period)?
+        out[own].ever = tree.rolled(out[own].ever)?
+        out[own].then = tree.rolled(out[own].then)?
+        out[own].now = tree.rolled(out[own].now)?
+    }
+    out
+}
+
+priv fn reached(f: Frame, now: View, tree: Tree) -> Map<Aim, Trail> {
+    let index: Map<Aim, u64> = Map.new()
+    let list: Vec<Trail> = []
+    for at in 0..f.len() {
+        if !now.visible(at) { continue }
+        for end in f.ends(at) {
+            let .Some(metric) = metric(f, end.cell) else { continue }
+            for node in tree.up(tree.of(end.cell)) {
+                if !now.during(at) && !lasts(f, tree, node) { continue }
+                let aim = Aim { node, metric }
+                if !index.contains(aim) {
+                    index.insert(aim, list.len())
+                    list.push(Trail {})
+                }
+                list[index.lookup(aim) ?? 0].add(at, end.delta, f.refs)
+            }
+        }
+    }
+    let out: Map<Aim, Trail> = Map.new()
+    for (aim, at) in index.entries() { out.insert(aim, std.mem.replace(mut list[at], Trail {})) }
+    out
+}
+
+pub fn outcome_rows(f: Frame, outcomes: [Outcome], past: bool) -> gaiap.wire.J {
+    let rows: Vec<Weighed> = []
+    for own in outcomes { rows.push(Weighed { first: own.goal.is_some(), major: own.cost.abs(), row: own.show(f, past) }) }
+    heaviest(rows, f.rows, [])
+}
+
+priv fn Outcome.judged(own: Outcome) -> str {
+    let .Some(goal) = own.goal else { return "no-goal" }
+    let .Some(achieved) = own.achieved else { return "unknown" }
+    if achieved >= goal { "reached" } else { "short" }
+}
+
+priv fn Outcome.missing(own: Outcome) -> Option<i64> {
+    let .Some(goal) = own.goal else { return .None }
+    let .Some(achieved) = own.achieved else { return .None }
+    .Some(std.num.max(goal - achieved, 0i64))
+}
+
+priv fn Outcome.show(own: Outcome, f: Frame, past: bool) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.given("purpose", f.text(own.purpose))
+    row.given("metric", f.text(own.metric))
+    row.known("goal", own.goal)
+    row.word("span", if own.to_date { "to-date" } else { "period" })
+    row.known("achieved", own.achieved)
+    row.known("missing", own.missing())
+    row.word("state", own.state)
+    row.sum("cost", own.cost)
+    row.add("prior", if past { pair(.Some(own.before)) } else { .Null })
+    own.trail.show(f, mut row)
+    row.done()
+}

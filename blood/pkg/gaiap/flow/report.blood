@@ -1,0 +1,371 @@
+namespace gaiap.flow
+
+const ALL: u64 = 0xffff_ffff_ffff_ffff
+
+@derive(Copy, Eq, Ord)
+struct Weight { small: i64, at: u64 }
+
+@derive(Eq, Ord)
+struct Keyed { key: str, at: u32 }
+
+struct Reached { way: Way, sum: Sum }
+
+@derive(Eq, Ord)
+struct Order {
+    unit: gaiap.ledger.Sym,
+    end: str,
+    name: gaiap.ledger.Sym,
+    what: gaiap.ledger.Sym,
+    item: gaiap.ledger.Sym,
+    job: gaiap.ledger.Sym,
+    place: gaiap.ledger.Sym,
+    lot: gaiap.ledger.Sym,
+}
+
+pub fn document(f: Facts, most: u64) -> gaiap.wire.J fails { gaiap.Refused } {
+    let table = table(f)?
+    let s = f.s
+    let out = head(s, "gaiap-flows/1")
+    out.sum("entries", (s.len() - s.start).to_i64())
+    out.list("undated", [gaiap.wire.s(s.text(id)) for id in s.undated])
+    let gaps = gaiap.wire.Row {}
+    gaps.sum("creditsFound", table.gaps.credits_found)
+    gaps.sum("creditsMissing", table.gaps.credits_missing)
+    gaps.sum("goodsFound", table.gaps.goods_found)
+    gaps.sum("goodsMissing", table.gaps.goods_missing)
+    gaps.sum("olderExplained", table.gaps.older_explained)
+    out.add("gaps", gaps.done())
+    out.add("went", rows(table.went, most, "cr", { row => if s.text(row.way.unit) == "cr" { .Some(row.amount) } else { .None } }, { row => moved_row(s, row) }))
+    out.list("jobs", [job_row(s, job) for job in table.jobs])
+    out.add("handed", rows(table.handed, most, "cr", { row => .Some(row.part.cost) }, { row => handed_row(s, row) }))
+    out.add("lots", rows(table.lots, most, "cr", { row => .Some(row.result) }, { row => lot_row(s, row) }))
+    out.add("hours", rows(table.hours, most, "ms", { row => .Some(row.ms) }, { row => hours_row(s, row) }))
+    out.add("stock", rows(table.stock, most, "cr", { row => row.cost }, { row => stock_row(s, row) }))
+    out.add("assets", rows(table.assets, most, "cr", { row => .Some(row.cost) }, { row => asset_row(s, row) }))
+    out.add("origins", origins(f, most))
+    out.add("findings", rows(table.findings, most, "cr", { row => if row.unit == "cr" { row.amount } else { .None } }, { row => finding_row(s, row) }))
+    out.list("checks", [check_row(check) for check in table.checks])
+    out.done()
+}
+
+fn head(s: Scope, format: str) -> gaiap.wire.Row {
+    let out = gaiap.wire.Row {}
+    out.word("format", format)
+    out.word("entity", s.j.entity)
+    out.word("source", s.j.source)
+    out.word("epoch", s.j.epoch)
+    let period = gaiap.wire.Row {}
+    period.clock("fromMs", .Some(s.p.period.from))
+    period.clock("toMs", .Some(s.p.period.to))
+    period.clock("knownByMs", .Some(s.p.period.known))
+    out.add("period", period.done())
+    out
+}
+
+fn rows<T>(all: [T], most: u64, unit: str, size: (T) -> Option<i64>, show: (T) -> gaiap.wire.J) -> gaiap.wire.J {
+    let out: Vec<gaiap.wire.J> = []
+    let row = gaiap.wire.Row {}
+    if all.len() <= most {
+        for one in all { out.push(show(one)) }
+        row.list("rows", out)
+        row.add("rest", .Null)
+        return row.done()
+    }
+    let order: Vec<Weight> = []
+    for at in 0..all.len() { order.push(Weight { small: if size(all[at]) is .Some(amount) { -amount.abs() } else { 1 }, at }) }
+    order.sort()
+    let kept = Vec.filled(all.len(), false)
+    for one in order[..most] { kept[one.at] = true }
+    let left: i64 = 0
+    for at in 0..all.len() { if kept[at] { out.push(show(all[at])) } else { left += size(all[at]) ?? 0 } }
+    row.list("rows", out)
+    let rest = gaiap.wire.Row {}
+    rest.sum("count", (all.len() - most).to_i64())
+    rest.sum(unit, left)
+    row.add("rest", rest.done())
+    row.done()
+}
+
+fn Scope.name(own: Scope, mut row: gaiap.wire.Row, key: str, sym: gaiap.ledger.Sym) {
+    if sym.is_none() { row.add(key, .Null) } else { row.word(key, own.text(sym)) }
+}
+
+fn Scope.told(own: Scope, mut row: gaiap.wire.Row, seen: Seen) {
+    row.sum("count", seen.count.to_i64())
+    row.list("entries", [gaiap.wire.s(own.text(id)) for id in seen.entries])
+}
+
+priv fn amounts(mut row: gaiap.wire.Row, part: Amounts) {
+    row.sum("units", part.units)
+    row.sum("unpriced", part.unpriced)
+    row.sum("cost", part.cost)
+}
+
+priv fn moved_row(s: Scope, one: Moved) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.word("unit", s.text(one.way.unit))
+    row.word("from", s.text(one.way.from))
+    row.word("to", s.text(one.way.to))
+    s.name(mut row, "what", one.way.what)
+    s.name(mut row, "job", one.way.job)
+    row.sum("amount", one.amount)
+    s.told(mut row, one.seen)
+    row.done()
+}
+
+priv fn item_rows(s: Scope, all: [Item], placed: bool) -> Vec<gaiap.wire.J> {
+    let out: Vec<gaiap.wire.J> = []
+    for one in all {
+        let row = gaiap.wire.Row {}
+        row.word("name", s.text(one.named.name))
+        s.name(mut row, "what", one.named.what)
+        if placed { s.name(mut row, "place", one.place) }
+        row.sum("amount", one.amount)
+        s.told(mut row, one.seen)
+        out.push(row.done())
+    }
+    out
+}
+
+pub fn Job.title(own: Job, s: Scope) -> str {
+    if own.purpose is .Some(at) { return s.p.purposes[at].title.clone() }
+    if own.id.is_none() { "No purpose" } else { s.text(own.id).to_owned() }
+}
+
+priv fn known(mut row: gaiap.wire.Row, key: str, text: str) { if text.is_empty() { row.add(key, .Null) } else { row.word(key, text) } }
+
+priv fn job_row(s: Scope, one: Job) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    s.name(mut row, "id", one.id)
+    if one.purpose is .Some(at) {
+        known(mut row, "parent", s.p.purposes[at].parent ?? "")
+        row.word("title", s.p.purposes[at].title)
+        known(mut row, "level", s.p.purposes[at].level)
+        known(mut row, "aim", s.p.purposes[at].aim)
+    } else {
+        row.add("parent", .Null)
+        row.word("title", one.title(s))
+        row.add("level", .Null)
+        row.add("aim", .Null)
+    }
+    row.word("verdict", one.verdict)
+    row.word("because", one.because)
+    row.list("received", item_rows(s, one.received, false))
+    row.list("costs", item_rows(s, one.costs, false))
+    row.list("lost", item_rows(s, one.lost, false))
+    row.sum("result", one.result)
+    row.sum("found", one.found)
+    row.sum("missing", one.missing)
+    row.sum("stock", one.stock)
+    row.sum("work", one.work)
+    row.sum("equipment", one.equipment)
+    let got: Vec<gaiap.wire.J> = []
+    for part in one.got {
+        let own = gaiap.wire.Row {}
+        own.word("how", s.text(part.how))
+        own.word("item", s.text(part.item))
+        own.sum("units", part.part.units)
+        own.sum("unpriced", part.part.unpriced)
+        got.push(own.done())
+    }
+    row.list("got", got)
+    let sold: Vec<gaiap.wire.J> = []
+    for part in one.sold {
+        let own = gaiap.wire.Row {}
+        s.name(mut own, "item", part.item)
+        amounts(mut own, part.part)
+        own.sum("received", part.received)
+        sold.push(own.done())
+    }
+    row.list("sold", sold)
+    let reached: Vec<gaiap.wire.J> = []
+    for part in one.reached {
+        let own = gaiap.wire.Row {}
+        own.word("metric", s.text(part.metric))
+        own.known("achieved", if part.told { .Some(part.achieved) } else { .None })
+        own.known("goal", part.goal)
+        reached.push(own.done())
+    }
+    row.list("reached", reached)
+    row.sum("pilots", one.pilots)
+    row.done()
+}
+
+priv fn handed_row(s: Scope, one: Handed) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    s.name(mut row, "from", one.pass.from)
+    s.name(mut row, "to", one.pass.to)
+    s.name(mut row, "item", one.pass.item)
+    s.name(mut row, "place", one.pass.place)
+    amounts(mut row, one.part)
+    s.told(mut row, one.seen)
+    row.done()
+}
+
+priv fn hours_row(s: Scope, one: Hours) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    s.name(mut row, "job", one.job)
+    s.name(mut row, "ship", one.ship)
+    s.name(mut row, "kind", one.kind)
+    row.word("state", s.text(one.state))
+    row.sum("ms", one.ms)
+    row.done()
+}
+
+priv fn lot_row(s: Scope, one: Lot) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.word("id", s.text(one.id))
+    row.word("kind", s.text(one.work.kind))
+    s.name(mut row, "job", one.work.job)
+    s.name(mut row, "ship", one.work.ship)
+    row.clock("begunMs", .Some(one.work.begun))
+    row.clock("endedMs", one.work.ended)
+    row.list("route", [gaiap.wire.s(s.text(place)) for place in one.route])
+    row.list("received", item_rows(s, one.received, true))
+    row.list("costs", item_rows(s, one.costs, true))
+    row.list("lost", item_rows(s, one.lost, true))
+    row.sum("result", one.result)
+    row.sum("holds", one.holds)
+    let took: Vec<gaiap.wire.J> = []
+    for part in one.took {
+        let own = gaiap.wire.Row {}
+        own.word("how", s.text(part.took.how))
+        s.name(mut own, "from", part.took.from)
+        s.name(mut own, "item", part.took.item)
+        s.name(mut own, "place", part.took.place)
+        amounts(mut own, part.part)
+        s.told(mut own, part.seen)
+        took.push(own.done())
+    }
+    row.list("took", took)
+    let gave: Vec<gaiap.wire.J> = []
+    for part in one.gave {
+        let own = gaiap.wire.Row {}
+        own.word("item", s.text(part.item))
+        s.name(mut own, "place", part.place)
+        amounts(mut own, part.out)
+        own.sum("received", part.received)
+        let went = part.went
+        for (key, fate) in [("sold", went.sold), ("passed", went.passed), ("lost", went.lost), ("missing", went.missing), ("held", went.held)] {
+            let amount = gaiap.wire.Row {}
+            amounts(mut amount, fate)
+            own.add(key, amount.done())
+        }
+        gave.push(own.done())
+    }
+    row.list("gave", gave)
+    row.done()
+}
+
+priv fn stock_row(s: Scope, one: Stock) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    s.name(mut row, "item", one.item)
+    s.name(mut row, "place", one.place)
+    s.name(mut row, "lot", one.lot)
+    row.sum("units", one.units)
+    row.sum("unpriced", one.unpriced)
+    row.known("cost", one.cost)
+    s.name(mut row, "job", one.job)
+    row.sum("used", one.used)
+    s.name(mut row, "by", one.by)
+    row.clock("sinceMs", .Some(one.since))
+    row.word("last", s.text(one.last))
+    row.done()
+}
+
+priv fn asset_row(s: Scope, one: Asset) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    s.name(mut row, "id", one.id)
+    row.word("kind", s.text(one.kind))
+    s.name(mut row, "place", one.place)
+    row.sum("units", one.units)
+    row.sum("cost", one.cost)
+    s.name(mut row, "job", one.job)
+    s.name(mut row, "trip", one.trip)
+    row.clock("sinceMs", .Some(one.since))
+    row.word("last", s.text(one.last))
+    row.sum("workedMs", one.worked)
+    row.done()
+}
+
+priv fn finding_row(s: Scope, one: Finding) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.word("kind", one.kind)
+    known(mut row, "what", one.what)
+    s.name(mut row, "job", one.job)
+    s.name(mut row, "item", one.item)
+    s.name(mut row, "place", one.place)
+    s.name(mut row, "party", one.party)
+    row.word("unit", one.unit)
+    row.known("amount", one.amount)
+    row.clock("sinceMs", one.since)
+    if one.lots.count == 0 {
+        row.add("lots", .Null)
+    } else {
+        let lots = gaiap.wire.Row {}
+        lots.sum("count", one.lots.count.to_i64())
+        lots.list("names", [gaiap.wire.s(s.text(name)) for name in one.lots.entries])
+        row.add("lots", lots.done())
+    }
+    row.word("asks", asks_for(one.kind))
+    s.told(mut row, one.seen)
+    row.done()
+}
+
+priv fn check_row(one: Check) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.word("id", one.id)
+    row.flag("holds", one.holds)
+    row.sum("left", one.left)
+    row.sum("right", one.right)
+    row.done()
+}
+
+pub fn Facts.origin_key(own: Facts, at: u32) -> str {
+    let s = own.s
+    let origin = own.labels.origins[at.to_u64()].origin
+    "${s.text(origin.unit)},${s.text(origin.source)},${s.text(origin.what)},${s.text(origin.place)},${s.text(origin.job)},${s.text(origin.party)}"
+}
+
+priv fn origins(f: Facts, most: u64) -> gaiap.wire.J {
+    let ends: Map<u32, Vec<Reached>> = Map.new()
+    for (key, sum) in f.labels.ends.entries() { if sum.amount != 0 { ends.push_entry(key.origin, Reached { way: key.way, sum: sum.clone() }) } }
+    let keys: Vec<Keyed> = [Keyed { key: f.origin_key(at), at } for at in ends.keys()]
+    keys.sort()
+    let size = f.labels.origins
+    rows(keys, most, "cr", { row => if row.key.starts_with("cr,") { .Some(size[row.at.to_u64()].opening + size[row.at.to_u64()].added.amount) } else { .None } }, { row =>
+        let source = f.labels.origins[row.at.to_u64()]
+        let own = gaiap.wire.Row {}
+        own.word("key", row.key)
+        own.sum("opening", source.opening)
+        own.sum("added", source.added.amount)
+        let all = ends.lookup(row.at) ?? []
+        by_name(mut all)
+        own.add("ends", rows(all, most, "amount", { one => .Some(one.sum.amount) }, { one => end_row(f.s, one).done() }))
+        f.s.told(mut own, source.added.refs.seen(f.s))
+        own.done()
+    })
+}
+
+fn by_name(mut ends: Vec<Reached>) {
+    ends.sort_by_key({ one => Order { unit: one.way.unit, end: one.way.end.name(), name: one.way.name, what: one.way.what, item: one.way.item, job: one.way.job, place: one.way.place, lot: one.way.lot } })
+}
+
+fn way_row(s: Scope, way: Way, amount: i64) -> gaiap.wire.Row {
+    let row = gaiap.wire.Row {}
+    row.word("end", way.end.name())
+    row.word("name", s.text(way.name))
+    s.name(mut row, "what", way.what)
+    s.name(mut row, "item", way.item)
+    s.name(mut row, "job", way.job)
+    s.name(mut row, "place", way.place)
+    s.name(mut row, "lot", way.lot)
+    row.sum("amount", amount)
+    row
+}
+
+priv fn end_row(s: Scope, one: Reached) -> gaiap.wire.Row {
+    let row = way_row(s, one.way, one.sum.amount)
+    s.told(mut row, one.sum.refs.seen(s))
+    row
+}

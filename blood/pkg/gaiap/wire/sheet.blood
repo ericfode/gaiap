@@ -1,0 +1,374 @@
+namespace gaiap.wire
+
+const DEEPEST: u64 = 64
+
+pub struct Sheet {
+    priv nodes: Vec<Node>,
+    priv spare: str,
+}
+
+@derive(Copy)
+pub struct View {
+    priv sheet: view Sheet,
+    priv text: view str,
+    priv at: u64,
+}
+
+@derive(Copy, Eq)
+priv enum Kind { Null, False, True, Number, Plain, Escaped, List, Record }
+
+@derive(Copy)
+priv struct Node { kind: Kind, from: u64, to: u64 }
+
+pub fn Sheet.new() -> Sheet { Sheet { nodes: [], spare: "" } }
+
+pub fn Sheet.read(mut own: Sheet, text: str) fails { gaiap.Refused } {
+    own.nodes.clear()
+    own.spare = ""
+    let reader = Reader { pos: 0 }
+    reader.value(mut own, text, 0)?
+    reader.space(text)
+    if reader.pos != text.len() { fail gaiap.refuse("Trailing JSON input at character ${reader.place(text)}") }
+}
+
+pub fn Sheet.top(own: Sheet, text: str) -> View { View { sheet: own, text, at: 0 } }
+
+pub fn View.at(own: View, name: str) -> View fails { gaiap.Refused } {
+    let .Some(found) = own.get(name) else { fail gaiap.refuse("Missing field $name") }
+    found
+}
+
+pub fn View.get(own: View, name: str) -> Option<View> {
+    let node = own.node()
+    if node.kind != .Record { return .None }
+    let key = own.at + 1
+    for _ in 0..node.from {
+        if own.moved(key).letters() == name { return .Some(own.moved(key + 1)) }
+        key = own.sheet.after(key + 1)
+    }
+    .None
+}
+
+pub fn View.only(own: View, keys: [str]) fails { gaiap.Refused } {
+    let node = own.node()
+    if node.kind != .Record { fail gaiap.refuse("Expected an object") }
+    let key = own.at + 1
+    for _ in 0..node.from {
+        let name = own.moved(key).letters()
+        if !among(keys, name) { fail gaiap.refuse("Unexpected field $name") }
+        key = own.sheet.after(key + 1)
+    }
+}
+
+pub fn among(names: [str], name: str) -> bool {
+    for own in names {
+        if own == name { return true }
+    }
+    false
+}
+
+pub fn View.is_null(own: View) -> bool { own.node().kind == .Null }
+
+pub fn View.text(own: View) -> view str fails { gaiap.Refused } {
+    let kind = own.node().kind
+    if kind != .Plain && kind != .Escaped { fail gaiap.refuse("Expected a string") }
+    own.letters()
+}
+
+pub fn View.nat(own: View) -> u64 fails { gaiap.Refused } {
+    let value = own.int()?
+    if value < 0 { fail gaiap.refuse("Expected an integer from 0 through 9223372036854775807") }
+    value.to_u64()
+}
+
+pub fn View.int(own: View) -> i64 fails { gaiap.Refused } {
+    let node = own.node()
+    if node.kind != .Number { fail gaiap.refuse("Expected an integer") }
+    node.from.to_i64()
+}
+
+pub fn View.flag(own: View) -> bool fails { gaiap.Refused } {
+    let kind = own.node().kind
+    if kind != .True && kind != .False { fail gaiap.refuse("Expected a boolean") }
+    kind == .True
+}
+
+pub fn View.items(own: View) -> Vec<View> fails { gaiap.Refused } {
+    let node = own.node()
+    if node.kind != .List { fail gaiap.refuse("Expected an array") }
+    let out: Vec<View> = Vec.with_capacity(node.from)
+    let at = own.at + 1
+    for _ in 0..node.from {
+        out.push(own.moved(at))
+        at = own.sheet.after(at)
+    }
+    out
+}
+
+pub fn View.fields(own: View) -> Vec<(View, View)> {
+    let node = own.node()
+    if node.kind != .Record { return [] }
+    let out: Vec<(View, View)> = Vec.with_capacity(node.from)
+    let at = own.at + 1
+    for _ in 0..node.from {
+        out.push((own.moved(at), own.moved(at + 1)))
+        at = own.sheet.after(at + 1)
+    }
+    out
+}
+
+pub fn View.tree(own: View) -> J {
+    let node = own.node()
+    match node.kind {
+        .Null => .Null,
+        .False => .Bool(false),
+        .True => .Bool(true),
+        .Number => .Num(node.from.to_i64()),
+        .Plain | .Escaped => .Str(own.letters().to_owned()),
+        .List => {
+            let out: Vec<J> = Vec.with_capacity(node.from)
+            let at = own.at + 1
+            for _ in 0..node.from {
+                out.push(own.moved(at).tree())
+                at = own.sheet.after(at)
+            }
+            .Arr(out)
+        }
+        .Record => .Obj([(field.0.letters().to_owned(), field.1.tree()) for field in own.fields()]),
+    }
+}
+
+priv fn View.node(own: View) -> Node { own.sheet.nodes[own.at] }
+
+priv fn View.moved(own: View, at: u64) -> View { View { sheet: own.sheet, text: own.text, at } }
+
+priv fn View.letters(own: View) -> view str {
+    let node = own.node()
+    if node.kind == .Plain { own.text[node.from..node.to] } else { own.sheet.spare[node.from..node.to] }
+}
+
+priv fn Sheet.after(own: Sheet, at: u64) -> u64 {
+    let node = own.nodes[at]
+    if node.kind == .List || node.kind == .Record { node.to } else { at + 1 }
+}
+
+@derive(Copy)
+priv struct Reader { pos: u64 }
+
+priv fn Reader.place(r: Reader, text: str) -> u64 {
+    let count: u64 = 0
+    for i in 0..r.pos {
+        if text.byte(i) & 192 != 128 { count += 1 }
+    }
+    count
+}
+
+priv fn Reader.peek(r: Reader, text: str) -> u8 { if r.pos < text.len() { text.byte(r.pos) } else { 0 } }
+
+priv fn Reader.next(mut r: Reader, text: str) -> u8 fails { gaiap.Refused } {
+    if r.pos >= text.len() { fail gaiap.refuse("Unexpected end of JSON") }
+    r.pos += 1
+    text.byte(r.pos - 1)
+}
+
+priv fn Reader.take(mut r: Reader, text: str, c: u8) -> bool {
+    if r.peek(text) != c { return false }
+    r.pos += 1
+    true
+}
+
+priv fn Reader.expect(mut r: Reader, text: str, c: u8, shown: str) fails { gaiap.Refused } {
+    if !r.take(text, c) { fail gaiap.refuse("Expected '$shown' at character ${r.place(text)}") }
+}
+
+priv fn Reader.space(mut r: Reader, text: str) {
+    while r.pos < text.len() {
+        let c = text.byte(r.pos)
+        if c != ' ' && c != '\n' && c != '\t' && c != '\r' { return }
+        r.pos += 1
+    }
+}
+
+priv fn Reader.value(mut r: Reader, mut own: Sheet, text: str, depth: u64) fails { gaiap.Refused } {
+    r.space(text)
+    match r.peek(text) {
+        '"' => r.string(mut own, text)?,
+        '[' => r.array(mut own, text, deeper(depth)?)?,
+        '{' => r.record(mut own, text, deeper(depth)?)?,
+        't' => r.literal(mut own, text, "true", .True)?,
+        'f' => r.literal(mut own, text, "false", .False)?,
+        'n' => r.literal(mut own, text, "null", .Null)?,
+        c => {
+            if c != '-' && !is_digit(c) { fail gaiap.refuse("Expected JSON value at character ${r.place(text)}") }
+            r.number(mut own, text)?
+        }
+    }
+}
+
+priv fn deeper(depth: u64) -> u64 fails { gaiap.Refused } {
+    if depth >= DEEPEST { fail gaiap.refuse("JSON nesting exceeds 64 levels") }
+    depth + 1
+}
+
+priv fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+priv fn Reader.literal(mut r: Reader, mut own: Sheet, text: str, word: str, kind: Kind) fails { gaiap.Refused } {
+    for i in 0..word.len() { r.expect(text, word.byte(i), word[i..i + 1])? }
+    own.nodes.push(Node { kind, from: 0, to: 0 })
+}
+
+priv fn Reader.array(mut r: Reader, mut own: Sheet, text: str, depth: u64) fails { gaiap.Refused } {
+    r.pos += 1
+    r.space(text)
+    let at = own.nodes.len()
+    own.nodes.push(Node { kind: .List, from: 0, to: 0 })
+    let count: u64 = 0
+    if !r.take(text, ']') {
+        loop {
+            r.value(mut own, text, depth)?
+            count += 1
+            r.space(text)
+            if r.take(text, ']') { break }
+            r.expect(text, ',', ",")?
+        }
+    }
+    own.nodes[at] = Node { kind: .List, from: count, to: own.nodes.len() }
+}
+
+priv fn Reader.record(mut r: Reader, mut own: Sheet, text: str, depth: u64) fails { gaiap.Refused } {
+    r.pos += 1
+    r.space(text)
+    let at = own.nodes.len()
+    own.nodes.push(Node { kind: .Record, from: 0, to: 0 })
+    let count: u64 = 0
+    if !r.take(text, '}') {
+        loop {
+            r.space(text)
+            let key = own.nodes.len()
+            r.string(mut own, text)?
+            fresh(own, text, at + 1, key)?
+            r.space(text)
+            r.expect(text, ':', ":")?
+            r.value(mut own, text, depth)?
+            count += 1
+            r.space(text)
+            if r.take(text, '}') { break }
+            r.expect(text, ',', ",")?
+        }
+    }
+    own.nodes[at] = Node { kind: .Record, from: count, to: own.nodes.len() }
+}
+
+priv fn fresh(own: Sheet, text: str, first: u64, key: u64) fails { gaiap.Refused } {
+    let top = own.top(text)
+    let name = top.moved(key).letters()
+    let old = first
+    while old < key {
+        if top.moved(old).letters() == name { fail gaiap.refuse("Duplicate object key $name") }
+        old = own.after(old + 1)
+    }
+}
+
+priv fn Reader.number(mut r: Reader, mut own: Sheet, text: str) fails { gaiap.Refused } {
+    let from = r.pos
+    r.take(text, '-')
+    if !r.take(text, '0') {
+        if !is_digit(r.peek(text)) { fail gaiap.refuse("Invalid integer") }
+        while is_digit(r.peek(text)) { r.pos += 1 }
+    }
+    let value = std.num.parse_i64(text[from..r.pos]) catch { std.Malformed { .. } | std.Overflow => fail gaiap.refuse("Integer outside signed 64-bit range") }
+    own.nodes.push(Node { kind: .Number, from: value.to_u64(), to: 0 })
+}
+
+priv fn Reader.string(mut r: Reader, mut own: Sheet, text: str) fails { gaiap.Refused } {
+    r.expect(text, '"', "\"")?
+    let from = r.pos
+    for at in from..text.len() {
+        let c = text.byte(at)
+        if c == '"' {
+            own.nodes.push(Node { kind: .Plain, from, to: at })
+            r.pos = at + 1
+            return
+        }
+        if c == '\\' { return r.escaped(mut own, text, from, at)? }
+        if c < ' ' { fail gaiap.refuse("Unescaped control in string") }
+    }
+    fail gaiap.refuse("Unexpected end of JSON")
+}
+
+priv fn Reader.escaped(mut r: Reader, mut own: Sheet, text: str, start: u64, first: u64) fails { gaiap.Refused } {
+    let from = own.spare.len()
+    let clean = start
+    r.pos = first
+    loop {
+        let c = r.next(text)?
+        if c == '"' || c == '\\' { own.spare.push(text[clean..r.pos - 1]) }
+        if c == '"' {
+            own.nodes.push(Node { kind: .Escaped, from, to: own.spare.len() })
+            return
+        }
+        if c == '\\' {
+            own.spare.push(gaiap.encoded(r.escape(text)?))
+            clean = r.pos
+        }
+        if c < ' ' { fail gaiap.refuse("Unescaped control in string") }
+    }
+}
+
+priv fn Reader.escape(mut r: Reader, text: str) -> u32 fails { gaiap.Refused } {
+    match r.next(text)? {
+        '"' => '"',
+        '\\' => '\\',
+        '/' => '/',
+        'b' => 8,
+        'f' => 12,
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        'u' => r.unicode(text)?,
+        _ => fail gaiap.refuse("Invalid string escape"),
+    }
+}
+
+priv fn Reader.unicode(mut r: Reader, text: str) -> u32 fails { gaiap.Refused } {
+    let code = r.hex4(text)?
+    if code >= 0xdc00 && code <= 0xdfff { fail gaiap.refuse("Invalid Unicode scalar") }
+    if code < 0xd800 || code > 0xdbff { return code }
+    r.expect(text, '\\', "\\")?
+    r.expect(text, 'u', "u")?
+    let low = r.hex4(text)?
+    if low < 0xdc00 || low > 0xdfff { fail gaiap.refuse("Invalid low surrogate") }
+    0x10000 + (code - 0xd800) * 1024 + (low - 0xdc00)
+}
+
+priv fn Reader.hex4(mut r: Reader, text: str) -> u32 fails { gaiap.Refused } {
+    let code: u32 = 0
+    for _ in 0..4 {
+        let digit = std.num.digit_value(r.next(text)?)
+        if digit > 15 { fail gaiap.refuse("Invalid hex escape") }
+        code = code * 16 + digit.to_u32()
+    }
+    code
+}
+
+pub fn View.spelled(own: View, keys: str, more: str) fails { gaiap.Refused } {
+    for field in own.pairs()? {
+        let name = field.0.letters()
+        if !spells(keys, name) && !spells(more, name) { fail gaiap.refuse("Unexpected field $name") }
+    }
+}
+
+priv fn View.pairs(own: View) -> Vec<(View, View)> fails { gaiap.Refused } {
+    if own.node().kind != .Record { fail gaiap.refuse("Expected an object") }
+    own.fields()
+}
+
+pub fn spells(words: str, name: str) -> bool {
+    let from: u64 = 0
+    for at in 0..words.len() + 1 {
+        if at < words.len() && words.byte(at) != ' ' { continue }
+        if words[from..at] == name { return at > from }
+        from = at + 1
+    }
+    false
+}

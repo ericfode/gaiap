@@ -1,0 +1,62 @@
+namespace gaiap.flow
+
+pub const USAGE: str = """
+    Usage: gaiap flows JOURNAL.ndjson POLICY.json [--rows N|all]
+           gaiap flows JOURNAL.ndjson POLICY.json --trace ENTRY | --origin KEY | --end END [--purpose ID] [--rows N|all]
+    """
+
+const QUESTIONS: [str; 4] = ["--trace", "--origin", "--end", "--purpose"]
+
+pub struct Asks { pub files: Vec<str> = [], pub words: Vec<(str, str)> = [], pub most: u64 = 25 }
+
+pub fn asks(words: [str]) -> Asks fails { gaiap.Refused } {
+    let out = Asks {}
+    let at: u64 = 0
+    while at < words.len() {
+        let word = words[at]
+        at += 1
+        if !word.starts_with("--") {
+            out.files.push(word.clone())
+            continue
+        }
+        if at == words.len() { fail gaiap.refuse("$word needs a value") }
+        let value = words[at].clone()
+        at += 1
+        if gaiap.wire.among(QUESTIONS, word) {
+            let name: view str = word[2..]
+            out.words.push((name.to_owned(), value))
+            continue
+        }
+        if word != "--rows" { fail gaiap.refuse("Unknown option $word\n$USAGE") }
+        out.most = if value == "all" { ALL } else { value.parse_u64() catch { _ => fail gaiap.refuse("Expected a count or all, not $value") } }
+    }
+    if out.files.len() != 2 { fail gaiap.refuse(USAGE) }
+    out
+}
+
+pub fn answer(journal: str, policy: str, asks: Asks) -> gaiap.wire.J fails { gaiap.Refused } {
+    let f = facts(gaiap.ledger.journal(journal)?, gaiap.policy.read(policy)?, !asks.words.is_empty())?
+    if asks.words.is_empty() { return document(f, asks.most)? }
+    traced(f, asked(f, asks.words)?, asks.words, asks.most)?
+}
+
+priv fn asked(f: Facts, words: [(str, str)]) -> Ask fails { gaiap.Refused } {
+    let first = words[0].1
+    match (words[0].0, words.len()) {
+        ("trace", 1) => .Entry(f.s.rank(first)?),
+        ("origin", 1) => {
+            for at in 0..f.labels.origins.len() { if f.origin_key(at.to_u32()) == first { return .From(at.to_u32()) } }
+            fail gaiap.refuse("No origin $first. The report lists every key under origins")
+        }
+        ("end", 1) => .To(End.named(first)?, .None),
+        ("end", 2) if words[1].0 == "purpose" => .To(End.named(first)?, .Some(f.job_named(words[1].1)?)),
+        ("purpose", 2) if words[1].0 == "end" => .To(End.named(words[1].1)?, .Some(f.job_named(first)?)),
+        _ => fail gaiap.refuse("Ask one question at a time\n$USAGE"),
+    }
+}
+
+priv fn Facts.job_named(own: Facts, id: str) -> gaiap.ledger.Sym fails { gaiap.Refused } {
+    let job = own.s.find(id)
+    if job.is_none() { fail gaiap.refuse("The books never name the purpose $id") }
+    job
+}

@@ -1,0 +1,72 @@
+namespace gaiap.close
+
+@derive(Copy)
+pub struct Gap { pub at: u64, pub found: bool, pub shelf: Shelf, pub units: i64, pub booked: Option<i64>, pub worth: Option<i64> }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Shelf { pub item: Option<gaiap.ledger.Sym>, pub place: gaiap.ledger.Sym, pub lot: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Ord, Hash)
+struct Lack { at: u64, found: bool, shelf: Shelf }
+
+pub fn gaps(f: Frame, now: View) -> Vec<Gap> {
+    let explained = explained(f, now)
+    let rows: std.BTreeMap<Lack, Gap> = std.BTreeMap.new()
+    for at in 0..f.len() {
+        if !now.visible(at) { continue }
+        let moves = f.entry(at).moves
+        for index in 0..moves.len() {
+            let m = moves[index]
+            let found = gaiap.ledger.unexplained(f.j, m.from)
+            if !m.clears.is_none() || found == gaiap.ledger.unexplained(f.j, m.to) { continue }
+            let rest = m.amount - (explained.lookup(f.find("${f.text(f.id(at))}:$index")) ?? 0)
+            if rest <= 0 { continue }
+            let cell = if found { m.from.to_u64() } else { m.to.to_u64() }
+            let other = if found { m.to.to_u64() } else { m.from.to_u64() }
+            let names = f.at(cell)
+            let line = f.line(other)
+            let credits = f.in_credits(cell) && line != "stock" && line != "plant" && line != "work-in-progress"
+            let item: Option<gaiap.ledger.Sym> = if credits { .None } else if f.in_credits(cell) { .Some(names.item) } else { .Some(f.parts[cell]) }
+            let shelf = Shelf { item, place: names.place, lot: names.lot }
+            let key = Lack { at, found, shelf }
+            let gap = rows.get_cloned(key) ?? Gap { at, found, shelf, units: 0, booked: .None, worth: .None }
+            if f.in_credits(cell) { gap.booked = .Some((gap.booked ?? 0) + rest) }
+            if credits || f.items[cell] { gap.units += rest }
+            rows.insert(key, gap)
+        }
+    }
+    [row.1 for row in rows.entries_cloned()]
+}
+
+priv fn explained(f: Frame, now: View) -> Map<gaiap.ledger.Sym, i64> {
+    let sums: Map<gaiap.ledger.Sym, i64> = Map.new()
+    for at in 0..f.len() {
+        if !now.visible(at) { continue }
+        for m in f.entry(at).moves {
+            if !m.clears.is_none() { sums.insert(m.clears, (sums.lookup(m.clears) ?? 0) + m.amount) }
+        }
+    }
+    sums.remove(NONE)
+    sums
+}
+
+pub fn price(mut gaps: Vec<Gap>, goods: Goods) fails { gaiap.Refused } {
+    for at in 0..gaps.len() {
+        gaps[at].worth = gaps[at].booked
+        if gaps[at].worth.is_some() { continue }
+        let average = goods.average(gaps[at].shelf.item ?? NONE)
+        if average.units <= 0 || average.cost < 0 { continue }
+        let .Some(worth) = part_up(gaps[at].units, average.cost, average.units) else { fail gaiap.refuse("A gap is too large") }
+        gaps[at].worth = .Some(worth)
+    }
+}
+
+pub fn part_up(amount: i64, by: i64, of: i64) -> Option<i64> {
+    gaiap.value.wide(amount.to_u64()).grown(by.to_u64()).up(of.to_u64()).amount()
+}
+
+pub fn gross(gaps: [Gap], found: bool) -> i64 {
+    let sum: i64 = 0
+    for gap in gaps { if gap.found == found { sum += gap.booked ?? 0 } }
+    sum
+}

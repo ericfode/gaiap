@@ -1,0 +1,91 @@
+namespace gaiap.flow
+
+@derive(Copy, Eq)
+pub struct Share { pub colour: u32, pub amount: i64 }
+
+pub struct Pot { pub parts: Vec<Share> = [], pub total: i64 = 0, pub hole: i64 = 0 }
+
+pub fn sum(parts: [Share]) -> i64 {
+    let all: i64 = 0
+    for part in parts { all += part.amount }
+    all
+}
+
+pub fn shared(total: i64, parts: [Share]) -> Vec<Share> fails { gaiap.Refused } {
+    let weights: Vec<i64> = [part.amount for part in parts]
+    let .Some(cut) = gaiap.tally.split(total, weights) else { fail gaiap.refuse("Nothing to share an amount over") }
+    let out: Vec<Share> = []
+    for at in 0..cut.len() { if cut[at] > 0 { out.push(Share { colour: parts[at].colour, amount: cut[at] }) } }
+    out
+}
+
+pub fn plus(mut parts: Vec<Share>, colour: u32, amount: i64) {
+    let at = place(parts, colour)
+    if at < parts.len() && parts[at].colour == colour {
+        parts[at].amount += amount
+        return
+    }
+    parts.push(Share { colour, amount })
+    let last = parts.len() - 1
+    while last > at {
+        parts[last] = parts[last - 1]
+        last -= 1
+    }
+    parts[at] = Share { colour, amount }
+}
+
+priv fn minus(mut parts: Vec<Share>, less: [Share]) {
+    for one in less {
+        let at = place(parts, one.colour)
+        if at < parts.len() && parts[at].colour == one.colour { parts[at].amount -= one.amount }
+    }
+    parts.retain({ part => part.amount > 0 })
+}
+
+priv fn place(parts: [Share], colour: u32) -> u64 {
+    let low: u64 = 0
+    let high = parts.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if parts[middle].colour < colour { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+pub fn Pot.put(mut own: Pot, move parts: Vec<Share>) -> Vec<Share> fails { gaiap.Refused } {
+    let more = parts
+    let filled: Vec<Share> = []
+    let size = std.num.min(sum(more), own.hole)
+    if size > 0 {
+        filled = shared(size, more)?
+        minus(mut more, filled)
+        own.hole -= size
+    }
+    for part in more {
+        own.total += part.amount
+        plus(mut own.parts, part.colour, part.amount)
+    }
+    filled
+}
+
+pub fn Pot.take(mut own: Pot, amount: i64, turn: (u32) -> u64) -> Vec<Share> fails { gaiap.Refused } {
+    if amount == own.total {
+        own.total = 0
+        return std.mem.take(mut own.parts)
+    }
+    let turns: Vec<Vec<Share>> = [[], [], []]
+    for part in own.parts { turns[std.num.min(turn(part.colour), 2)].push(part) }
+    let left = amount
+    let out: Vec<Share> = []
+    for parts in turns {
+        let size = std.num.min(sum(parts), left)
+        if size == 0 { continue }
+        let gone = shared(size, parts)?
+        minus(mut own.parts, gone)
+        out.append_copy(gone)
+        left -= size
+    }
+    out.sort_by_key({ part => part.colour })
+    own.total -= amount
+    out
+}

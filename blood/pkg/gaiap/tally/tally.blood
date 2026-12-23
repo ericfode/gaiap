@@ -1,0 +1,87 @@
+namespace gaiap.tally
+
+pub fn sum(a: i64, b: i64) -> i64 fails { gaiap.Refused } {
+    let .Some(both) = (try std.i64.checked_add(a, b)).ok() else { fail gaiap.refuse("An amount needs more than 64 bits") }
+    both
+}
+
+pub fn apply(mut cells: Vec<i64>, amount: i64, from: u32, to: u32) fails { gaiap.Refused } {
+    cells[from.to_u64()] = sum(cells[from.to_u64()], -amount)?
+    cells[to.to_u64()] = sum(cells[to.to_u64()], amount)?
+}
+
+pub fn gap(books: i64, count: i64) -> (i64, i64)
+    ensures { sides => books + sides.0 == count + sides.1 && (sides.0 == 0 || sides.1 == 0) }
+{
+    if books < count { (count - books, 0) } else { (0, books - count) }
+}
+
+pub fn clear(open: [i64], asked: i64) -> (Vec<i64>, i64) {
+    let parts: Vec<i64> = []
+    let left = asked
+    for one in open {
+        let part = std.num.min(one, left)
+        parts.push(part)
+        left -= part
+    }
+    (parts, left)
+}
+
+pub fn scale(cost: i64, stock: i64, more: i64) -> Option<i64> {
+    if stock <= 0 { return .None }
+    let (part, _) = portion(cost, more, stock, stock / 2)
+    if part < 0 { .None } else { .Some(part) }
+}
+
+pub fn release(cost: i64, stock: i64, out: i64) -> Option<i64> {
+    if stock <= 0 || out > stock { return .None }
+    scale(cost, stock, out)
+}
+
+pub fn split(total: i64, weights: [i64]) -> Option<Vec<i64>> {
+    let all: i64 = 0
+    for weight in weights { all = std.i64.saturating_add(all, weight) }
+    if all <= 0 || all == std.i64.MAX { return .None }
+    let parts: Vec<i64> = []
+    let rest = all / 2
+    for weight in weights {
+        let (part, left) = portion(total, weight, all, rest)
+        parts.push(part)
+        rest = left
+    }
+    .Some(parts)
+}
+
+pub fn gather(amounts: [i64], lines: [u32], count: u64) -> Option<Vec<i64>> {
+    if lines.len() != amounts.len() { return .None }
+    let totals = [0i64 for _ in 0..count]
+    for i in 0..amounts.len() {
+        let line = lines[i].to_u64()
+        if line >= count { return .None }
+        let .Some(both) = (try std.i64.checked_add(totals[line], amounts[i])).ok() else { return .None }
+        totals[line] = both
+    }
+    .Some(totals)
+}
+
+pub fn rollup(direct: [i64], parents: [u32]) -> Option<Vec<i64>> {
+    if parents.len() != direct.len() { return .None }
+    let totals: Vec<i64> = direct.to_vec()
+    for back in 0..totals.len() {
+        let node = totals.len() - 1 - back
+        let up = parents[node].to_u64()
+        if up > node { return .None }
+        if up == node { continue }
+        let .Some(both) = (try std.i64.checked_add(totals[up], totals[node])).ok() else { return .None }
+        totals[up] = both
+    }
+    .Some(totals)
+}
+
+priv fn portion(total: i64, weight: i64, all: i64, rest: i64) -> (i64, i64) {
+    let product = std.u64.mul_wide(total.to_u64(), weight.to_u64())
+    let low = product.lo.wrapping_add(rest.to_u64())
+    let high = if low < product.lo { product.hi + 1 } else { product.hi }
+    let (part, left) = std.u64.div_rem_wide(std.u64.Wide { lo: low, hi: high }, all.to_u64()) catch { std.DivByZero | std.Overflow => return (-1, 0) }
+    if part > std.i64.MAX.to_u64() { (-1, 0) } else { (part.to_i64(), left.to_i64()) }
+}

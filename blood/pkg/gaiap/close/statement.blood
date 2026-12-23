@@ -1,0 +1,121 @@
+namespace gaiap.close
+
+pub const FORMAT: str = "gaiap-statement/1"
+const STANDARD: str = "0.3"
+
+pub struct Source {
+    pub journal: str = "",
+    pub policy: str = "",
+    pub issued: Option<u64> = .None,
+    pub prior: Option<Prior> = .None,
+}
+
+pub struct Prior { pub page: gaiap.wire.J, pub print: str }
+
+pub fn closed(move j: gaiap.ledger.Journal, move p: gaiap.policy.Policy, refs: u64, rows: u64, source: Source) -> Closed fails { gaiap.Refused } {
+    if j.entity != p.entity { fail gaiap.refuse("The journal is about ${j.entity} and the policy about ${p.entity}") }
+    if source.issued is .Some(at) && at < p.period.known { fail gaiap.refuse("A statement cannot be issued before its cutoff") }
+    let public = gaiap.attest.counters(j, p)
+    let f = frame(j, p, refs, rows)?
+    if source.prior is .Some(last) { fits(f, last.page)? }
+    let now = view_of(f, f.p.period)?
+    let past = history(f)?
+    let table = table(f, now, past)?
+    f.rows = ALL
+    let draft = page(f, now, past, table, source, public, [])?
+    f.rows = rows
+    let checks = audit(draft)?
+    if source.prior is .Some(last) { checks.push(issued(draft, last.page)?) }
+    table.trust.judge([check.id.clone() for check in checks if !check.holds()])
+    let page = page(f, now, past, table, source, public, checks)?
+    Closed { f, now, past, table, page }
+}
+
+priv fn page(f: Frame, now: View, past: Option<Past>, table: Table, source: Source, public: gaiap.wire.J, checks: [Check]) -> gaiap.wire.J fails { gaiap.Refused } {
+    let issues = issues(f, now)
+    let status = table.trust.status()
+    let row = gaiap.wire.Row {}
+    row.word("format", FORMAT)
+    row.word("entity", f.j.entity)
+    row.word("source", f.j.source)
+    row.word("epoch", f.j.epoch)
+    row.word("status", status)
+    row.add("period", stamp(f.p.period))
+    row.add("prior", if f.p.prior is .Some(prior) { stamp(prior) } else { .Null })
+    row.add("rules", rules(f, source)?)
+    row.add("trust", table.trust.show())
+    row.add("position", position(f, now, past, gross(table.gaps, true), gross(table.gaps, false)))
+    row.add("performance", performance(f, now, past))
+    row.add("result", table.result.show(f, past, status))
+    row.add("cash", flows(f, now, past))
+    row.add("liquidity", liquidity(f, table.credits, past))
+    row.add("equity", equity(f, now, past, table.net))
+    row.add("resources", table.goods.show(f, past, table.counts))
+    row.add("custody", custody(f, now))
+    row.add("jobs", job_rows(f, table.jobs))
+    row.add("hours", hour_rows(f, table.hours))
+    row.add("outcomes", outcome_rows(f, table.outcomes, past.is_some()))
+    row.add("purposes", table.purposes.show(f, past.is_some()))
+    row.add("places", table.places.show(f, past.is_some()))
+    row.add("parties", table.parties.show(f, past.is_some()))
+    row.add("members", members(f, now, table.places))
+    row.add("instruments", instruments(f, now, issues))
+    row.add("outsiders", outsiders(f, table.net.closing, issues))
+    row.add("funds", funds(f, now))
+    row.add("open", open_rows(f, table.claims))
+    row.add("ageing", ageing(f, table.claims))
+    row.add("counts", table.counts.show(f))
+    row.add("questions", question_rows(f, table.questions))
+    row.add("public", public.clone())
+    row.add("notes", notes(f, now, past, table))
+    row.add("trial", trial(f, now))
+    row.list("checks", [check.show(f.refs) for check in checks])
+    row.done()
+}
+
+priv fn stamp(period: gaiap.policy.Period) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.sum("fromMs", period.from.to_i64())
+    row.sum("toMs", period.to.to_i64())
+    row.sum("knownByMs", period.known.to_i64())
+    row.done()
+}
+
+priv fn rules(f: Frame, source: Source) -> gaiap.wire.J fails { gaiap.Refused } {
+    let limits = gaiap.wire.Row {}
+    limits.sum("freshMs", f.p.limits.fresh.to_i64())
+    limits.sum("idleMs", f.p.limits.idle.to_i64())
+    limits.sum("unexplained", f.p.limits.unexplained)
+    limits.add("reason", if f.p.limits.reason is .Some(reason) { gaiap.wire.s(reason) } else { .Null })
+    let row = gaiap.wire.Row {}
+    row.word("standard", STANDARD)
+    row.word("policy", source.policy)
+    row.word("journal", source.journal)
+    row.clock("issuedMs", source.issued)
+    if source.prior is .Some(last) {
+        let prior = gaiap.wire.Row {}
+        prior.word("statement", last.print)
+        prior.add("status", last.page.at("status")?.to_owned())
+        row.add("prior", prior.done())
+    } else {
+        row.add("prior", .Null)
+    }
+    row.sum("entries", f.len().to_i64())
+    row.sum("repeats", f.j.repeats.to_i64())
+    row.word("refs", limit_name(f.refs))
+    row.word("rows", limit_name(f.rows))
+    row.add("limits", limits.done())
+    row.done()
+}
+
+priv fn limit_name(limit: u64) -> str { if limit == ALL { "all" } else { "$limit" } }
+
+priv fn history(f: Frame) -> Option<Past> fails { gaiap.Refused } {
+    let now = f.p.period
+    let .Some(last) = f.p.prior else { return .None }
+    let same = last.from == now.from && last.to == now.to
+    if last.known > now.known { fail gaiap.refuse("The prior report knew more than this one") }
+    if same && last.known == now.known { fail gaiap.refuse("The prior report is this report") }
+    if !same && last.to > now.from { fail gaiap.refuse("The prior period overlaps this period") }
+    .Some(Past { then: view_of(f, last)?, now: view_of(f, gaiap.policy.Period { known: now.known, ..last })? })
+}

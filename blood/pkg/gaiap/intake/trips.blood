@@ -1,0 +1,171 @@
+namespace gaiap.intake
+
+@derive(Copy)
+pub struct Route { pub first: gaiap.ledger.Sym, pub last: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Hash)
+pub struct Road { pub unit: gaiap.ledger.Sym, pub from: gaiap.ledger.Sym, pub to: gaiap.ledger.Sym }
+
+@derive(Copy)
+struct Duty { since: i64, order: gaiap.ledger.Sym }
+
+@derive(Copy)
+struct Trip { lot: gaiap.ledger.Sym, from: gaiap.ledger.Sym, begun: i64, last: i64, fuel: i64 = 0, fees: i64 = 0, round: bool = false }
+
+@derive(Copy)
+struct Aboard { unit: gaiap.ledger.Sym, units: i64, from: gaiap.ledger.Sym, whole: bool }
+
+pub struct Way { pub ship: str, pub trips: i64 = 0, pub units: i64 = 0, pub fuel: i64 = 0, pub fees: i64 = 0, pub time: i64 = 0 }
+
+pub struct Trips {
+    priv duties: Map<gaiap.ledger.Sym, Vec<Duty>> = Map.new(),
+    pub loaded: Map<Stock, Route> = Map.new(),
+    pub ways: Map<Road, Way> = Map.new(),
+    priv on: Map<gaiap.ledger.Sym, Trip> = Map.new(),
+    pub base: Map<gaiap.ledger.Sym, gaiap.ledger.Sym> = Map.new(),
+    pub dug: Set<gaiap.ledger.Sym> = Set.new(),
+}
+
+pub fn Trips.duty(own: Trips, pilot: gaiap.ledger.Sym) -> gaiap.ledger.Sym {
+    let .Some(log) = own.duties.get_view(pilot) else { return NONE }
+    log[log.len() - 1].order
+}
+
+pub fn Trips.served(own: Trips, pilot: gaiap.ledger.Sym, order: gaiap.ledger.Sym, from: i64, until: i64) -> i64 {
+    let .Some(log) = own.duties.get_view(pilot) else { return 0 }
+    let sum: i64 = 0
+    let end = std.i64.MAX
+    for back in 0..log.len() {
+        let duty = log[log.len() - 1 - back]
+        if duty.order == order { sum += std.num.max(std.num.min(end, until) - std.num.max(duty.since, from), 0) }
+        end = duty.since
+    }
+    sum
+}
+
+pub fn up(sum: i64, count: i64) -> i64 { (sum + count - 1) / count }
+
+pub fn upward(amount: i64, part: i64, all: i64) -> i64 { gaiap.value.wide(amount.to_u64()).grown(part.to_u64()).up(all.to_u64()).amount() ?? std.i64.MAX }
+
+pub fn Story.hold_of(mut own: Story, pilot: gaiap.ledger.Sym) -> gaiap.ledger.Sym { own.desk.intern("hold:${own.text(pilot)}") }
+
+pub fn Story.bears(mut own: Story, word: Word, amount: i64) -> gaiap.ledger.Sym {
+    let now = own.now
+    let ship = own.ships.of(now.actor)
+    if ship.is_none() || !(word is .UseFuel | .UseSupplies | .UseSuppliesAmmo | .SpendLaborCrew) { return NONE }
+    if !own.trips.on.contains(now.actor) {
+        let lot = own.desk.intern("trip:${own.text(now.id)}")
+        let data = gaiap.wire.Row {}
+        data.word("as", "run")
+        data.word("with", own.text(ship))
+        own.put("trip", "begin", lot, NONE, data)
+        own.trips.on.insert(now.actor, Trip { lot, from: own.trips.base.lookup(now.actor) ?? NONE, begun: now.at, last: now.at })
+    }
+    let .Some(trip) = own.trips.on.lookup(now.actor) else { return NONE }
+    trip.last = now.at
+    if word == .UseFuel { trip.fuel += amount } else if word == .SpendLaborCrew { trip.fees += amount }
+    own.trips.on.insert(now.actor, trip)
+    trip.lot
+}
+
+priv fn Story.cargo(mut own: Story, pilot: gaiap.ledger.Sym, but: gaiap.ledger.Sym) -> Vec<Aboard> {
+    let hold = own.hold_of(pilot)
+    let out: Vec<Aboard> = []
+    for (unit, units) in own.inside(hold) {
+        let route = own.trips.loaded.lookup(Stock { name: hold, unit }) ?? Route { first: NONE, last: NONE }
+        let from = if route.last == but { route.first } else { route.last }
+        if from.is_none() || from != but { out.push(Aboard { unit, units, from, whole: route.first == route.last }) }
+    }
+    out
+}
+
+pub fn Story.turn(mut own: Story) {
+    let now = own.now
+    let pilot = now.actor
+    let released = own.kind == "released"
+    let old = own.trips.duty(pilot)
+    let left = !now.purpose.is_none() && old != now.purpose || released
+    if left || own.kind == "cycle_marked" {
+        own.now.purpose = old
+        let aboard = own.cargo(pilot, now.place)
+        let again = false
+        if own.trips.on.lookup(pilot) is .Some(trip) {
+            again = trip.round
+            own.trips.on.insert(pilot, Trip { round: true, ..trip })
+        }
+        if left && !aboard.is_empty() { own.lands(pilot, aboard) } else if again || aboard.is_empty() { own.fold(pilot) }
+        own.now.purpose = now.purpose
+    }
+    let duty = if released { NONE } else { now.purpose.or(old) }
+    if duty != old { own.trips.duties.push_entry(pilot, Duty { since: now.at, order: duty }) }
+}
+
+pub fn Story.returns(mut own: Story) {
+    let now = own.now
+    let pilot = now.actor
+    if now.place.is_none() { return }
+    let on = own.trips.on.lookup(pilot)
+    if on is .Some(trip) && (trip.from.is_none() || trip.from == now.place) && own.cargo(pilot, now.place).is_empty() {
+        own.now.purpose = own.trips.duty(pilot)
+        own.fold(pilot)
+    }
+    if own.trips.base.replace(pilot, now.place).is_some() || on.is_some() { return }
+    let hold = own.hold_of(pilot)
+    for (unit, _) in own.inside(hold) { own.trips.loaded.insert(Stock { name: hold, unit }, Route { first: now.place, last: now.place }) }
+}
+
+pub fn Story.served_others(mut own: Story) { if own.trips.on.lookup(own.now.actor) is .Some(trip) { own.trips.on.insert(own.now.actor, Trip { from: NONE, ..trip }) } }
+
+pub fn Story.fold(mut own: Story, pilot: gaiap.ledger.Sym) {
+    let .Some(trip) = own.trips.on.remove(pilot) else { return }
+    let data = gaiap.wire.Row {}
+    data.list("into", single("as", "kind"))
+    own.put("trip", "close", trip.lot, NONE, data)
+}
+
+pub fn Story.land(mut own: Story) {
+    let pilot = own.now.actor
+    let hold = own.hold_of(pilot)
+    if !own.flows.any({ flow => flow.from.name == hold && flow.to.kind != .Fitted && !flow.word.is_spent() }) { return }
+    let aboard = own.cargo(pilot, own.now.place)
+    if !aboard.is_empty() { own.lands(pilot, aboard) }
+}
+
+priv fn Story.lands(mut own: Story, pilot: gaiap.ledger.Sym, aboard: [Aboard]) {
+    let now = own.now
+    let .Some(trip) = own.trips.on.lookup(pilot) else { return }
+    if trip.last >= now.at - 1 { return }
+    let _ = own.trips.on.remove(pilot)
+    let hold = own.hold_of(pilot)
+    let into: Vec<gaiap.wire.J> = []
+    let all: i64 = 0
+    for one in aboard {
+        let line = gaiap.wire.Row {}
+        line.word("as", "stock")
+        line.word("item", own.bare(one.unit))
+        line.word("place", own.text(hold))
+        line.sum("weight", one.units)
+        into.push(line.done())
+        all += one.units
+    }
+    let data = gaiap.wire.Row {}
+    data.list("into", into)
+    own.now.at -= 1
+    own.put("trip", "close", trip.lot, NONE, data)
+    own.now.at = now.at
+    let ship = own.ships.kind(own.ships.of(pilot))
+    for one in aboard {
+        own.trips.loaded.insert(Stock { name: hold, unit: one.unit }, Route { first: now.place, last: now.place })
+        if !one.whole || now.place.is_none() || one.from.is_none() && !own.trips.dug.contains(one.unit) { continue }
+        let road = Road { unit: one.unit, from: one.from, to: now.place }
+        let old = own.trips.ways.lookup(road) ?? Way { ship: ship.clone() }
+        own.trips.ways.insert(road, Way {
+            ship: old.ship.clone(),
+            trips: old.trips + 1,
+            units: old.units + one.units,
+            fuel: old.fuel + upward(trip.fuel, one.units, all),
+            fees: old.fees + upward(trip.fees, one.units, all),
+            time: old.time + upward(now.at - trip.begun, one.units, all),
+        })
+    }
+}

@@ -1,0 +1,68 @@
+namespace gaiap.intake
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Stand { pub unit: gaiap.ledger.Sym, pub station: gaiap.ledger.Sym }
+
+@derive(Copy)
+pub struct Level { pub price: i64, pub depth: i64, pub at: i64 }
+
+@derive(Copy)
+pub struct Deal { pub units: i64, pub worth: i64, pub at: i64 }
+
+pub struct Levels { pub rows: Map<Stand, Vec<Level>> = Map.new(), priv least: Map<gaiap.ledger.Sym, i64> = Map.new() }
+
+pub struct Deals { pub rows: Map<Stand, Deal> = Map.new(), priv all: Map<gaiap.ledger.Sym, Deal> = Map.new() }
+
+pub struct Market { pub bids: Levels = Levels {}, pub asks: Levels = Levels {}, pub sold: Deals = Deals {}, pub before: Deals = Deals {}, pub bought: Deals = Deals {} }
+
+pub fn Levels.add(mut own: Levels, stand: Stand, level: Level) {
+    own.rows.push_entry(stand, level)
+    own.least.insert(stand.unit, std.num.min(own.least.lookup(stand.unit) ?? level.price, level.price))
+}
+
+pub fn Deals.add(mut own: Deals, stand: Stand, deal: Deal) {
+    own.rows.insert(stand, deal.with(own.rows.lookup(stand)))
+    own.all.insert(stand.unit, deal.with(own.all.lookup(stand.unit)))
+}
+
+priv fn Deal.with(own: Deal, old: Option<Deal>) -> Deal {
+    if old is .Some(old) { Deal { units: own.units + old.units, worth: own.worth + old.worth, at: std.num.max(own.at, old.at) } } else { own }
+}
+
+priv fn Deal.cautious(own: Deal) -> i64
+    requires own.units > 0
+{ own.worth * 8 / (own.units * 10) }
+
+pub fn Market.brings(own: Market, station: gaiap.ledger.Sym, unit: gaiap.ledger.Sym, units: i64) -> Option<i64> {
+    let stand = Stand { unit, station }
+    let steps: Vec<Level> = own.bids.rows.lookup(stand) ?? []
+    let sold = own.sold.rows.lookup(stand)
+    if sold.is_none() { sold = own.before.rows.lookup(stand) }
+    if sold is .Some(sold) { steps.push(Level { price: sold.cautious(), depth: sold.units, at: sold.at }) }
+    let ask: Option<i64> = .None
+    for one in own.asks.rows.lookup(stand) ?? [] { ask = .Some(std.num.min(ask ?? one.price, one.price)) }
+    if steps.is_empty() {
+        if ask.is_none() { ask = own.elsewhere(unit) }
+        let .Some(each) = ask else { return .None }
+        return .Some(each * units)
+    }
+    steps.sort_by_key({ step => -step.price })
+    let left = units
+    let all: i64 = 0
+    let last: i64 = 0
+    for step in steps {
+        let part = std.num.min(left, step.depth)
+        all += part * step.price
+        left -= part
+        last = step.price
+    }
+    .Some(all + left * std.num.min(ask ?? last, last))
+}
+
+priv fn Market.elsewhere(own: Market, unit: gaiap.ledger.Sym) -> Option<i64> {
+    if own.sold.all.lookup(unit) is .Some(sold) { return .Some(sold.cautious()) }
+    if own.bids.least.lookup(unit) is .Some(price) { return .Some(price) }
+    if own.asks.least.lookup(unit) is .Some(price) { return .Some(price) }
+    let .Some(paid) = own.bought.all.lookup(unit) else { return .None }
+    .Some(paid.worth / paid.units)
+}

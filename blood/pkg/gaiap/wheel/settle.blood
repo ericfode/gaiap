@@ -1,0 +1,100 @@
+namespace gaiap.wheel
+
+struct Settled { put: Vec<Put> = [], back: i64 = 0, goods: i64 = 0, old: i64 = 0, traded: i64 = 0 }
+
+@derive(Copy)
+struct Moved { key: gaiap.ledger.Sym, put: Put, again: i64 }
+
+fn Past.settle(own: Past, flow: Flow, lines: Left, mut memory: Memory) -> Settled {
+    let puts: Map<gaiap.ledger.Sym, Vec<Put>> = Map.new()
+    let nets: Map<gaiap.ledger.Sym, i64> = Map.new()
+    let olds: Map<gaiap.ledger.Sym, i64> = Map.new()
+    let fits: Map<gaiap.ledger.Sym, Vec<Moved>> = Map.new()
+    nets.insert(NONE, flow.unfinished)
+    for (fit, added) in flow.added.entries() { if added.amount > 0 { puts.push_entry(own.key(fit.lot, fit.item), own.put(flow, fit.lot, fit.item, added.amount)) } }
+    for (lot, amount) in flow.wasted.entries() { counted(mut nets, own.key(lot, NONE), -amount) }
+    for (thing, worth) in lines.worths.entries() {
+        let item = thing.spot.item
+        let moves = thing.kind == .Fitted || thing.kind == .Built
+        let leaves = thing.kind == .Lost || thing.kind == .Missing
+        if moves {
+            if worth.all() <= 0 { continue }
+            counted(mut olds, item, -worth.old)
+            let name = if thing.kind == .Built { NONE } else { item }
+            fits.push_entry(item, Moved { key: own.key(thing.lot, name), put: own.put(flow, thing.lot, name, worth.all()), again: worth.again })
+        } else if leaves && !thing.lot.is_none() {
+            counted(mut nets, item, -worth.all())
+        } else if !thing.lot.is_none() {
+            if worth.all() > 0 { puts.push_entry(item, own.put(flow, thing.lot, item, worth.all())) }
+        } else {
+            let sign = if leaves || thing.kind == .Shared { -1 } else { 1 }
+            counted(mut nets, item, sign * worth.again)
+            counted(mut olds, item, sign * worth.old)
+        }
+    }
+    for (item, rows) in move sorted(fits).into_entries() { fitted(item, rows, mut nets, mut puts) }
+    let out = Settled {}
+    for (item, more) in olds.entries() {
+        let held = memory.goods.lookup(item) ?? 0
+        let after = held + more
+        out.goods += std.num.max(after, 0) - held
+        out.old += std.num.max(-after, 0)
+        memory.goods.insert(item, std.num.max(after, 0))
+    }
+    out.replace(flow, puts, nets, mut memory)
+    out.trade(flow, own.words.sold)
+    out
+}
+
+priv fn Past.ship(own: Past, lot: gaiap.ledger.Sym) -> gaiap.ledger.Sym { own.became.lookup(lot) ?? lot }
+
+priv fn Past.kind(own: Past, lot: gaiap.ledger.Sym) -> gaiap.ledger.Sym { own.gear.lookup(own.ship(lot)) ?? NONE }
+
+priv fn Past.key(own: Past, lot: gaiap.ledger.Sym, item: gaiap.ledger.Sym) -> gaiap.ledger.Sym { item.or(own.kind(lot)).or(lot) }
+
+priv fn Past.put(own: Past, flow: Flow, lot: gaiap.ledger.Sym, item: gaiap.ledger.Sym, amount: i64) -> Put {
+    let added = flow.added.lookup(Fit { item, lot }) ?? flow.added.lookup(Fit { item: own.kind(lot), lot: own.ship(lot) }) ?? Added { amount: 0, at: flow.to }
+    Put { lot: own.ship(lot), item: item.or(own.kind(lot)), at: added.at, price: amount }
+}
+
+priv fn fitted(item: gaiap.ledger.Sym, move rows: Vec<Moved>, mut nets: Map<gaiap.ledger.Sym, i64>, mut puts: Map<gaiap.ledger.Sym, Vec<Put>>) {
+    rows.sort_by_key({ row => (row.put.at, row.put.lot) })
+    let all: i64 = 0
+    for row in rows { all += row.again }
+    let new = std.num.clamp(nets.lookup(item) ?? 0, 0, all)
+    counted(mut nets, item, -new)
+    let again = [row.again for row in rows]
+    let (covers, _) = gaiap.tally.clear(again, all - new)
+    for at in 0..rows.len() { puts.push_entry(rows[at].key, Put { shelf: covers[at], ..rows[at].put }) }
+}
+
+priv fn Settled.replace(mut own: Settled, flow: Flow, move puts: Map<gaiap.ledger.Sym, Vec<Put>>, nets: Map<gaiap.ledger.Sym, i64>, mut memory: Memory) {
+    let keys = puts.keys()
+    keys.append_move(nets.keys())
+    keys.sort()
+    keys.dedup()
+    for key in keys {
+        let net = nets.lookup(key) ?? 0
+        let parts = puts.take_or(key, [])
+        if net > 0 { parts.push(Put { lot: NONE, item: key, at: flow.to, price: net }) }
+        parts.sort_by_key({ part => (part.at, part.lot) })
+        let owed = memory.owed.lookup(key) ?? 0
+        let more = [part.more() for part in parts]
+        let (covers, rest) = gaiap.tally.clear(more, owed + std.num.max(-net, 0))
+        for at in 0..parts.len() { parts[at].replaces = covers[at] }
+        own.back += rest - owed
+        memory.owed.insert(key, rest)
+        own.put.append_move(parts)
+    }
+    own.put.sort_by_key({ row => (row.at, row.lot, row.item) })
+}
+
+priv fn Settled.trade(mut own: Settled, flow: Flow, name: gaiap.ledger.Sym) {
+    let sold: i64 = 0
+    for (line, deal) in flow.once.entries() { if line.name == name { sold += deal.amount } }
+    sold = std.num.max(sold, 0)
+    let more: Vec<i64> = [if row.lot.is_none() { 0 } else { row.more() } for row in own.put]
+    let (covers, rest) = gaiap.tally.clear(more, sold)
+    for at in 0..own.put.len() { own.put[at].replaces += covers[at] }
+    own.traded = sold - rest
+}

@@ -1,0 +1,482 @@
+namespace gaiap.intake
+
+const COVERED: i64 = 604_800_000
+const SAME: i64 = 600_000
+const FLOOR: i64 = 10_000
+const CAUSES: [(str, str); 6] = [("combat", ""), ("police", "empire"), ("pirate", "pirates"), ("wildlife", "wildlife"), ("self_destruct", ""), ("hazard", "")]
+const DRONE: str = "a drone was lost, and nobody saw where it came from"
+const LOST: u8 = 1
+const DIED: u8 = 2
+const BLOWN: u8 = 4
+const CAPTURED: u8 = 8
+
+struct Loss { at: i64, seen: bool, signs: u8, wreck: str, cause: str }
+
+@derive(Copy)
+pub struct Boarding { pub at: i64, pub lot: gaiap.ledger.Sym }
+
+@derive(Copy)
+struct Cover { lot: gaiap.ledger.Sym, paid: Now }
+
+pub struct Ships {
+    pub flown: Map<gaiap.ledger.Sym, Vec<Boarding>> = Map.new(),
+    pub waiting: std.BTreeSet<gaiap.ledger.Sym>,
+    priv named: Map<str, gaiap.ledger.Sym> = Map.new(),
+    pub before: gaiap.ledger.Sym = NONE,
+    pub after: gaiap.ledger.Sym = NONE,
+    priv classes: Map<gaiap.ledger.Sym, str> = Map.new(),
+    priv lost: Map<gaiap.ledger.Sym, Loss> = Map.new(),
+    priv covers: std.BTreeMap<gaiap.ledger.Sym, Cover>,
+    priv gone: Set<str> = Set.new(),
+    priv given: Map<gaiap.ledger.Sym, i64> = Map.new(),
+}
+
+pub fn Ships.new() -> Ships { Ships { waiting: std.BTreeSet.new(), covers: std.BTreeMap.new() } }
+
+pub fn Ships.of(own: Ships, pilot: gaiap.ledger.Sym) -> gaiap.ledger.Sym {
+    let .Some(log) = own.flown.get_view(pilot) else { return NONE }
+    log[log.len() - 1].lot
+}
+
+pub fn Ships.kind(own: Ships, ship: gaiap.ledger.Sym) -> str { own.classes.lookup(ship) ?? "ship" }
+
+priv fn Story.flies(mut own: Story, pilot: gaiap.ledger.Sym, lot: gaiap.ledger.Sym) { own.ships.flown.push_entry(pilot, Boarding { at: own.now.at, lot }) }
+
+pub fn Story.vessel(mut own: Story, lot: gaiap.ledger.Sym, item: str) -> gaiap.wire.Row {
+    let item = if item.is_empty() { "ship" } else { item.clone() }
+    let line = gaiap.wire.Row {}
+    line.word("lot", own.text(lot))
+    line.word("item", item)
+    own.ships.classes.insert(lot, item)
+    line
+}
+
+priv fn Story.priceless(mut own: Story, lot: gaiap.ledger.Sym, item: str) -> gaiap.wire.J {
+    let line = own.vessel(lot, item)
+    line.add("amount", .Null)
+    own.lots.insert(lot, Lot { kind: "plant", place: own.now.place, party: NONE })
+    line.done()
+}
+
+pub fn Story.ships_at_start(mut own: Story, tale: Tale) {
+    let plant: Vec<gaiap.wire.J> = []
+    for pilot in std.mem.replace(mut own.ships.waiting, std.BTreeSet.new()).to_vec_cloned() {
+        let lot = own.desk.intern("ship:${own.text(pilot)}")
+        let class = own.text(tale.class(pilot, 0)).to_owned()
+        plant.push(own.priceless(lot, class))
+        own.flies(pilot, lot)
+    }
+    if plant.is_empty() { return }
+    let data = gaiap.wire.Row {}
+    data.list("plant", plant)
+    own.put("ships", "open", NONE, NONE, data)
+}
+
+priv fn Story.arrive(mut own: Story) {
+    let pilot = own.now.actor
+    let cr = own.desk.cr
+    let mine = pick(mut own.flows, { flow => flow.word == .Open })
+    if !own.ships.flown.contains(pilot) {
+        let lot = own.desk.intern("ship:${own.text(pilot)}")
+        let class = own.text(own.ships.before).to_owned()
+        let line = own.priceless(lot, class)
+        own.flies(pilot, lot)
+        let data = gaiap.wire.Row {}
+        data.word("how", "contributed")
+        data.list("plant", [line])
+        own.put("joined/ship", "gain", NONE, pilot, data)
+    }
+    for flow in pick(mut mine, { flow => flow.goes() }) { own.flows.push(Flow { word: .Missing, ..flow }) }
+    let cash = pick(mut mine, { flow => flow.unit == cr })
+    if !cash.is_empty() {
+        let data = gaiap.wire.Row {}
+        data.list("from", single("as", "contributed"))
+        data.list("to", own.money(cash, true))
+        own.put("joined/cash", "collect", NONE, pilot, data)
+    }
+    let lumps = received(mine)
+    own.older("joined", lumps)
+}
+
+pub fn Story.board(mut own: Story, told: Told) {
+    let pilot = own.now.actor
+    if pilot.is_none() { return }
+    own.arrive()
+    let old = own.ships.of(pilot)
+    let switches = told.ok("spacemolt_ship/switch_ship")
+    let lot = old
+    if switches || told.ok("spacemolt_ship/buy_listed_ship") {
+        let stored = told.named(["stored_ship_id", "old_ship_id"])
+        let id = told.named(["active_ship_id", "ship_id", "id"])
+        let item = told.named(["class_id"])
+        if !stored.is_empty() { own.ships.named.insert(stored, old) }
+        if id.is_empty() { id = own.text(own.now.id).to_owned() }
+        if item.is_empty() { item = own.text(own.ships.before).to_owned() }
+        lot = own.bought(told, id, item)
+        own.flies(pilot, lot)
+    }
+    let locker = own.shelf(pilot)
+    for at in 0..own.flows.len() {
+        let flow = own.flows[at]
+        if flow.to.kind == .Fitted && switches {
+            flow.to = locker
+            own.early(locker, flow.unit, flow.amount)
+        }
+        if flow.to.kind == .Fitted { flow.to.name = lot }
+        if flow.from.kind == .Fitted { flow.from.name = old }
+        own.flows[at] = flow
+    }
+    own.unfitted(told)
+    own.sold(told)
+    own.insure()
+    own.commissions(told)
+}
+
+pub fn Story.unknown(mut own: Story, id: str, item: str) -> gaiap.ledger.Sym {
+    if own.ships.named.lookup(id) is .Some(lot) { return lot }
+    let new = own.desk.intern("ship:$id")
+    let lot = own.parked(item) ?? new
+    own.ships.named.insert(id.clone(), lot)
+    if own.lots.contains(lot) { return lot }
+    let line = own.priceless(lot, item)
+    let data = gaiap.wire.Row {}
+    data.list("plant", [line])
+    own.put("ship/$id", "open", NONE, NONE, data)
+    lot
+}
+
+priv fn Story.parked(own: Story, item: str) -> Option<gaiap.ledger.Sym> {
+    let .Some(log) = own.ships.flown.get_view(own.now.actor) else { return .None }
+    for back in 0..log.len() {
+        let lot = log[log.len() - 1 - back].lot
+        if lot == own.ships.of(own.now.actor) || own.ships.named.values_view().any({ one => one == lot }) || !own.lots.contains(lot) { continue }
+        let kind = own.ships.kind(lot)
+        if kind == "ship" || kind == item { return .Some(lot) }
+    }
+    .None
+}
+
+priv fn Story.bought(mut own: Story, told: Told, id: str, item: str) -> gaiap.ledger.Sym {
+    let paid = pick(mut own.flows, { flow => flow.word == .Ship })
+    let lot = own.desk.intern("ship:$id")
+    if own.lots.contains(lot) { lot = own.desk.intern("ship:$id:${own.text(own.now.id)}") }
+    if paid.is_empty() { return own.unknown(id, item) }
+    own.ships.named.insert(id.clone(), lot)
+    let party = own.desk.outsider(own.named)
+    let data = gaiap.wire.Row {}
+    data.list("plant", [own.vessel(lot, item).done()])
+    data.list("by", own.money(paid, false))
+    own.lots.insert(lot, Lot { kind: "plant", place: own.now.place, party: NONE })
+    own.put("ship", "buy", NONE, party, data)
+    lot
+}
+
+priv fn Story.unfitted(mut own: Story, told: Told) {
+    let short: Vec<Lump> = []
+    for at in 0..own.flows.len() {
+        let flow = own.flows[at]
+        if flow.from.kind != .Fitted { continue }
+        let there = std.num.max(own.has(flow.from.name, flow.unit), 0)
+        if there < flow.amount { short.push(Lump { spot: flow.to, unit: flow.unit, amount: flow.amount - there }) }
+        own.flows[at].amount = std.num.min(flow.amount, there)
+    }
+    own.older("fitted", short)
+    if !told.ok("spacemolt_ship/refit_ship") { return }
+    let count = if told.proven("modules_returned") is .Some(count) { units_in(count) } else { 0 }
+    if count > 0 { own.strip(own.ships.of(own.now.actor), own.now.actor, .None) }
+}
+
+priv fn Story.strip(mut own: Story, lot: gaiap.ledger.Sym, pilot: gaiap.ledger.Sym, listed: Option<std.BTreeMap<str, i64>>) {
+    let locker = own.shelf(pilot)
+    let from = Spot { kind: .Fitted, name: lot }
+    for (unit, held) in own.inside(lot) {
+        let amount = held
+        if listed is .Some(bag) { amount = std.num.min(bag.get_cloned(own.text(unit).to_owned()) ?? 0, held) }
+        own.early(locker, unit, amount)
+        own.flows.push(moved(unit, amount, from, locker))
+    }
+}
+
+priv fn Story.sold(mut own: Story, told: Told) {
+    let got = pick(mut own.flows, { flow => flow.word == .Ship && flow.comes() })
+    let scraps = told.ok("spacemolt_ship/scrap_ship")
+    if got.is_empty() && !scraps { return }
+    let id = told.named(["scrapped_ship_id", "ship_id", "id"])
+    if id.is_empty() { id = own.text(own.now.id).to_owned() }
+    let lot = own.unknown(id, told.named(["scrapped_class", "class_id"]))
+    if scraps {
+        own.salvaged(told, lot)
+        own.passes(told)
+        own.uncover(lot, own.now.at)
+        own.scrap(lot)
+    } else {
+        let party = own.desk.outsider(own.named)
+        let by = own.money(got, true)
+        own.uncover(lot, own.now.at)
+        let data = gaiap.wire.Row {}
+        data.list("plant", single("lot", own.text(lot)))
+        data.list("by", by)
+        own.put("ship", "sell", NONE, party, data)
+        own.forget(lot)
+    }
+    if own.ships.of(own.now.actor) == lot { own.next_ship(false) }
+}
+
+priv fn Story.salvaged(mut own: Story, told: Told, lot: gaiap.ledger.Sym) {
+    let modules: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    for one in told.details.rows("modules_to_storage") ?? [] { heap(mut modules, "item:${said(one, "module_type")}", 1) }
+    own.strip(lot, own.now.actor, .Some(modules))
+    let cargo = bag(told.details.rows("cargo_to_storage") ?? [], 1)
+    let locker = own.shelf(own.now.actor)
+    for (item, amount) in cargo.entries_cloned() {
+        let unit = own.desk.intern(item)
+        let left = amount
+        for flow in mut own.flows {
+            if flow.unit != unit || !flow.comes() { continue }
+            left -= flow.amount
+            flow.sure = true
+        }
+        if left > 0 { own.flows.push(Flow { came_early: true, ..came(unit, left, locker, .GainSalvaged) }) }
+    }
+}
+
+priv fn Story.next_ship(mut own: Story, given: bool) {
+    let pilot = own.now.actor
+    let number = (own.ships.given.lookup(pilot) ?? 1) + 1
+    own.ships.given.insert(pilot, number)
+    let lot = own.desk.intern("ship:${own.text(pilot)}:$number")
+    let class = own.text(own.ships.after).to_owned()
+    let line = if given { own.vessel(lot, class).done() } else { own.priceless(lot, class) }
+    own.lots.insert(lot, Lot { kind: "plant", place: own.now.place, party: NONE })
+    let party = if given { own.desk.intern("reserve") } else { NONE }
+    let data = gaiap.wire.Row {}
+    data.list("plant", [line])
+    if given { data.word("how", "given") }
+    own.put("ship/next", if given { "gain" } else { "open" }, NONE, party, data)
+    own.flies(pilot, lot)
+}
+
+priv fn Story.insure(mut own: Story) {
+    let paid = pick(mut own.flows, { flow => flow.word == .Cover })
+    if paid.is_empty() { return }
+    let ship = own.ships.of(own.now.actor)
+    own.uncover(ship, own.now.at)
+    let lot = own.desk.intern("cover:${own.text(own.now.id)}")
+    let party = own.desk.intern("insurer")
+    let more = gaiap.wire.Row {}
+    more.sum("dueMs", own.now.at + COVERED)
+    own.begin(lot, "prepaid", party, [Flow { to: Spot { kind: .Advance, name: lot }, word: .Nothing, ..paid[0] }], more)
+    own.ships.covers.insert(ship, Cover { lot, paid: own.now })
+}
+
+pub fn Story.uncover(mut own: Story, gone: gaiap.ledger.Sym, until: i64) {
+    for (ship, cover) in own.ships.covers.entries_cloned() {
+        let due = cover.paid.at + COVERED
+        if ship != gone && due > until { continue }
+        let now = own.now
+        if due <= until { own.now = Now { id: cover.lot, at: due, seen: due, proof: 0, ..cover.paid } }
+        own.now.purpose = cover.paid.purpose
+        let data = gaiap.wire.Row {}
+        data.list("into", single("as", "premium"))
+        own.end(cover.lot, data)
+        own.now = now
+        let _ = own.ships.covers.remove(ship)
+    }
+}
+
+priv fn Story.signs(own: Story, told: Told) -> u8 {
+    let signs: u8 = 0
+    if own.kind == "ship_lost" { signs = signs | LOST }
+    if told.message("player_died").is_some() { signs = signs | DIED }
+    if told.ok("spacemolt/self_destruct") { signs = signs | BLOWN }
+    if told.message("ship_captured") is .Some(one) { if said(one, "formerOwnerId") == own.text(own.now.actor) { signs = signs | CAPTURED } }
+    signs
+}
+
+pub fn Story.losses(mut own: Story, told: Told) {
+    own.drones(told)
+    own.razed(told)
+    let signs = own.signs(told)
+    let pilot = own.now.actor
+    if signs == 0 { return }
+    let died: gaiap.wire.J = .Null
+    let taken: gaiap.wire.J = .Null
+    if told.message("player_died") is .Some(one) { died = one.to_owned() }
+    if told.message("ship_captured") is .Some(one) { taken = one.to_owned() }
+    let wreck = said(died, "wreckId")
+    let why = said(died, "cause")
+    let known = CAUSES.find_index({ row => row.0 == why })
+    let cause = if known.is_some() { why.clone() } else if signs & BLOWN != 0 { "self_destruct" } else if signs & CAPTURED != 0 { "capture" } else { "casualty" }
+    if own.is_same_loss(signs, wreck) { return }
+    own.ships.lost.insert(pilot, Loss { at: own.now.at, seen: false, signs, wreck, cause: cause.clone() })
+    let ship = own.ships.of(pilot)
+    own.helped(ship, cause)
+    let foe = first_said(taken, ["captorUsername", "captorId"])
+    if foe.is_empty() { foe = first_said(died, ["killerName", "killerId"]) }
+    if known is .Some(at) { if !CAUSES[at].1.is_empty() { foe = CAUSES[at].1.clone() } }
+    let party = own.desk.outsider(own.desk.intern(foe))
+    let flows = pick(mut own.flows, { flow => flow.word == .LoseCasualty })
+    let shown = pick(mut flows, { flow => flow.from.kind == .Goods })
+    for flow in shown { own.sunk(flow.from, flow.unit, flow.amount, mut flows) }
+    if shown.is_empty() { for spot in own.aboard(pilot) { own.all_sunk(spot, mut flows) } }
+    if own.ships.lost.remove(pilot) is .Some(loss) { own.ships.lost.insert(pilot, Loss { at: loss.at, seen: !shown.is_empty(), signs: loss.signs, wreck: loss.wreck.clone(), cause: loss.cause.clone() }) }
+    own.uncover(ship, own.now.at)
+    own.fold(pilot)
+    let data = gaiap.wire.Row {}
+    data.word("cause", cause)
+    data.list("plant", single("lot", own.text(ship)))
+    data.join(own.load(flows, false))
+    own.put("lost", "lose", NONE, party, data)
+    own.forget(ship)
+    own.next_ship(true)
+}
+
+priv fn Story.is_same_loss(mut own: Story, signs: u8, wreck: str) -> bool {
+    let pilot = own.now.actor
+    let .Some(old) = own.ships.lost.lookup(pilot) else { return false }
+    let same = !wreck.is_empty() && old.wreck == wreck || own.now.at - old.at < SAME && old.signs & signs == 0
+    if same { own.ships.lost.insert(pilot, Loss { at: old.at, seen: old.seen, signs: old.signs | signs, wreck: if old.wreck.is_empty() { wreck.clone() } else { old.wreck.clone() }, cause: old.cause.clone() }) }
+    same
+}
+
+priv fn Story.all_sunk(mut own: Story, spot: Spot, mut flows: Vec<Flow>) {
+    let units: std.BTreeSet<gaiap.ledger.Sym> = std.BTreeSet.new()
+    for (unit, _) in own.inside(spot.name) { let _ = units.insert(unit) }
+    for lot in own.guests.lookup(spot.name) ?? [] { for (unit, _) in own.inside(lot) { let _ = units.insert(unit) } }
+    for unit in units.to_vec_cloned() {
+        let left = std.num.max(own.has(spot.name, unit) + own.lodged(spot.name, unit) - sum(own.flows, { flow => flow.leaves(spot, unit) }), 0)
+        own.sunk(spot, unit, left, mut flows)
+        own.early(spot, unit, -left)
+    }
+}
+
+priv fn Story.sunk(mut own: Story, spot: Spot, unit: gaiap.ledger.Sym, amount: i64, mut flows: Vec<Flow>) {
+    let ours = std.num.min(amount, own.has(spot.name, unit))
+    let left = amount - ours
+    for lot in own.guests.lookup(spot.name) ?? [] {
+        let part = std.num.min(left, own.has(lot, unit))
+        if part == 0 { continue }
+        left -= part
+        flows.push(went(unit, part, Spot { kind: .Guest, name: lot }, .LoseCasualty))
+        own.ask(LENT, spot.name, unit, part)
+    }
+    if ours + left > 0 { flows.push(went(unit, ours + left, spot, .LoseCasualty)) }
+}
+
+priv fn Story.unseen(own: Story) -> Option<i64> {
+    let .Some(loss) = own.ships.lost.get_view(own.now.actor) else { return .None }
+    if loss.seen { .None } else { .Some(loss.at) }
+}
+
+pub fn Story.sighted(mut own: Story, mut seen: std.BTreeMap<Slot, i64>) {
+    let aboard = own.aboard(own.now.actor)
+    let .Some(at) = own.unseen() else { return }
+    if at >= own.now.at {
+        for slot in seen.keys_cloned() { if aboard.contains(slot.spot) { let _ = seen.remove(slot) } }
+        return
+    }
+    for (slot, amount) in seen.entries_cloned() { own.ahead.insert(Stock { name: slot.spot.name, unit: slot.unit }, -amount) }
+    own.reborn()
+}
+
+pub fn Story.reborn(mut own: Story) {
+    let now = own.now
+    let aboard = own.aboard(now.actor)
+    let .Some(at) = own.unseen() else { return }
+    if own.ships.lost.remove(now.actor) is .Some(loss) { own.ships.lost.insert(now.actor, Loss { at, seen: true, signs: loss.signs, wreck: loss.wreck.clone(), cause: loss.cause.clone() }) }
+    for spot in aboard {
+        let (from, to) = within(spot.name)
+        for (stock, amount) in own.ahead.range_cloned(from, to) {
+            if amount >= 0 { continue }
+            let _ = own.ahead.remove(stock)
+            own.flows.push(came(stock.unit, -amount, spot, .Found))
+        }
+    }
+    let fuel = own.desk.fuel
+    let given = pick(mut own.flows, { flow => flow.unit == fuel && flow.word == .Found && aboard.contains(flow.to) })
+    if given.is_empty() { return }
+    own.now.at = at + 1
+    let data = gaiap.wire.Row {}
+    data.word("how", "given")
+    data.list("goods", own.goods(given, true))
+    own.put("ship/fuel", "gain", NONE, own.desk.intern("reserve"), data)
+    own.now = now
+}
+
+priv fn Story.helped(mut own: Story, ship: gaiap.ledger.Sym, cause: str) {
+    let purse = own.desk.spot(.Cash, "wallet:${own.text(own.now.actor)}")
+    let after = own.has(purse.name, own.desk.cr) + sum(own.flows, { flow => flow.to == purse }) - sum(own.flows, { flow => flow.from == purse })
+    if after != FLOOR || own.ships.covers.contains(ship) && cause != "self_destruct" { return }
+    for flow in mut own.flows { if flow.to == purse && flow.word is .Found | .CollectRecoveryInsurance { flow.word = .CollectGrant } }
+}
+
+priv fn Story.drones(mut own: Story, told: Told) {
+    let out = own.desk.spot(.Goods, "drones-out")
+    for message in told.heard {
+        if message.name != "drone_destroyed" { continue }
+        let one = message.detail
+        let owner = own.desk.intern(said(one, "ownerId"))
+        if !own.ships.gone.insert(said(one, "droneId")) || !own.desk.is_ours(owner) { continue }
+        let unit = own.desk.intern("item:${said(one, "droneType")}")
+        if own.has(out.name, unit) == 0 {
+            own.ask(DRONE, out.name, unit, 1)
+            continue
+        }
+        own.early(out, unit, -1)
+        let party = own.desk.outsider(own.desk.intern(said(one, "killerId")))
+        let data = gaiap.wire.Row {}
+        data.word("cause", "combat")
+        data.join(own.load([went(unit, 1, out, .Nothing)], false))
+        own.put("drone", "lose", NONE, party, data)
+    }
+}
+
+priv fn Story.razed(mut own: Story, told: Told) {
+    for message in told.heard { if message.name == "base_destroyed" && has(message.detail, "baseId") { own.fallen(message.detail) } }
+}
+
+priv fn Story.fallen(mut own: Story, one: gaiap.wire.J) {
+    let base = said(one, "baseId")
+    let place = own.desk.intern(base)
+    let station = own.desk.intern("station:$base")
+    let plant: Vec<str> = []
+    for lot in own.lots.keys_cloned() {
+        let name = own.text(lot)
+        let here = if own.lots.get_view(lot) is .Some(old) { old.place == place } else { false }
+        if lot == station || here && name.starts_with("facility:") { plant.push(name.to_owned()) }
+    }
+    plant.sort()
+    let flows: Vec<Flow> = []
+    for name in [base.clone(), "bunker:$base"] {
+        let spot = own.desk.spot(.Goods, name)
+        for (unit, amount) in own.inside(spot.name) {
+            flows.push(went(unit, amount, spot, .Nothing))
+            own.early(spot, unit, -amount)
+        }
+    }
+    for lot in own.jobs.keys_cloned() {
+        let here = if own.jobs.get_view(lot) is .Some(job) { job.base == place } else { false }
+        let none: Vec<Flow> = []
+        if here { own.stop(lot, .Some(std.BTreeMap.new()), mut none) }
+    }
+    if plant.is_empty() && flows.is_empty() { return }
+    let party = own.desk.outsider(own.desk.intern(first_said(one, ["attackerName", "attackerId"])))
+    let data = gaiap.wire.Row {}
+    data.word("cause", "combat")
+    let lines: Vec<gaiap.wire.J> = []
+    for lot in plant { lines.append_move(single("lot", lot)) }
+    listed(mut data, "plant", lines)
+    data.join(own.load(flows, false))
+    own.put("razed/$base", "lose", NONE, party, data)
+    for lot in plant { own.forget(own.desk.intern(lot)) }
+}
+
+pub fn Story.aboard(mut own: Story, pilot: gaiap.ledger.Sym) -> Vec<Spot> {
+    let name = own.text(pilot).to_owned()
+    [own.desk.spot(.Goods, "hold:$name"), own.desk.spot(.Goods, "tank:$name")]
+}
+
+pub fn Story.cause(own: Story) -> str {
+    let .Some(loss) = own.ships.lost.get_view(own.now.actor) else { return "casualty" }
+    if own.now.at - loss.at < HOUR { loss.cause.clone() } else { "casualty" }
+}

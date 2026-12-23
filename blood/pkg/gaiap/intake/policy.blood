@@ -1,0 +1,336 @@
+namespace gaiap.intake
+
+const AIMS: [(str, str); 5] = [("revenue", "earn"), ("production", "make"), ("investment", "build"), ("logistics", "move"), ("defense", "defend")]
+const PLACES: [(str, str); 9] = [
+    ("wallet", "account"), ("treasury", "account"), ("prior-cash", "account"), ("hold", "ship"), ("tank", "ship"), ("drone-bays", "ship"), ("drones-out", "ship"),
+    ("locker", "storage"), ("bunker", "storage"),
+]
+const GAME: [str; 7] = ["citizens", "insurer", "npcs", "pirates", "reserve", "salvage-yard", "wildlife"]
+
+struct Step { at: i64, status: str, officer: str, authority: str }
+
+struct Order { parent: str, open: bool, row: gaiap.wire.Row }
+
+@derive(Eq, Ord)
+struct Supply { item: str, place: str }
+
+@derive(Eq, Ord)
+struct Price { base: str, unit: str, side: str, at: i64, price: i64, depth: i64, sold: gaiap.ledger.Sym, place: gaiap.ledger.Sym }
+
+struct Course { id: str, gives: Stand, units: i64, needs: std.BTreeMap<Stand, i64>, fees: i64, ship: str, time: i64 }
+
+pub fn Story.policy(mut own: Story, rows: Rows) -> gaiap.wire.Row fails { gaiap.Refused } {
+    let count = own.periods.len()
+    let (purposes, uses) = own.orders(rows)?
+    let quotes = own.quotes()
+    let ways = own.courses()
+    let parties = own.bodies()
+    let out = gaiap.wire.Row {}
+    out.word("format", "gaiap-policy/1")
+    out.word("entity", own.entity)
+    out.add("period", if count > 0 { own.periods[count - 1].told() } else { .Null })
+    out.add("prior", if count > 1 { own.periods[count - 2].told() } else { .Null })
+    out.list("purposes", purposes)
+    out.list("places", own.map())
+    out.list("parties", parties)
+    out.list("uses", uses)
+    out.list("quotes", quotes)
+    out.list("ways", ways)
+    out
+}
+
+priv fn Period.told(own: Period) -> gaiap.wire.J {
+    let line = gaiap.wire.Row {}
+    line.sum("fromMs", own.start)
+    line.sum("toMs", own.end)
+    line.sum("knownByMs", own.known)
+    line.done()
+}
+
+priv fn Story.orders(mut own: Story, rows: Rows) -> (Vec<gaiap.wire.J>, Vec<gaiap.wire.J>) fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    let made: Map<str, Vec<gaiap.wire.J>> = Map.new()
+    let flows: Map<str, Vec<gaiap.wire.J>> = Map.new()
+    for number in 0..rows.count("order_revisions") {
+        let line = rows.line("order_revisions", number)
+        sheet.read(line)?
+        let row = sheet.top(line)
+        let id = plain(word(row, "order_id"))
+        if tree(row, "flows_json") is .Arr(all) { flows.insert(id.clone(), all.clone()) }
+        made.push_entry(id, row.tree())
+    }
+    let all: Map<str, Order> = Map.new()
+    let uses: std.BTreeSet<Supply> = std.BTreeSet.new()
+    for number in 0..rows.count("orders") {
+        let line = rows.line("orders", number)
+        sheet.read(line)?
+        let row = sheet.top(line)
+        let id = plain(word(row, "order_id"))
+        let steps = steps(row, made.lookup(id) ?? [])
+        let plan = own.plan(row, flows.lookup(id) ?? [], steps, mut uses)
+        let start = own.periods[own.periods.len() - 1].start
+        let open = if steps.is_empty() { false } else { steps[steps.len() - 1].status == "active" || steps[steps.len() - 1].at > start }
+        all.insert(id, Order { parent: plain(word(row, "parent_order_id")), open, row: purpose(row, steps, plan) })
+    }
+    let wanted = own.wanted(all)
+    let out: Vec<gaiap.wire.J> = []
+    for id in wanted.to_vec_cloned() {
+        let row = gaiap.wire.Row {}
+        row.word("id", id)
+        if all.remove(id) is .Some(one) {
+            row.add("parent", if wanted.contains(one.parent) { .Str(one.parent.clone()) } else { .Null })
+            row.join(one.row)
+        } else {
+            row.add("parent", .Null)
+            row.word("title", id)
+            row.word("level", "order")
+            row.word("aim", "support")
+        }
+        out.push(row.done())
+    }
+    let used: Vec<gaiap.wire.J> = []
+    for one in uses.to_vec_cloned() {
+        let line = gaiap.wire.Row {}
+        line.word("item", one.item)
+        line.word("place", one.place)
+        line.word("designation", "supply")
+        used.push(line.done())
+    }
+    (out, used)
+}
+
+priv fn Story.wanted(own: Story, all: Map<str, Order>) -> std.BTreeSet<str> {
+    let wanted: std.BTreeSet<str> = std.BTreeSet.new()
+    for purpose in own.purposes.items() { let _ = wanted.insert(own.text(purpose).to_owned()) }
+    for (id, one) in all.entries() { if one.open { let _ = wanted.insert(id.clone()) } }
+    for id in wanted.to_vec_cloned() {
+        let at = id.clone()
+        while all.get_view_str(at) is .Some(one) {
+            if !all.contains(one.parent) || !wanted.insert(one.parent.clone()) { break }
+            at = one.parent.clone()
+        }
+    }
+    wanted
+}
+
+priv fn Story.plan(mut own: Story, order: gaiap.wire.View, flows: [gaiap.wire.J], steps: [Step], mut uses: std.BTreeSet<Supply>) -> Vec<gaiap.wire.J> {
+    let last = own.periods[own.periods.len() - 1]
+    let from = last.end
+    if steps.find_index({ step => step.status == "active" }) is .Some(at) { from = steps[at].at }
+    let until = last.end
+    if !steps.is_empty() && steps[steps.len() - 1].status == "closed" { until = std.num.min(steps[steps.len() - 1].at, last.end) }
+    let ran = std.num.max(until - std.num.max(from, last.start), 0)
+    let berths = own.berths.lookup(own.desk.sym(order, "order_id")) ?? 0
+    let given = is_filled(order, "budget_pilots")
+    let time = if given { whole(order, "budget_pilots") * ran } else { berths }
+    let plan: Vec<gaiap.wire.J> = []
+    if given && time >= HOUR { plan.push(counted("measure", "hours", time / HOUR)) }
+    let brings: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    for one in flows {
+        let rate = centi(one, "unitsPerHr")
+        let parts = said(one, "resourceId").split(":")
+        if parts.len() < 3 || parts[0] != "item" { continue }
+        let item = std.text.join(parts[2..].to_vec(), ":")
+        if item == "bunker_fuel" { item = "fuel" }
+        if rate > 0 { heap(mut brings, item.clone(), rate) }
+        if rate >= 0 { continue }
+        let _ = uses.insert(Supply { item, place: parts[1].clone() })
+        let place = own.desk.intern(parts[1])
+        let _ = own.places.insert(place)
+        let _ = own.bases.insert(place)
+    }
+    for (item, rate) in brings.entries_cloned() { plan.push(counted("measure", "units:$item", part_of(rate, time, 100 * HOUR))) }
+    plan
+}
+
+priv fn steps(order: gaiap.wire.View, made: [gaiap.wire.J]) -> Vec<Step> {
+    let draft = word(order, "status") == "draft"
+    let all: Vec<Step> = []
+    for one in made {
+        if !draft && said(one, "status") == "draft" { continue }
+        let at = number(said(one, "activated_at_ms"))
+        if at <= 0 { at = number(said(one, "created_at_ms")) }
+        all.push(Step { at, status: if draft { "paused" } else { "active" }, officer: plain(said(one, "created_by")), authority: plain(said(one, "order_revision_id")) })
+    }
+    let over = std.num.max(whole(order, "ended_at_ms"), whole(order, "withdrawn_at_ms"))
+    if over > 0 && !all.is_empty() {
+        let last = all[all.len() - 1].clone()
+        all.push(Step { at: over, status: "closed", ..last })
+    }
+    let out: Vec<Step> = []
+    for step in move all {
+        let at = step.at
+        while !out.is_empty() && out[out.len() - 1].at >= at {
+            at = out[out.len() - 1].at
+            out.truncate(out.len() - 1)
+        }
+        out.push(Step { at, status: step.status.clone(), officer: step.officer.clone(), authority: step.authority.clone() })
+    }
+    out
+}
+
+priv fn paired_with(table: [(str, str)], name: str, other: str) -> str {
+    for (word, own) in table { if word == name { return own.clone() } }
+    other.clone()
+}
+
+priv fn purpose(order: gaiap.wire.View, steps: [Step], move plan: Vec<gaiap.wire.J>) -> gaiap.wire.Row {
+    let kind = word(order, "kind")
+    let ceiling: Option<i64> = if is_filled(order, "budget_cr_scaled") { .Some(whole(order, "budget_cr_scaled")) } else { .None }
+    let revisions: Vec<gaiap.wire.J> = []
+    for at in 0..steps.len() {
+        let line = gaiap.wire.Row {}
+        line.add("revision", .Num(at.to_i64() + 1))
+        line.sum("effectiveMs", steps[at].at)
+        line.sum("admittedMs", steps[at].at)
+        line.word("status", steps[at].status)
+        line.word("officer", steps[at].officer)
+        line.word("authority", steps[at].authority)
+        line.known("ceiling", ceiling)
+        revisions.push(line.done())
+    }
+    let out = gaiap.wire.Row {}
+    out.word("title", if word(order, "title").is_empty() { word(order, "order_id") } else { word(order, "title") })
+    out.word("level", if kind == "upkeep" { "standing" } else { "order" })
+    out.word("aim", paired_with(AIMS, kind, "support"))
+    out.list("plan", plan)
+    out.list("revisions", revisions)
+    out
+}
+
+priv fn Story.priced(own: Story, stand: Stand, side: str, level: Level) -> Price {
+    Price { base: own.text(stand.station).to_owned(), unit: own.text(stand.unit).to_owned(), side: side.clone(), at: level.at, price: level.price, depth: level.depth, sold: stand.unit, place: stand.station }
+}
+
+priv fn Story.quotes(mut own: Story) -> Vec<gaiap.wire.J> {
+    let all: Vec<Price> = []
+    for (stand, levels) in own.market.asks.rows.entries() { for level in levels { all.push(own.priced(stand, "ask", level)) } }
+    for (stand, levels) in own.market.bids.rows.entries() { for level in levels { all.push(own.priced(stand, "bid", level)) } }
+    for (stand, deal) in own.market.before.rows.entries() { all.push(own.priced(stand, "sold", Level { price: deal.worth / deal.units, depth: deal.units, at: deal.at })) }
+    for (stand, deal) in own.market.bought.rows.entries() {
+        if stand.unit != own.desk.fuel || own.market.asks.rows.contains(stand) { continue }
+        all.push(own.priced(stand, "ask", Level { price: up(deal.worth, deal.units), depth: deal.units, at: deal.at }))
+    }
+    all.sort()
+    let rows: Vec<gaiap.wire.J> = []
+    for one in all {
+        if one.price == 0 || one.place.is_none() || !own.units.contains(one.sold) { continue }
+        let _ = own.places.insert(one.place)
+        let line = gaiap.wire.Row {}
+        line.word("item", item_of(one.unit))
+        line.word("place", one.base)
+        line.word("side", one.side)
+        line.sum("price", one.price)
+        line.known("depth", if one.depth == 0 { .None } else { .Some(one.depth) })
+        line.sum("atMs", one.at)
+        rows.push(line.done())
+    }
+    rows
+}
+
+priv fn Story.travelled(own: Story, road: Road, way: Way) -> Course {
+    let item = own.bare(road.unit)
+    let each = way.units / way.trips
+    let needs: std.BTreeMap<Stand, i64> = std.BTreeMap.new()
+    let gives = Stand { unit: road.unit, station: road.to }
+    let id = "fetch:$item:${own.text(road.to)}"
+    if !road.from.is_none() {
+        id = "carry:$item:${own.text(road.from)}:${own.text(road.to)}"
+        needs.insert(Stand { unit: road.unit, station: road.from }, each)
+    }
+    if way.fuel > 0 { heap(mut needs, Stand { unit: own.desk.fuel, station: road.from.or(road.to) }, up(way.fuel, way.trips)) }
+    Course { id, gives, units: each, needs, fees: up(way.fees, way.trips), ship: way.ship.clone(), time: up(way.time, way.trips) }
+}
+
+priv fn Story.crafted(own: Story, stand: Stand, recipe: Recipe) -> Course {
+    let needs: std.BTreeMap<Stand, i64> = std.BTreeMap.new()
+    for (unit, units) in recipe.takes.entries_cloned() { needs.insert(Stand { unit, station: stand.station }, units) }
+    Course { id: "make:${own.bare(stand.unit)}:${own.text(stand.station)}", gives: stand, units: recipe.gives, needs, fees: recipe.fees, ship: "", time: 0 }
+}
+
+priv fn Story.courses(mut own: Story) -> Vec<gaiap.wire.J> {
+    let all: Vec<Course> = []
+    for (road, way) in own.trips.ways.entries() { all.push(own.travelled(road, way)) }
+    for (stand, recipe) in own.recipes.entries() { all.push(own.crafted(stand, recipe)) }
+    all.sort_by({ a, b => a.id.cmp(b.id) })
+    let rows: Vec<gaiap.wire.J> = []
+    for one in all {
+        if one.needs.contains(one.gives) { continue }
+        let _ = own.places.insert(one.gives.station)
+        let needs: Vec<gaiap.wire.J> = []
+        for (stand, units) in one.needs.entries_cloned() {
+            let _ = own.places.insert(stand.station)
+            needs.push(own.stocked(stand, units))
+        }
+        let line = gaiap.wire.Row {}
+        line.word("id", one.id)
+        line.add("gives", own.stocked(one.gives, one.units))
+        line.list("needs", needs)
+        line.sum("fees", one.fees)
+        line.add("ship", if one.ship.is_empty() { .Null } else { .Str(one.ship.clone()) })
+        line.sum("hoursMs", one.time)
+        rows.push(line.done())
+    }
+    rows
+}
+
+priv fn Story.stocked(own: Story, stand: Stand, units: i64) -> gaiap.wire.J {
+    let line = gaiap.wire.Row {}
+    line.word("item", own.bare(stand.unit))
+    line.word("place", own.text(stand.station))
+    line.sum("units", units)
+    line.done()
+}
+
+priv fn Story.map(mut own: Story) -> Vec<gaiap.wire.J> {
+    let above: std.BTreeMap<str, gaiap.ledger.Sym> = std.BTreeMap.new()
+    for place in own.places.items() {
+        let at = place
+        while !at.is_none() {
+            let parent = own.above(at)
+            above.insert(own.text(at).to_owned(), parent)
+            at = parent
+        }
+    }
+    let rows: Vec<gaiap.wire.J> = []
+    for (name, parent) in above.entries_cloned() {
+        let here = if own.desk.names.find(name) is .Some(place) { own.bases.contains(place) } else { false }
+        let other = if name == "elsewhere" { "unknown" } else if here { "station" } else { "space" }
+        let line = gaiap.wire.Row {}
+        line.word("id", name)
+        line.add("parent", if parent.is_none() { .Null } else { gaiap.wire.s(own.text(parent)) })
+        line.word("kind", paired_with(PLACES, name.split(":")[0], other))
+        rows.push(line.done())
+    }
+    rows
+}
+
+priv fn Story.above(mut own: Story, place: gaiap.ledger.Sym) -> gaiap.ledger.Sym {
+    if own.bases.contains(place) {
+        let system = own.systems.lookup(place) ?? NONE
+        return if system == place { NONE } else { system }
+    }
+    let parts = own.text(place).to_owned().split(":")
+    if parts.len() < 2 { return NONE }
+    match parts[0] {
+        "hold" | "tank" => if own.desk.names.find(std.text.join(parts[1..].to_vec(), ":")) is .Some(pilot) { own.trips.base.lookup(pilot) ?? NONE } else { NONE },
+        "locker" | "bunker" => own.desk.intern(own.desk.station(place)),
+        _ => NONE,
+    }
+}
+
+priv fn Story.bodies(own: Story) -> Vec<gaiap.wire.J> {
+    let all: std.BTreeSet<str> = std.BTreeSet.new()
+    for party in own.parties.items() { let _ = all.insert(own.text(party).to_owned()) }
+    for party in own.desk.pilots.values_view() { let _ = all.insert(own.text(party).to_owned()) }
+    let _ = all.remove(own.entity)
+    let rows: Vec<gaiap.wire.J> = []
+    for name in all.to_vec_cloned() {
+        let member = if own.desk.names.find(name) is .Some(party) { own.desk.is_ours(party) } else { false }
+        let line = gaiap.wire.Row {}
+        line.word("id", name)
+        line.word("kind", if member { "member" } else if name == "empire" { "authority" } else if gaiap.wire.among(GAME, name) { "autonomous" } else { "independent" })
+        rows.push(line.done())
+    }
+    rows
+}

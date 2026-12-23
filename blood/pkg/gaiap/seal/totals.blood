@@ -1,0 +1,143 @@
+namespace gaiap.seal
+
+@derive(Eq)
+struct Sums { opening: std.bigint.BigInt, into: std.bigint.BigInt, out: std.bigint.BigInt }
+
+priv fn Sums.none() -> Sums { Sums { opening: std.bigint.BigInt.zero(), into: std.bigint.BigInt.zero(), out: std.bigint.BigInt.zero() } }
+
+priv fn Sums.closing(own: Sums) -> std.bigint.BigInt { own.opening.add(own.into).sub(own.out) }
+
+priv fn Sums.add(mut own: Sums, more: Sums) {
+    own.opening = own.opening.add(more.opening)
+    own.into = own.into.add(more.into)
+    own.out = own.out.add(more.out)
+}
+
+pub fn Checked.agrees(own: Checked, told: str) fails { gaiap.Refused } {
+    let head = own.head.clone()
+    let statement = gaiap.wire.parse(told)?
+    gaiap.require(statement.at("format")?.text()? == "gaiap-statement/1", "Expected a gaiap-statement/1")?
+    let print = hashed(told)
+    if head.statement != .Some(print) { fail gaiap.refuse("The seal does not name this statement, whose number is ${std.enc.hex_32(print)}") }
+    for (key, value) in [("entity", head.entity.clone()), ("source", head.source.clone()), ("epoch", head.epoch.clone())] {
+        gaiap.require(statement.at(key)?.text()? == value, "The statement and the seal differ in $key")?
+    }
+    let period = statement.at("period")?
+    for (key, value) in [("fromMs", head.from), ("toMs", head.to), ("knownByMs", head.known)] {
+        gaiap.require(place(period, key)? == value, "The statement and the seal differ in $key")?
+    }
+    let closed = head.units.saturating_sub(own.units.len())
+    if closed > 0 {
+        fail gaiap.refuse("$closed of ${head.units} units stay closed. A seal with a statement opens them all, or an amount could hide there")
+    }
+    let said = trial(statement) catch { gaiap.Refused { why } => fail head.doubt(gaiap.refuse(why)) }
+    let kept: std.BTreeMap<(str, str), Sums> = std.BTreeMap.new()
+    for row in own.lines {
+        if !aside(row.line) { kept.insert((row.unit.clone(), row.line.clone()), sums_of(row)?) }
+    }
+    let keys = said.keys_cloned()
+    keys.append_move(kept.keys_cloned())
+    for key in keys {
+        let a = said.get_cloned(key) ?? Sums.none()
+        let b = kept.get_cloned(key) ?? Sums.none()
+        if a == b { continue }
+        fail gaiap.refuse("${key.0} ${key.1}: the statement says opening ${a.opening}, in ${a.into}, out ${a.out}, and the seal opening ${b.opening}, in ${b.into}, out ${b.out}")
+    }
+}
+
+pub fn Checked.since(own: Checked, prior: Checked) -> gaiap.wire.J fails { gaiap.Refused } {
+    let compared: std.BTreeSet<str> = std.BTreeSet.new()
+    for units in [own.units.clone(), prior.units.clone()] {
+        for unit in units {
+            if own.tells(unit) && prior.tells(unit) { compared.insert(unit.clone()) }
+        }
+    }
+    let rows: std.BTreeMap<(str, str), (std.bigint.BigInt, std.bigint.BigInt)> = std.BTreeMap.new()
+    let nothing = std.bigint.BigInt.zero()
+    for row in prior.lines {
+        if compared.contains(row.unit) && !aside(row.line) { rows.insert((row.unit.clone(), row.line.clone()), (sums_of(row)?.closing(), nothing.clone())) }
+    }
+    for row in own.lines {
+        if !compared.contains(row.unit) || aside(row.line) { continue }
+        let key = (row.unit.clone(), row.line.clone())
+        let closed = match rows.get_cloned(key) {
+            .None => nothing.clone(),
+            .Some(both) => both.0.clone(),
+        }
+        rows.insert(key, (closed, sums_of(row)?.opening))
+    }
+    let restated: Vec<gaiap.wire.J> = []
+    for (key, both) in rows.entries_cloned() {
+        if both.0 == both.1 { continue }
+        let row = gaiap.wire.Row {}
+        row.word("unit", key.0)
+        row.word("line", key.1)
+        row.word("closed", "${both.0}")
+        row.word("opens", "${both.1}")
+        restated.push(row.done())
+    }
+    let adjoins = prior.head.to == own.head.from
+    let out = gaiap.wire.Row {}
+    out.word("seal", std.enc.hex_32(prior.head.number()))
+    out.add("entries", count(prior.head.entries))
+    out.flag("adjoins", adjoins)
+    out.add("compared", names(compared.to_vec_cloned()))
+    out.add("restated", if adjoins { gaiap.wire.J.Arr(restated) } else { gaiap.wire.J.Null })
+    out.done()
+}
+
+priv fn Checked.tells(own: Checked, unit: str) -> bool { own.units.contains(unit) || own.units.len() == own.head.units }
+
+pub fn Row.page(own: Row) -> gaiap.wire.J fails { gaiap.Refused } {
+    let sums = sums_of(own)?
+    let row = gaiap.wire.Row {}
+    row.word("unit", own.unit)
+    row.word("line", own.line)
+    if !own.cell.is_empty() {
+        let parts = own.cell.split("|")
+        row.word("account", parts[0])
+        for at in 0..DIMS.len() { row.add(DIMS[at], if parts[at + 1].is_empty() { gaiap.wire.J.Null } else { gaiap.wire.s(parts[at + 1]) }) }
+    }
+    row.word("count", wide_text(own.sums[0]))
+    row.word("opening", "${sums.opening}")
+    row.word("in", "${sums.into}")
+    row.word("out", "${sums.out}")
+    row.word("closing", "${sums.closing()}")
+    row.done()
+}
+
+priv fn trial(statement: gaiap.wire.J) -> std.BTreeMap<(str, str), Sums> fails { gaiap.Refused } {
+    let out: std.BTreeMap<(str, str), Sums> = std.BTreeMap.new()
+    for row in statement.at("trial")?.list()? {
+        let account = row.at("account")?.text()?
+        let unit = row.at("unit")?.text()?
+        let line = "${row.at("element")?.text()?}/${row.at("line")?.text()?}"
+        let right = gaiap.seal.line(gaiap.ledger.CHART[gaiap.ledger.class(account)?], .During)
+        gaiap.require(line == right, "$unit $account: the statement puts it in $line, the chart in $right")?
+        let own = Sums { opening: signed(row, "opening")?, into: signed(row, "debits")?, out: signed(row, "credits")? }
+        let fine = signed(row, "closing")? == own.closing()
+        gaiap.require(fine, "$unit $account: the closing in the statement is not its opening + in - out")?
+        let key = (unit.to_owned(), line)
+        if out.get_cloned(key) is .Some(old) { own.add(old) }
+        out.insert(key, own)
+    }
+    out
+}
+
+pub fn aside(line: str) -> bool { line == Stage.Undated.name() || line == Stage.Later.name() }
+
+priv fn signed(row: gaiap.wire.J, key: str) -> std.bigint.BigInt fails { gaiap.Refused } {
+    let text = row.at(key)?.text()?
+    let value = std.bigint.BigInt.parse(text) catch { std.Malformed { .. } => fail gaiap.refuse("Expected a signed decimal string") }
+    gaiap.require("$value" == text, "Noncanonical decimal string")?
+    value
+}
+
+priv fn big(value: gaiap.value.Wide) -> std.bigint.BigInt fails { gaiap.Refused } {
+    gaiap.require(value.hi <= std.i64.MAX.to_u64(), "A sum passes 2^127")?
+    std.bigint.BigInt.from_u64(value.hi).shl(64).add(std.bigint.BigInt.from_u64(value.lo))
+}
+
+priv fn sums_of(row: Row) -> Sums fails { gaiap.Refused } {
+    Sums { opening: big(row.sums[1])?.sub(big(row.sums[2])?), into: big(row.sums[3])?, out: big(row.sums[4])? }
+}

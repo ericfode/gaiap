@@ -1,0 +1,106 @@
+namespace gaiap.flow
+
+@derive(Copy, Eq, Ord)
+struct Fetched { job: u64, named: Named }
+
+fn Facts.jobs(own: Facts) -> Vec<Job> {
+    let s = own.s
+    let labels = own.labels
+    let out: Vec<Job> = []
+    let at: Map<gaiap.ledger.Sym, u64> = Map.new()
+    for i in 0..s.p.purposes.len() {
+        let id = s.find(s.p.purposes[i].id)
+        at.insert(id, out.len())
+        out.push(Job { id, purpose: .Some(i) })
+    }
+    let named: std.BTreeSet<gaiap.ledger.Sym> = std.BTreeSet.new()
+    labels.books.for_each({ key, _ => { let _ = named.insert(key.job) } })
+    labels.holes.for_each({ key, _ => { let _ = named.insert(key.job) } })
+    labels.after.for_each({ key, _ => { let _ = named.insert(key.job) } })
+    labels.handed.for_each({ key, _ => {
+        let _ = named.insert(key.from)
+        let _ = named.insert(key.to)
+    } })
+    own.went.arrows.for_each({ key, _ => { let _ = named.insert(key.job) } })
+    own.went.hours.for_each({ key, _ => { let _ = named.insert(key.job) } })
+    own.went.metrics.for_each({ key, _ => { let _ = named.insert(key.job) } })
+    while named.pop_first() is .Some(id) {
+        if at.contains(id) { continue }
+        at.insert(id, out.len())
+        out.push(Job { id, purpose: .None })
+    }
+    own.booked(at, mut out)
+    own.measured(at, mut out)
+    for (hole, load) in labels.holes.entries() {
+        let job = at.lookup(hole.job) ?? 0
+        if hole.missing { out[job].missing += load.part.cost } else { out[job].found += load.part.cost }
+    }
+    for (key, amount) in labels.after.entries() {
+        let job = at.lookup(key.job) ?? 0
+        match key.spot {
+            .Stock => out[job].stock += amount,
+            .Job => out[job].work += amount,
+            _ => out[job].equipment += amount,
+        }
+    }
+    for acted in own.went.actors.items() { if at.lookup(acted.job) is .Some(job) { out[job].pilots += 1 } }
+    out.sort_by_key({ one => (one.id.is_none(), one.id) })
+    out
+}
+
+priv fn Facts.booked(own: Facts, at: Map<gaiap.ledger.Sym, u64>, mut out: Vec<Job>) {
+    let got: std.BTreeMap<Fetched, Amounts> = std.BTreeMap.new()
+    let sold: std.BTreeMap<Fetched, Sold> = std.BTreeMap.new()
+    for (key, sum) in own.labels.books.entries() {
+        if sum.amount == 0 { continue }
+        let job = at.lookup(key.job) ?? 0
+        let role = own.s.roles[key.class]
+        let unit = own.s.text(key.unit)
+        let kind = kind_of(role.element, unit)
+        let after = gaiap.ledger.after(unit)
+        let good = if after.is_empty() { key.what } else { own.s.find(after) }
+        if role.element == .Revenue || role.element == .Expense {
+            let item = Item { named: Named { name: role.line, what: key.what }, place: NONE, amount: sum.amount, seen: sum.refs.seen(own.s) }
+            if role.element == .Revenue { out[job].received.push(item) } else if role.end == .Lost || role.end == .Wasted { out[job].lost.push(item) } else { out[job].costs.push(item) }
+        }
+        if role.element == .In {
+            let name = Fetched { job, named: Named { name: role.line, what: good } }
+            let part = got.get_cloned(name) ?? Amounts {}
+            part.add(kind, sum.amount)
+            got.insert(name, part)
+        }
+        let sale = gaiap.ledger.CHART[key.class].code == "revenue:goods"
+        if role.end != .Sold && !sale { continue }
+        let name = Fetched { job, named: Named { name: good, what: NONE } }
+        let row = sold.get_cloned(name) ?? Sold { item: good }
+        if sale { row.received += sum.amount } else { row.part.add(kind, sum.amount) }
+        sold.insert(name, row)
+    }
+    while got.pop_first() is .Some((key, part)) { out[key.job].got.push(Got { how: key.named.name, item: key.named.what, part }) }
+    while sold.pop_first() is .Some((key, row)) { out[key.job].sold.push(row) }
+    for job in 0..out.len() {
+        listed(mut out[job].received)
+        listed(mut out[job].costs)
+        listed(mut out[job].lost)
+        out[job].result = total(out[job].received) - total(out[job].costs) - total(out[job].lost)
+    }
+}
+
+priv fn Facts.measured(own: Facts, at: Map<gaiap.ledger.Sym, u64>, mut out: Vec<Job>) {
+    let rows: std.BTreeMap<Fetched, Metric> = std.BTreeMap.new()
+    for job in 0..out.len() {
+        let .Some(purpose) = out[job].purpose else { continue }
+        for goal in own.s.p.purposes[purpose].goals {
+            let metric = own.s.find(goal.metric)
+            rows.insert(Fetched { job, named: Named { name: metric, what: NONE } }, Metric { metric, goal: .Some(goal.amount) })
+        }
+    }
+    for (key, amount) in own.went.metrics.entries() {
+        let name = Fetched { job: at.lookup(key.job) ?? 0, named: Named { name: key.metric, what: NONE } }
+        let row = rows.get_cloned(name) ?? Metric { metric: key.metric }
+        row.achieved = amount
+        row.told = true
+        rows.insert(name, row)
+    }
+    while rows.pop_first() is .Some((key, row)) { out[key.job].reached.push(row) }
+}

@@ -79,3 +79,18 @@ jobs:
         run: toolchain/jail.sh
       - name: Build with both compilers and run every test on both programs
         run: toolchain/tc rust
+
+  blood:
+    name: Check, build and test the Blood program
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the libraries that the tests use
+        run: >-
+          python3 -m pip install --only-binary :all: --require-hashes
+          --requirement toolchain/requirements.txt --target "$RUNNER_TEMP/python"
+      - name: Run the gate
+        run: PYTHONPATH="$RUNNER_TEMP/python" bash blood/gate.sh

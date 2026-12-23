@@ -1,0 +1,198 @@
+namespace gaiap.manage
+
+pub const MINUTE: i64 = 60_000
+pub const HOUR: i64 = 3_600_000
+pub const DAY: i64 = 86_400_000
+const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const UNCOUNTED: [str; 18] = ["ore", "fuel", "water", "ice", "scrap", "food", "ammo", "tea", "spice", "gas", "steel", "iron", "copper", "gold", "glass", "energy", "coal", "wood"]
+
+@derive(Copy)
+struct Date { day: u64, month: u64, year: u64 }
+
+pub fn units(value: i64) -> str {
+    let text = "${value.abs()}"
+    let out = if value < 0 { "-" } else { "" }
+    for at in 0..text.len() {
+        if at > 0 && (text.len() - at) % 3 == 0 { out.push(",") }
+        out.push(text[at..at + 1])
+    }
+    out
+}
+
+pub fn credits(value: i64) -> str {
+    let size = value.abs()
+    let sign = if value < 0 { "-" } else { "" }
+    let cents = size % 100
+    "$sign${units(size / 100)}.${cents / 10}${cents % 10}"
+}
+
+pub fn signed(value: i64) -> str { if value < 0 { credits(value) } else { "+${credits(value)}" } }
+
+pub fn size(value: i64) -> str { credits(value.abs()) }
+
+pub fn capital(text: str) -> str {
+    if text.is_empty() { return "" }
+    let first = text.byte(0)
+    let out = ""
+    if first >= 'a' && first <= 'z' { out.push_byte(first - 32) } else { return text.clone() }
+    out.push(text[1..])
+    out
+}
+
+pub fn title(id: str) -> str {
+    let name = ship(id).to_owned()
+    capital(thing(name))
+}
+
+pub fn who(party: str) -> str { if party.is_empty() { "somebody" } else { title(party) } }
+
+pub fn ship(id: str) -> view str {
+    let at = id.len()
+    while at > 0 && id.byte(at - 1) != ':' { at -= 1 }
+    id[at..]
+}
+
+pub fn thing(item: str) -> str { item.replace("_", " ").replace("-", " ") }
+
+pub fn uncounted(item: str) -> bool {
+    let word = thing(item)
+    let last = ending(word)
+    gaiap.wire.among(UNCOUNTED, last) || last.ends_with("um")
+}
+
+pub fn many(item: str, count: i64) -> str {
+    let word = thing(item)
+    if count == 1 || uncounted(item) || word.ends_with("s") { return word }
+    if ending(word).is_empty() { return "${word}s" }
+    if word.ends_with("x") || word.ends_with("ch") || word.ends_with("sh") { return "${word}es" }
+    if ending(word).ends_with("y") {
+        let stem: view str = word[..word.len() - 1]
+        if !stem.ends_with("a") && !stem.ends_with("e") && !stem.ends_with("o") && !stem.ends_with("u") { return "${stem}ies" }
+    }
+    "${word}s"
+}
+
+pub fn a(item: str) -> str {
+    let word = thing(item)
+    let open = word.starts_with("a") || word.starts_with("e") || word.starts_with("i") || word.starts_with("o") || word.starts_with("u")
+    if open { "an $word" } else { "a $word" }
+}
+
+pub fn one(item: str) -> str { if many(item, 2) == thing(item) { thing(item) } else { a(item) } }
+
+pub fn some(item: str, count: i64) -> str { "${units(count)} ${many(item, count)}" }
+
+pub fn at(place: str) -> str {
+    let parts = place.split(":")
+    if place.is_empty() { return "somewhere" }
+    if parts.len() < 2 { return "at ${title(place)}" }
+    let name = own_name(parts[parts.len() - 1])
+    if parts.len() == 2 { "in the ${thing(parts[0])} of $name" } else { "in the ${thing(parts[0])} of $name at ${title(parts[1])}" }
+}
+
+pub fn more(count: i64, what: str) -> str {
+    if count == 1 { return "1 more$what is in the full report." }
+    let verb = if what.is_empty() { " are" } else { "s are" }
+    "${units(count)} more$what$verb in the full report."
+}
+
+pub fn long(ms: i64) -> str {
+    if ms < MINUTE { return "less than a minute" }
+    if ms >= 2 * DAY && ms % DAY == 0 || ms >= 14 * DAY { return some("day", ms / DAY) }
+    if ms >= HOUR { some("hour", (ms + HOUR / 2) / HOUR) } else { some("minute", ms / MINUTE) }
+}
+
+pub fn exact(ms: i64) -> str { if ms > 0 && ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + MINUTE / 2) / MINUTE) } }
+
+pub fn span(ms: i64) -> Option<str> { if ms == 7 * DAY { .Some("week") } else if ms == DAY { .Some("day") } else { .None } }
+
+pub fn line(word: str) -> str {
+    match word {
+        "unearned" => "work still to be done",
+        "borrowings" => "loans",
+        "loans" => "loans to others",
+        "contributed" => "from the owners",
+        "distributions-due" | "distributed" => "to the members",
+        "payables" => "older bills",
+        "receivables" => "older claims",
+        "advances" => "things paid ahead",
+        "rights" => "licences and cover",
+        "tax-due" => "tax",
+        "interest-due" | "finance-income" | "finance-cost" => "interest",
+        "deposits" => "deposits of others",
+        "support" => "gifts",
+        "aid-given" => "gifts to others",
+        "recoveries" => "insurance",
+        "disposal-gains" => "sold equipment",
+        "casualties" => "losses",
+        "uncollectible" => "claims given up",
+        "penalties" => "fines",
+        "labor" => "pay",
+        "provisions" => "promises kept",
+        "mission" => "missions",
+        "bounty" => "bounties",
+        "fare" => "fares",
+        "guest" => "guests",
+        "arena" => "arena prizes",
+        _ => thing(word),
+    }
+}
+
+pub fn day(ms: u64) -> str {
+    let own = date(ms)
+    "${own.day} ${MONTHS[own.month]}"
+}
+
+pub fn days(from: u64, to: u64) -> str {
+    let one = date(from)
+    let two = date(to)
+    if to - from < DAY.to_u64() { return "${day(from)} ${one.year}, ${clock(from)} to ${clock(to)} UTC" }
+    if one.year != two.year { return "${day(from)} ${one.year} to ${day(to)} ${two.year}" }
+    if one.month != two.month { "${day(from)} to ${day(to)} ${two.year}" } else { "${one.day} to ${day(to)} ${two.year}" }
+}
+
+pub fn listed(parts: Vec<str>) -> str {
+    let out = ""
+    for at in 0..parts.len() {
+        if at > 0 { out.push(if at + 1 == parts.len() { " and " } else { ", " }) }
+        out.push(parts[at])
+    }
+    out
+}
+
+pub fn letters(text: str) -> u64 {
+    let count: u64 = 0
+    for at in 0..text.len() { if text.byte(at) & 192 != 128 { count += 1 } }
+    count
+}
+
+pub fn gap(width: u64, text: str) -> str { " ".repeat(std.num.max(width, letters(text)) - letters(text)) }
+
+priv fn ending(word: str) -> view str {
+    let at = word.len()
+    while at > 0 && word.byte(at - 1) != ' ' { at -= 1 }
+    word[at..]
+}
+
+priv fn own_name(name: str) -> str {
+    for at in 0..name.len() { if name.byte(at) >= '0' && name.byte(at) <= '9' { return name.clone() } }
+    title(name)
+}
+
+priv fn clock(ms: u64) -> str {
+    let minutes = (ms + 30_000) / 60_000
+    let hour = minutes / 60 % 24
+    let minute = minutes % 60
+    "${hour / 10}${hour % 10}:${minute / 10}${minute % 10}"
+}
+
+priv fn date(ms: u64) -> Date {
+    let days = ms / 86_400_000 + 719_468
+    let era = days / 146_097
+    let left = days % 146_097
+    let years = (left - left / 1_460 + left / 36_524 - left / 146_096) / 365
+    let day = left - (365 * years + years / 4 - years / 100)
+    let shifted = (5 * day + 2) / 153
+    let month = if shifted < 10 { shifted + 2 } else { shifted - 10 }
+    Date { day: day - (153 * shifted + 2) / 5 + 1, month, year: years + era * 400 + (if month < 2 { 1 } else { 0 }) }
+}

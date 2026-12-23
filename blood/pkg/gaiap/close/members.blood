@@ -1,0 +1,84 @@
+namespace gaiap.close
+
+const PAID_IN: u64 = 0
+const TAKEN_OUT: u64 = 1
+const FOR_WORK: u64 = 2
+const OWED: u64 = 3
+
+struct Member {
+    name: gaiap.ledger.Sym,
+    credits: Vec<i64> = Vec.filled(4, 0i64),
+    holds: Option<i64>,
+    worked: i64 = 0,
+    spent: std.BTreeMap<gaiap.ledger.Sym, i64> = std.BTreeMap.new(),
+    trail: Trail = Trail {},
+}
+
+priv fn tie(f: Frame, cell: u64) -> Option<u64> {
+    match f.code(cell) {
+        "equity:contributed" => .Some(PAID_IN),
+        "equity:distributed" => .Some(TAKEN_OUT),
+        "expense:labor" => .Some(FOR_WORK),
+        _ => if f.element(cell) == .Liability || (claim_kind(f, cell) ?? "") == OURS { .Some(OWED) } else { .None },
+    }
+}
+
+pub fn members(f: Frame, now: View, places: Cut) -> gaiap.wire.J {
+    let members: Vec<Member> = []
+    for party in f.p.parties {
+        if party.kind != "member" { continue }
+        let name = f.find(party.id)
+        members.push(Member { name, holds: places.kept_by(f, name) })
+    }
+    members.sort_by_key({ own => own.name })
+    let index: Map<gaiap.ledger.Sym, u64> = Map.new()
+    for at in 0..members.len() { index.insert(members[at].name, at) }
+    let ties: Vec<Option<u64>> = [tie(f, cell) for cell in 0..f.cells()]
+    for cell in 0..f.cells() {
+        let turnover = now.turnover(cell)
+        if ties[cell] is .Some(tie) && index.lookup(f.at(cell).party) is .Some(own) {
+            members[own].credits[tie] += if tie == OWED { -now.closing(cell) } else if tie == PAID_IN { -turnover } else { turnover }
+        }
+        let .Some(own) = index.lookup(f.at(cell).actor) else { continue }
+        let line = f.line(cell)
+        if line == "working" || line == "travelling" { members[own].worked += turnover }
+        let unit = f.j.cells[cell].unit
+        if f.code(cell) == "operator:spent" && turnover != 0 { members[own].spent.insert(unit, (members[own].spent.get_cloned(unit) ?? 0) + turnover) }
+    }
+    for at in 0..f.len() {
+        if !now.during(at) { continue }
+        for end in f.ends(at) {
+            if ties[end.cell].is_none() { continue }
+            if index.lookup(f.at(end.cell).party) is .Some(own) { members[own].trail.add(at, end.delta, f.refs) }
+        }
+    }
+    let rows: Vec<Weighed> = []
+    for own in members {
+        let major = own.weight()
+        if major == 0 && own.worked == 0 && own.spent.is_empty() { continue }
+        rows.push(Weighed { major, minor: own.worked.abs(), row: own.show(f) })
+    }
+    heaviest(rows, f.rows, ["paidIn", "takenOut", "paidForWork", "owed", "holds", "worked"])
+}
+
+priv fn Member.weight(own: Member) -> i64 {
+    let sum = (own.holds ?? 0).abs()
+    for credits in own.credits { sum += credits.abs() }
+    sum
+}
+
+priv fn Member.show(own: Member, f: Frame) -> gaiap.wire.J {
+    let row = gaiap.wire.Row {}
+    row.given("member", f.text(own.name))
+    row.sum("paidIn", own.credits[PAID_IN])
+    row.sum("takenOut", own.credits[TAKEN_OUT])
+    row.sum("paidForWork", own.credits[FOR_WORK])
+    row.sum("owed", own.credits[OWED])
+    row.known("holds", own.holds)
+    row.sum("worked", own.worked)
+    let spent = gaiap.wire.Row {}
+    for (unit, amount) in own.spent.entries_cloned() { spent.sum(f.text(unit), amount) }
+    row.add("spent", spent.done())
+    own.trail.show(f, mut row)
+    row.done()
+}

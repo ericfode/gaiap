@@ -1,0 +1,594 @@
+namespace gaiap.wheel
+
+const MOST: u64 = 60
+const LIMIT: i64 = 0x1000_0000_0000_0000
+const WORDS: [str; 11] = ["goods", "work", "toll", "fee", "service", "loss", "tax", "equipment-sold", "ask", "bid", "sold"]
+
+pub struct Batch { pub ins: Map<Spot, i64>, pub outs: Map<Spot, i64>, pub fees: i64 = 0 }
+
+pub struct Words {
+    pub goods: gaiap.ledger.Sym,
+    pub service: gaiap.ledger.Sym,
+    pub sold: gaiap.ledger.Sym,
+}
+
+pub struct Past {
+    pub j: gaiap.ledger.Journal,
+    pub words: Words,
+    pub flows: Vec<Flow>,
+    pub batches: Map<gaiap.ledger.Sym, Batch>,
+    pub flown: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>,
+    pub gear: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>,
+    pub home: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>,
+    pub marked: Set<gaiap.ledger.Sym>,
+    pub became: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>,
+    pub aims: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>,
+    pub began: Map<gaiap.ledger.Sym, u64>,
+    pub ended: Map<gaiap.ledger.Sym, u64>,
+    pub held: Map<Spot, Deal>,
+    pub cash: i64 = 0,
+    pub aside: i64 = 0,
+    faces: Vec<Face>,
+    sites: Set<gaiap.ledger.Sym>,
+    there: Map<gaiap.ledger.Sym, i64>,
+    open: Map<gaiap.ledger.Sym, i64>,
+    free: Map<Spot, i64>,
+    begun: u64 = 0,
+    now: u64 = 0,
+    deed: Deed = Deed {},
+}
+
+@derive(Copy, Eq)
+enum Side { Purse, Claim, Debt, Stock, Gear, Cost, Harm, Gap, Income, Luck, Outside, Owners, Opening, Beside }
+
+@derive(Copy, Eq)
+enum Role { Restricted, Stock, Plant, Service, Free, Away, Opening, Bought, Given, Found, Sold, Used, Spent, Missing, Lost, Gift, Run, Busy, Build, Working, Achieved, Other }
+
+@derive(Copy, Eq)
+enum Unit { Credits, Time, Marks, Items, Metric, Other }
+
+@derive(Copy)
+struct Face {
+    side: Side,
+    role: Role,
+    element: gaiap.ledger.Element,
+    unit: Unit,
+    what: gaiap.ledger.Sym,
+    name: gaiap.ledger.Sym,
+    at: gaiap.ledger.Dims,
+    building: bool,
+    begun: bool,
+    gain: bool,
+    shared: bool,
+}
+
+@derive(Copy)
+struct Deed {
+    id: gaiap.ledger.Sym = gaiap.ledger.NONE,
+    swap: bool = false,
+    ship: gaiap.ledger.Sym = gaiap.ledger.NONE,
+    valued: bool = false,
+    apart: bool = false,
+    shared: bool = false,
+}
+
+struct Seen { at: u64, entry: u64 }
+
+pub fn read(move journal: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Past fails { gaiap.Refused } {
+    let words = words(journal, p)
+    let j = journal.ordered(words)
+    let seen = seen(j, p.period)?
+    let first = if seen.is_empty() { p.period.to } else { seen[0].at }
+    let own = Past {
+        words: Words { goods: known(j, "goods"), service: known(j, "service"), sold: known(j, "equipment-sold") },
+        flows: turned(first, p),
+        batches: Map.new(),
+        flown: Map.new(),
+        gear: Map.new(),
+        home: Map.new(),
+        marked: Set.new(),
+        became: Map.new(),
+        aims: Map.new(),
+        began: Map.new(),
+        ended: Map.new(),
+        held: Map.new(),
+        faces: [face(j, at) for at in 0..j.cells.len()],
+        sites: Set.new(),
+        there: Map.new(),
+        open: Map.new(),
+        free: Map.new(),
+        j,
+    }
+    for face in own.faces { if face.building || face.role == .Build { let _ = own.sites.insert(face.at.lot) } }
+    for one in seen {
+        let here = own.turn(one.at)
+        own.now = one.at
+        own.begin(if here is .Some(turn) { turn + 1 } else { 0 })
+        own.enter(one.entry, here)
+        own.clear(one.entry)
+    }
+    own.begin(own.flows.len())
+    own.end(own.flows.len() - 1)
+    for at in 0..own.flows.len() { own.flows[at].settle() }
+    let batches = std.mem.take(mut own.batches).into_entries()
+    for (lot, batch) in move batches { own.batches.insert(lot, Batch { ins: sorted(batch.ins), outs: sorted(batch.outs), fees: batch.fees }) }
+    own
+}
+
+pub fn Past.find(own: Past, text: view str) -> gaiap.ledger.Sym { known(own.j, text) }
+
+pub fn Past.spot(own: Past, item: view str, place: view str) -> Spot { Spot { item: own.find(item), place: own.find(place) } }
+
+pub fn Past.text(own: Past, sym: gaiap.ledger.Sym) -> view str from { own } { own.j.names.text(sym) }
+
+pub fn Past.is_there(own: Past, lot: gaiap.ledger.Sym, flow: Flow) -> bool {
+    let .Some(begin) = own.began.lookup(lot) else { return false }
+    begin <= flow.from && (own.ended.lookup(lot) ?? std.u64.MAX) > flow.to
+}
+
+priv fn known(j: gaiap.ledger.Journal, text: view str) -> gaiap.ledger.Sym { j.names.find(text) ?? NONE }
+
+priv fn words(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Vec<str> {
+    let out: Vec<str> = []
+    for word in WORDS { out.push(word.clone()) }
+    for cell in j.cells { out.push(name(j.text(cell.account)).to_owned()) }
+    for own in p.purposes { out.push(own.id.clone()) }
+    for own in p.quotes {
+        out.push(own.item.clone())
+        out.push(own.place.clone())
+    }
+    for own in p.ways {
+        out.push(own.id.clone())
+        out.push(own.gives.item.clone())
+        out.push(own.gives.place.clone())
+        if own.ship is .Some(ship) { out.push(ship.clone()) }
+        for need in own.needs {
+            out.push(need.item.clone())
+            out.push(need.place.clone())
+        }
+    }
+    for own in p.keep {
+        out.push(own.item.clone())
+        out.push(own.place.clone())
+    }
+    out
+}
+
+priv fn seen(j: gaiap.ledger.Journal, period: gaiap.policy.Period) -> Vec<Seen> fails { gaiap.Refused } {
+    let out: Vec<Seen> = []
+    let all: i64 = 0
+    for at in 0..j.entries.len() {
+        let entry = j.entries[at]
+        if !j.visible(entry, period.to, period.known)? { continue }
+        for m in entry.moves {
+            if j.text(j.cell_at(m.from).unit) == "clock" { continue }
+            if m.amount > LIMIT - all { fail gaiap.refuse("${j.text(entry.id)}: all amounts up to here together need more than 60 bits") }
+            all += m.amount
+        }
+        out.push(Seen { at: entry.effective ?? 0, entry: at })
+    }
+    out.sort_by_key({ one => one.at })
+    out
+}
+
+priv fn turned(first: u64, p: gaiap.policy.Policy) -> Vec<Flow> {
+    let (from, to) = (p.period.from, p.period.to)
+    let span = std.num.max(if p.turn is .Some(turn) { turn.to_u64() } else { to - from }, 1)
+    let past = if to > first { (to - first) / span } else { 0 }
+    let count = std.num.clamp(past, 1, MOST)
+    let out: Vec<Flow> = []
+    for at in 0..count {
+        let end = to - span * (count - 1 - at)
+        out.push(Flow.new(if end > span { end - span } else { 0 }, end))
+    }
+    out
+}
+
+priv fn Past.turn(own: Past, at: u64) -> Option<u64> {
+    for turn in 0..own.flows.len() { if own.flows[turn].from < at && at <= own.flows[turn].to { return .Some(turn) } }
+    .None
+}
+
+priv fn face(j: gaiap.ledger.Journal, at: u64) -> Face {
+    let cell = j.cells[at]
+    let account = j.text(cell.account)
+    let unit = j.text(cell.unit)
+    let class = j.classes[at]
+    let kind = match unit {
+        "cr" => Unit.Credits,
+        "ms" => Unit.Time,
+        "count" => Unit.Marks,
+        _ => if unit.starts_with("item:") { Unit.Items } else if unit.starts_with("metric:") { Unit.Metric } else { Unit.Other },
+    }
+    Face {
+        side: side(gaiap.ledger.CHART[class]),
+        role: role(gaiap.ledger.CHART[class].code, account),
+        element: gaiap.ledger.CHART[class].element,
+        unit: kind,
+        what: known(j, gaiap.ledger.after(unit)),
+        name: known(j, name(account)),
+        at: cell.at,
+        building: account.starts_with("asset:plant:building"),
+        begun: account.starts_with("asset:wip:"),
+        gain: account == "revenue:gain",
+        shared: account == "out:given:distributed",
+    }
+}
+
+priv fn side(class: gaiap.ledger.Class) -> Side {
+    match class.code {
+        "asset:cash" | "asset:restricted" => .Purse,
+        "asset:receivable" | "asset:advance" | "asset:lent" | "asset:right" => .Claim,
+        "asset:stock" | "asset:wip" => .Stock,
+        "asset:plant" => .Gear,
+        "liability:borrowed" | "equity:contributed" => .Outside,
+        "equity:opening" => .Opening,
+        "equity:distributed" => .Owners,
+        "equity:unidentified" => .Gap,
+        _ => match class.element {
+            .Liability => .Debt,
+            .Revenue => if class.repeats { .Income } else { .Luck },
+            .Expense => if class.repeats { .Cost } else { .Harm },
+            _ => .Beside,
+        },
+    }
+}
+
+priv fn role(code: str, account: view str) -> Role {
+    match code {
+        "asset:restricted" => .Restricted,
+        "asset:stock" => .Stock,
+        "asset:plant" => .Plant,
+        "held:service" => .Service,
+        "held:free" => .Free,
+        "held:transit" | "held:away" => .Away,
+        "in:opening" => .Opening,
+        "in:bought" => .Bought,
+        "in:given" => .Given,
+        "in:found" => .Found,
+        "out:sold" => .Sold,
+        "out:used" => .Used,
+        "out:spent" => .Spent,
+        "out:missing" => .Missing,
+        "out:lost" => .Lost,
+        "out:given" => .Gift,
+        "time:work" | "time:travel" => .Working,
+        "outcome:achieved" => .Achieved,
+        _ => match account.to_owned() {
+            "memo:open:run" => .Run,
+            "memo:open:busy" => .Busy,
+            "memo:open:build" => .Build,
+            _ => .Other,
+        },
+    }
+}
+
+priv fn name(account: view str) -> view str {
+    let rest = gaiap.ledger.after(account)
+    let line = head(rest)
+    let detail = head(gaiap.ledger.after(rest))
+    if account.starts_with("asset:stock") && line == "stock" { return "goods" }
+    if account.starts_with("asset:wip") && line == "wip" { return if detail.is_empty() { "work" } else if account.starts_with("asset:wip:fee:toll") { "toll" } else { detail } }
+    if line == "fee" { return if detail == "toll" { "toll" } else { "fee" } }
+    if line == "unidentified" { detail } else { line }
+}
+
+priv fn head(text: view str) -> view str {
+    for at in 0..text.len() { if text.byte(at) == ':' { return text[..at] } }
+    text
+}
+
+priv fn Past.begin(mut own: Past, turns: u64) {
+    while own.begun < turns {
+        if own.begun > 0 { own.end(own.begun - 1) }
+        for (lot, open) in own.open.entries() { if open > 0 { let _ = own.flows[own.begun].busy.insert(lot) } }
+        own.begun += 1
+    }
+}
+
+priv fn Past.end(mut own: Past, turn: u64) {
+    own.flows[turn].shelf = own.free.clone()
+    own.flows[turn].aside = own.aside
+}
+
+priv fn Past.clear(mut own: Past, at: u64) {
+    for i in 0..own.j.entries[at].moves.len() {
+        let m = own.j.entries[at].moves[i]
+        if m.clears.is_none() || own.faces[m.from.to_u64()].side != .Gap && own.faces[m.to.to_u64()].side != .Gap { continue }
+        let .Some(begun) = own.settled(m.clears) else { continue }
+        if own.turn(begun) is .Some(turn) { own.flows[turn].gaps -= m.amount }
+    }
+}
+
+priv fn Past.settled(own: Past, clears: gaiap.ledger.Sym) -> Option<u64> {
+    if own.effective(clears) is .Some(time) { return .Some(time) }
+    let text = own.text(clears)
+    let back = text.len()
+    while back > 0 {
+        back -= 1
+        if text.byte(back) == ':' { return own.effective(own.find(text[..back])) }
+    }
+    .None
+}
+
+priv fn Past.effective(own: Past, id: gaiap.ledger.Sym) -> Option<u64> {
+    let .Some(entry) = own.j.find(id) else { return .None }
+    entry.effective
+}
+
+priv fn Past.enter(mut own: Past, at: u64, turn: Option<u64>) {
+    let purpose = own.j.entries[at].at.purpose
+    let moves: Vec<gaiap.ledger.Move> = own.j.entries[at].moves.clone()
+    own.deed = own.meant(own.j.entries[at].id, moves)
+    let trip = own.opened(moves, .Run)
+    let ship = own.opened(moves, .Busy)
+    if trip is .Some(run) { if ship is .Some(lot) { own.flown.insert(run, lot) } }
+    for m in moves {
+        let from = own.faces[m.from.to_u64()]
+        let to = own.faces[m.to.to_u64()]
+        if to.side == .Gear && !purpose.is_none() { let _ = own.aims.ensure(to.at.lot, purpose) }
+        match from.unit {
+            .Credits => own.credits(m, from, to, turn),
+            .Time => own.hours(m, from, to, turn),
+            .Marks => own.marks(m, from, to, turn),
+            .Items => own.units(m, from, to, turn),
+            .Metric => own.reach(m, from, to, turn),
+            .Other => {}
+        }
+    }
+}
+
+priv fn Past.opened(own: Past, moves: [gaiap.ledger.Move], role: Role) -> Option<gaiap.ledger.Sym> {
+    for m in moves {
+        let to = own.faces[m.to.to_u64()]
+        if to.role == role { return .Some(to.at.lot) }
+    }
+    .None
+}
+
+priv fn Past.meant(own: Past, id: gaiap.ledger.Sym, moves: [gaiap.ledger.Move]) -> Deed {
+    let (bought, sold) = (false, false)
+    let out = Deed { id }
+    for m in moves {
+        for (at, to) in [(m.from, m.to), (m.to, m.from)] {
+            let one = own.faces[at.to_u64()]
+            let other = own.faces[to.to_u64()]
+            let holds = other.element == .Held
+            bought = bought || one.role == .Bought && holds
+            sold = sold || one.role == .Sold && holds
+            let gives = one.side == .Income || one.side == .Luck || one.side == .Outside
+            out.valued = out.valued || gives && (other.side == .Stock || other.side == .Gear)
+            out.apart = out.apart || one.role == .Service && other.element == .Out
+            out.shared = out.shared || one.shared && other.role != .Service
+        }
+    }
+    out.swap = bought && sold
+    if !out.swap { return out }
+    for m in moves {
+        for at in [m.from, m.to] {
+            let face = own.faces[at.to_u64()]
+            if face.role == .Service {
+                out.ship = face.at.lot
+                return out
+            }
+        }
+    }
+    out
+}
+
+priv fn Past.hours(mut own: Past, m: gaiap.ledger.Move, from: Face, to: Face, turn: Option<u64>) {
+    for (face, amount) in [(from, -m.amount), (to, m.amount)] {
+        if face.role != .Working || face.at.lot.is_none() { continue }
+        let _ = own.marked.insert(face.at.lot)
+        if turn is .Some(at) { counted(mut own.flows[at].hours, face.at.lot, amount) }
+    }
+}
+
+priv fn Past.marks(mut own: Past, m: gaiap.ledger.Move, from: Face, to: Face, turn: Option<u64>) {
+    for (face, amount) in [(from, -m.amount), (to, m.amount)] {
+        if face.role != .Busy { continue }
+        let _ = own.marked.insert(face.at.lot)
+        counted(mut own.open, face.at.lot, amount)
+        if turn is .Some(at) { let _ = own.flows[at].busy.insert(face.at.lot) }
+    }
+}
+
+priv fn Past.reach(mut own: Past, m: gaiap.ledger.Move, from: Face, to: Face, turn: Option<u64>) {
+    let .Some(at) = turn else { return }
+    for (face, amount) in [(from, -m.amount), (to, m.amount)] {
+        if face.role == .Achieved { counted(mut own.flows[at].reached, Reach { purpose: face.at.purpose, metric: face.what }, amount) }
+    }
+}
+
+priv fn Past.hold(mut own: Past, spot: Spot, turn: Option<u64>, units: i64, amount: i64) {
+    let held = own.held.lookup(spot) ?? Deal {}
+    if turn is .Some(at) {
+        let pool = own.flows[at].pools.lookup(spot) ?? held
+        own.flows[at].pools.insert(spot, pool.plus(std.num.max(units, 0), std.num.max(amount, 0)))
+    }
+    own.held.insert(spot, held.plus(units, amount))
+}
+
+priv fn Side.is_thing(own: Side) -> bool { own == .Stock || own == .Gear || own == .Cost || own == .Harm || own == .Gap }
+
+priv fn Past.credits(mut own: Past, m: gaiap.ledger.Move, from: Face, to: Face, turn: Option<u64>) {
+    let x = m.amount
+    for (face, amount) in [(from, -x), (to, x)] {
+        if face.side == .Purse { own.cash += amount }
+        if face.role == .Restricted { own.aside += amount }
+        if face.role == .Stock || face.role == .Plant { own.hold(Spot { item: face.at.item, place: face.at.place }, turn, 0, amount) }
+    }
+    let .Some(at) = turn else { return }
+    let (a, b) = (from.side, to.side)
+    if a == .Opening || b == .Opening { return }
+    if (a == .Purse) != (b == .Purse) { own.flows[at].turnover += x }
+    if (a == .Gap || b == .Gap) && m.clears.is_none() { own.flows[at].gaps += x }
+    let shares = from.role == .Stock && b == .Owners || to.role == .Stock && a == .Owners
+    let inside = a.is_thing() && b.is_thing() || shares
+    for (face, amount) in [(from, -x), (to, x)] {
+        if face.begun {
+            own.flows[at].unfinished += amount
+            if !a.is_thing() && b.is_thing() && amount > 0 { own.charge(face.at.lot, x) }
+        }
+        if !face.at.purpose.is_none() && (face.side == .Income || face.side == .Cost) { counted(mut own.flows[at].results, face.at.purpose, -amount) }
+        if amount < 0 && face.building && (b == .Cost || b == .Harm) { counted(mut own.flows[at].wasted, face.at.lot, x) }
+        if inside { continue }
+        if face.side == .Gear {
+            let row = own.flows[at].add(face.at.item, face.at.lot, own.now)
+            if amount > 0 || !own.deed.apart && own.flows[at].added.values_view()[row].amount >= x {
+                own.flows[at].raise(row, amount)
+                continue
+            }
+        }
+        let kind = if face.gain && !face.at.lot.is_none() { Side.Gear } else { face.side }
+        own.term(at, kind, Line { name: face.name, item: face.at.item, place: face.at.place }, amount)
+    }
+}
+
+priv fn Past.term(mut own: Past, at: u64, side: Side, line: Line, x: i64) {
+    let bare = Line { name: line.name, item: NONE, place: NONE }
+    match side {
+        .Purse => { own.flows[at].purse += x }
+        .Claim => { own.flows[at].claims += x }
+        .Debt => { own.flows[at].debts += x }
+        .Stock | .Cost => own.flows[at].deal(own.words.goods, false, line, own.deed.id, 0, x),
+        .Income => own.flows[at].deal(own.words.goods, true, line, own.deed.id, 0, -x),
+        .Gear => dealt(mut own.flows[at].once, Line { name: own.words.sold, ..line }, 0, -x),
+        .Outside => dealt(mut own.flows[at].outside, bare, 0, -x),
+        .Owners => { own.flows[at].out += x }
+        .Harm | .Luck | .Gap => dealt(mut own.flows[at].once, bare, 0, -x),
+        .Opening | .Beside => {}
+    }
+}
+
+priv fn Past.batch(mut own: Past, lot: gaiap.ledger.Sym) -> u64 { own.batches.ensure(lot, Batch { ins: Map.new(), outs: Map.new() }) }
+
+priv fn Past.charge(mut own: Past, lot: gaiap.ledger.Sym, amount: i64) {
+    let at = own.batch(lot)
+    let rows = own.batches.values_view_mut()
+    rows[at].fees += amount
+}
+
+priv fn Past.took(mut own: Past, lot: gaiap.ledger.Sym, spot: Spot, units: i64) {
+    let at = own.batch(lot)
+    let rows = own.batches.values_view_mut()
+    counted(mut rows[at].ins, spot, units)
+}
+
+priv fn Past.gave(mut own: Past, lot: gaiap.ledger.Sym, spot: Spot, units: i64) {
+    let at = own.batch(lot)
+    let rows = own.batches.values_view_mut()
+    counted(mut rows[at].outs, spot, units)
+}
+
+priv fn Past.serve(mut own: Past, lot: gaiap.ledger.Sym, spot: Spot, units: i64) {
+    let _ = own.gear.ensure(lot, spot.item)
+    if units > 0 { own.home.insert(lot, spot.place) }
+    let there = (own.there.lookup(lot) ?? 0) + units
+    own.there.insert(lot, there)
+    if there > 0 { let _ = own.ended.remove(lot) } else { own.ended.insert(lot, own.now) }
+    if units > 0 { let _ = own.began.ensure(lot, own.now) }
+}
+
+priv fn Face.spot(own: Face) -> Spot { Spot { item: own.what, place: own.at.place } }
+
+priv fn Face.ship(own: Face) -> gaiap.ledger.Sym { if own.role == .Service { own.at.lot } else { NONE } }
+
+priv fn Past.units(mut own: Past, m: gaiap.ledger.Move, from: Face, to: Face, turn: Option<u64>) {
+    let x = m.amount
+    for (face, units) in [(from, -x), (to, x)] {
+        if face.element == .Held { own.hold(face.spot(), turn, units, 0) }
+        if face.role == .Service { own.serve(face.at.lot, face.spot(), units) }
+        if face.role == .Free { counted(mut own.free, face.spot(), units) }
+    }
+    match (from.element, to.element) {
+        (.Held, .Held) => own.moved(turn, from, to, x),
+        (.In, .Held) => own.came(turn, from, to, x),
+        (.Held, .In) => own.came(turn, to, from, -x),
+        (.Held, .Out) => own.went(turn, from, to, x),
+        (.Out, .Held) => own.went(turn, to, from, -x),
+        _ => {}
+    }
+}
+
+priv fn Past.moved(mut own: Past, turn: Option<u64>, from: Face, to: Face, x: i64) {
+    let (a, b) = (from.spot(), to.spot())
+    if to.role == .Service && from.role != .Service {
+        if turn is .Some(at) {
+            let _ = own.flows[at].add(a.item, to.at.lot, own.now)
+            own.flows[at].thing(.Fitted, to.at.lot, a, x)
+        }
+    }
+    if from.role == .Service || to.role == .Service || a == b { return }
+    let lot = if from.role == .Away && !from.at.lot.is_none() { from.at.lot } else { own.deed.id }
+    own.took(lot, a, x)
+    own.gave(lot, b, x)
+    let .Some(at) = turn else { return }
+    own.flows[at].done.insert(lot, true)
+    own.flows[at].takes(a, lot, x)
+    own.flows[at].thing(.Stock, NONE, a, -x)
+    own.flows[at].thing(.Stock, NONE, b, x)
+    if to.role != .Away { counted(mut own.flows[at].came, b, x) }
+}
+
+priv fn Past.came(mut own: Past, turn: Option<u64>, from: Face, to: Face, x: i64) {
+    let how = from.role
+    let spot = to.spot()
+    let ship = to.ship()
+    let deed = own.deed
+    let site = own.sites.contains(from.at.lot)
+    let serves = !ship.is_none()
+    let makes = how != .Opening && how != .Bought && how != .Given && how != .Found
+    if site && serves { own.became.insert(from.at.lot, ship) }
+    if how == .Opening && serves { own.began.insert(ship, 0) }
+    let work = from.at.lot.or(deed.id)
+    let batch = if how == .Bought && deed.swap { deed.id } else if makes && !deed.apart && !site { work } else { NONE }
+    if !batch.is_none() { own.gave(batch, spot, x) }
+    let .Some(at) = turn else { return }
+    if serves { let _ = own.flows[at].add(spot.item, ship, own.now) }
+    let kind = own.arrival(how, site, serves) ?? return
+    if kind == .Stock && !makes && !deed.swap { own.flows[at].deal(own.words.goods, false, Line { name: own.words.goods, item: spot.item, place: spot.place }, deed.id, x, 0) }
+    if makes && kind != .Apart {
+        counted(mut own.flows[at].made, spot.item, x)
+        counted(mut own.flows[at].came, spot, x)
+        own.flows[at].done.insert(work, true)
+    }
+    own.flows[at].thing(kind, ship, spot, x)
+}
+
+priv fn Past.arrival(own: Past, how: Role, site: bool, serves: bool) -> Option<Change> {
+    if how == .Opening { return .None }
+    if how == .Found { return .Some(.Found) }
+    if how == .Given && !own.deed.valued { return .Some(.Given) }
+    if (how == .Bought || how == .Given) && serves { return .None }
+    if own.deed.apart { return .Some(.Apart) }
+    if site && serves { return .None }
+    .Some(if serves { .Raised } else { .Stock })
+}
+
+priv fn Past.went(mut own: Past, turn: Option<u64>, from: Face, to: Face, x: i64) {
+    let how = to.role
+    let spot = from.spot()
+    let ship = from.ship()
+    let deed = own.deed
+    let site = own.sites.contains(to.at.lot)
+    let serves = !ship.is_none()
+    let eaten = !serves && !site && (how == .Used || how == .Spent)
+    let swap = !serves && deed.swap && how == .Sold
+    let batch = if swap { deed.id } else if eaten { to.at.lot } else { NONE }
+    if !batch.is_none() { own.took(batch, spot, x) }
+    let .Some(at) = turn else { return }
+    if eaten { counted(mut own.flows[at].used, spot.item, x) }
+    if eaten || swap { own.flows[at].takes(spot, batch, x) }
+    if how == .Missing {
+        own.flows[at].thing(.Missing, ship, spot, x)
+    } else if how == .Lost {
+        own.flows[at].thing(.Lost, ship, spot, x)
+    } else if how == .Gift && deed.shared {
+        own.flows[at].thing(.Shared, ship, spot, x)
+    } else if !serves {
+        let built = if site { to.at.lot } else if swap { deed.ship } else { NONE }
+        if site || !built.is_none() { own.flows[at].thing(.Built, built, spot, x) } else { own.flows[at].thing(.Stock, NONE, spot, -x) }
+    }
+    if how == .Sold && !serves && !swap { own.flows[at].deal(own.words.goods, true, Line { name: own.words.goods, item: spot.item, place: spot.place }, deed.id, x, 0) }
+}

@@ -1,0 +1,184 @@
+namespace gaiap.close
+
+pub const ALL: u64 = 0xffff_ffff_ffff_ffff
+pub const NONE: gaiap.ledger.Sym = gaiap.ledger.NONE
+
+pub struct Frame {
+    pub j: gaiap.ledger.Journal,
+    pub p: gaiap.policy.Policy,
+    pub refs: u64,
+    pub rows: u64,
+    pub sorted: Vec<u64>,
+    pub parts: Vec<gaiap.ledger.Sym>,
+    pub items: Vec<bool>,
+    priv order: Vec<u64>,
+    priv heads: Vec<u64>,
+    priv kinds: Map<gaiap.ledger.Sym, str>,
+}
+
+@derive(Copy, Eq)
+pub enum Stage { Hidden, Undated, Before, During }
+
+@derive(Copy, Eq)
+enum Book { Money, Goods, Custody, Time, Operator, Results, Register }
+
+@derive(Eq, Ord)
+struct InTime { effective: Option<u64>, admitted: Option<u64>, id: gaiap.ledger.Sym, at: u64 }
+
+@derive(Eq, Ord)
+struct InOrder { class: u64, cell: gaiap.ledger.Cell, at: u64 }
+
+@derive(Copy)
+pub struct End { pub cell: u64, pub delta: i64 }
+
+pub fn frame(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, refs: u64, rows: u64) -> Frame fails { gaiap.Refused } {
+    apart(journal)?
+    let j = journal.ordered(names(p))
+    let sorted = [InOrder { class: j.classes[at], cell: j.cells[at], at } for at in 0..j.cells.len()]
+    sorted.sort()
+    let order = [InTime { effective: j.entries[at].effective, admitted: j.entries[at].admitted, id: j.entries[at].id, at } for at in 0..j.entries.len()]
+    order.sort()
+    let kinds: Map<gaiap.ledger.Sym, str> = Map.new()
+    for party in p.parties { kinds.insert(j.names.find(party.id) ?? NONE, party.kind.clone()) }
+    let parts: Vec<gaiap.ledger.Sym> = [j.names.find(gaiap.ledger.after(j.text(cell.unit))) ?? NONE for cell in j.cells]
+    let items: Vec<bool> = [j.text(cell.unit).starts_with("item:") for cell in j.cells]
+    Frame { refs, rows, sorted: [one.at for one in sorted], order: [one.at for one in order], heads: heads(), kinds, parts, items, j, p }
+}
+
+pub fn names(p: gaiap.policy.Policy) -> Vec<str> {
+    let out: Vec<str> = ["credits"]
+    for own in p.purposes {
+        out.push(own.id.clone())
+        if own.parent is .Some(parent) { out.push(parent.clone()) }
+        for goal in own.goals { out.push(goal.metric.clone()) }
+        for revision in own.revisions { out.push(revision.officer.clone()) }
+    }
+    for own in p.places {
+        out.push(own.id.clone())
+        out.push(last(own.id).to_owned())
+        if own.parent is .Some(parent) { out.push(parent.clone()) }
+    }
+    for own in p.parties { out.push(own.id.clone()) }
+    out
+}
+
+priv fn last(text: view str) -> view str {
+    let at = text.len()
+    while at > 0 && text.byte(at - 1) != ':' { at -= 1 }
+    text[at..]
+}
+
+priv fn heads() -> Vec<u64> {
+    let out: Vec<u64> = []
+    for at in 0..gaiap.ledger.CHART.len() {
+        let first = at
+        for other in 0..at {
+            if gaiap.ledger.CHART[other].element == gaiap.ledger.CHART[at].element && gaiap.ledger.CHART[other].line == gaiap.ledger.CHART[at].line {
+                first = other
+                break
+            }
+        }
+        out.push(first)
+    }
+    out
+}
+
+pub fn Frame.len(own: Frame) -> u64 { own.order.len() }
+
+pub fn Frame.entry(own: Frame, at: u64) -> view gaiap.ledger.Entry { own.j.entries[own.order[at]] }
+
+pub fn Frame.id(own: Frame, at: u64) -> gaiap.ledger.Sym { own.entry(at).id }
+
+pub fn Frame.ends(own: Frame, at: u64) -> Vec<End> {
+    let out: Vec<End> = []
+    for m in own.entry(at).moves {
+        out.push(End { cell: m.from.to_u64(), delta: -m.amount })
+        out.push(End { cell: m.to.to_u64(), delta: m.amount })
+    }
+    out
+}
+
+pub fn Frame.cells(own: Frame) -> u64 { own.j.cells.len() }
+
+pub fn Frame.at(own: Frame, cell: u64) -> gaiap.ledger.Dims { own.j.cells[cell].at }
+
+pub fn Frame.actor(own: Frame, at: u64) -> gaiap.ledger.Sym { own.entry(at).at.actor }
+
+pub fn Frame.unit(own: Frame, cell: u64) -> view str { own.text(own.j.cells[cell].unit) }
+
+pub fn Frame.in_credits(own: Frame, cell: u64) -> bool { own.unit(cell) == "cr" }
+
+pub fn Frame.account(own: Frame, cell: u64) -> view str { own.text(own.j.cells[cell].account) }
+
+pub fn Frame.element(own: Frame, cell: u64) -> gaiap.ledger.Element { gaiap.ledger.CHART[own.j.classes[cell]].element }
+
+pub fn Frame.line(own: Frame, cell: u64) -> str { gaiap.ledger.CHART[own.j.classes[cell]].line.clone() }
+
+pub fn Frame.code(own: Frame, cell: u64) -> str { gaiap.ledger.CHART[own.j.classes[cell]].code.clone() }
+
+pub fn Frame.repeats(own: Frame, cell: u64) -> bool { gaiap.ledger.CHART[own.j.classes[cell]].repeats }
+
+pub fn Frame.activity(own: Frame, cell: u64) -> gaiap.ledger.Activity { gaiap.ledger.CHART[own.j.classes[cell]].activity }
+
+pub fn Frame.head(own: Frame, cell: u64) -> u64 { own.heads[own.j.classes[cell]] }
+
+pub fn Frame.text(own: Frame, sym: gaiap.ledger.Sym) -> view str { own.j.names.text(sym) }
+
+pub fn Frame.find(own: Frame, text: str) -> gaiap.ledger.Sym { own.j.names.find(text) ?? NONE }
+
+pub fn Frame.item(own: Frame, cell: u64) -> Option<gaiap.ledger.Sym> { if own.items[cell] { .Some(own.parts[cell]) } else { .None } }
+
+pub fn Frame.own(own: Frame, cell: u64) -> bool {
+    let line = own.line(cell)
+    line == "cash" || line == "restricted"
+}
+
+pub fn Frame.kind(own: Frame, party: gaiap.ledger.Sym) -> str { own.kinds.lookup(party) ?? "unknown" }
+
+pub fn Frame.keeper(own: Frame, place: gaiap.ledger.Sym) -> Option<gaiap.ledger.Sym> {
+    let .Some(name) = own.j.names.find(last(own.text(place))) else { return .None }
+    if own.kinds.contains(name) { .Some(name) } else { .None }
+}
+
+pub fn Frame.circle(own: Frame, cell: u64) -> bool {
+    let kind = own.kind(own.at(cell).party)
+    kind == "self" || kind == "member" || kind == "related"
+}
+
+pub fn money(element: gaiap.ledger.Element) -> bool { book(element) == .Money }
+
+pub fn earning(element: gaiap.ledger.Element) -> bool { element == .Revenue || element == .Expense }
+
+pub fn natural(element: gaiap.ledger.Element, balance: i64) -> i64 {
+    match element {
+        .Liability | .Equity | .Revenue | .In => -balance,
+        _ => balance,
+    }
+}
+
+pub fn stage(entry: gaiap.ledger.Entry, period: gaiap.policy.Period) -> Stage {
+    if (entry.admitted ?? 0) > period.known || (entry.effective ?? 0) > period.to { return .Hidden }
+    let .Some(time) = entry.effective else { return .Undated }
+    if entry.admitted.is_none() { .Undated } else if time <= period.from { .Before } else { .During }
+}
+
+priv fn book(element: gaiap.ledger.Element) -> Book {
+    match element {
+        .Asset | .Liability | .Equity | .Revenue | .Expense => .Money,
+        .Held | .In | .Out => .Goods,
+        .Custody => .Custody,
+        .Time => .Time,
+        .Operator => .Operator,
+        .Outcome => .Results,
+        .Register => .Register,
+    }
+}
+
+priv fn apart(j: gaiap.ledger.Journal) fails { gaiap.Refused } {
+    for entry in j.entries {
+        for m in entry.moves {
+            if book(j.element(m.from)) == book(j.element(m.to)) { continue }
+            fail gaiap.refuse("${j.text(entry.id)}: nothing can move from ${j.text(j.cell_at(m.from).account)} to ${j.text(j.cell_at(m.to).account)}, they are separate books")
+        }
+    }
+}

@@ -1,0 +1,20 @@
+namespace gaiap.attest
+
+const USAGE: str = "Use one of\n  verify JOURNAL POLICY BEFORE/ AFTER/ [--brief]\n  verify JOURNAL POLICY"
+
+pub struct Asks { pub paths: Vec<str> = [], pub brief: bool = false }
+
+pub fn asks(args: [str]) -> Asks fails { gaiap.Refused } {
+    let out = Asks {}
+    for at in 0..args.len() {
+        if at + 1 == args.len() && args[at] == "--brief" { out.brief = true } else if args[at].starts_with("--") { fail gaiap.refuse(USAGE) } else { out.paths.push(args[at].clone()) }
+    }
+    if out.paths.len() != 4 && (out.paths.len() != 2 || out.brief) { fail gaiap.refuse(USAGE) }
+    out
+}
+
+pub fn folder(path: str) -> str {
+    let end = path.len()
+    while end > 0 && path.byte(end - 1) == '/' { end -= 1 }
+    path[0..end].clone()
+}

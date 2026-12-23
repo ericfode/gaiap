@@ -134,6 +134,18 @@ class Wheel(unittest.TestCase):
             self.assertEqual([COLUMNS[name](turn) for turn in turns], [COLUMNS[name](turn) for turn in self.pages["weeks"]["turns"]])
         self.assertEqual(page(3)["loops"], [loop("ore", 400, 400, 10000, before="5000")])
 
+    def test_a_new_bid_does_not_hide_an_old_ask(self):
+        for name, build in CASES.items():
+            events, policy = books(build())
+            ends = [turn["toMs"] for turn in self.pages[name]["turns"]]
+            asks = [quote for quote in policy["quotes"] if quote["side"] == "ask" and quote["atMs"] == ends[-1]]
+            sold = {(row["item"], row["place"]) for turn in self.pages[name]["turns"] for row in turn["received"]["rows"]}
+            bids = [{**quote, "side": "bid", "price": "1", "depth": "1", "atMs": end} for quote in asks if (quote["item"], quote["place"]) not in sold for end in ends]
+            plain, more = (self.page("asks", events, {**policy, "quotes": asks + quotes})["turns"] for quotes in ([], bids))
+            for column in COLUMNS.keys() - {"holds", "reason"}:
+                with self.subTest(case=name, column=column):
+                    self.assertEqual([COLUMNS[column](turn) for turn in more], [COLUMNS[column](turn) for turn in plain])
+
     def test_random_weeks_agree_with_a_second_calculation(self):
         verdicts = set()
         for seed in range(ROUNDS):

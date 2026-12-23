@@ -1,0 +1,63 @@
+namespace gaiap.intake
+
+@derive(Copy)
+pub struct Flow {
+    pub unit: gaiap.ledger.Sym,
+    pub amount: i64,
+    pub from: Spot,
+    pub to: Spot,
+    pub word: Word = .Nothing,
+    pub settled: bool = false,
+    pub deal: u64 = 0,
+    pub job: gaiap.ledger.Sym = NONE,
+    pub left_early: bool = false,
+    pub came_early: bool = false,
+    pub sure: bool = false,
+}
+
+pub fn came(unit: gaiap.ledger.Sym, amount: i64, to: Spot, word: Word) -> Flow { Flow { unit, amount, from: CAUSE, to, word } }
+
+pub fn went(unit: gaiap.ledger.Sym, amount: i64, from: Spot, word: Word) -> Flow { Flow { unit, amount, from, to: CAUSE, word } }
+
+pub fn moved(unit: gaiap.ledger.Sym, amount: i64, from: Spot, to: Spot) -> Flow { Flow { unit, amount, from, to } }
+
+pub fn carve(mut flows: Vec<Flow>, most: i64, wanted: Flow -> bool) -> Vec<Flow> {
+    let left = most
+    let out: Vec<Flow> = []
+    for at in 0..flows.len() {
+        let flow = flows[at]
+        let part = std.num.min(flow.amount, left)
+        if part <= 0 || !wanted(flow) { continue }
+        flows[at].amount -= part
+        left -= part
+        out.push(Flow { amount: part, ..flow })
+    }
+    flows.retain({ flow => flow.amount != 0 })
+    out
+}
+
+pub fn pick(mut flows: Vec<Flow>, wanted: Flow -> bool) -> Vec<Flow> { carve(mut flows, std.i64.MAX, wanted) }
+
+pub fn sum(flows: [Flow], wanted: Flow -> bool) -> i64 {
+    let all: i64 = 0
+    for flow in flows { if wanted(flow) { all += flow.amount } }
+    all
+}
+
+pub fn total(flows: [Flow]) -> i64 { sum(flows, { _ => true }) }
+
+pub fn Flow.comes(own: Flow) -> bool { own.from.kind == .Cause }
+
+pub fn Flow.goes(own: Flow) -> bool { own.to.kind == .Cause }
+
+pub fn Flow.own(own: Flow) -> Spot { if own.from.kind.ours() { own.from } else { own.to } }
+
+pub fn Flow.signed(own: Flow) -> i64 { if own.comes() { own.amount } else { -own.amount } }
+
+pub fn Flow.enters(own: Flow, spot: Spot, unit: gaiap.ledger.Sym) -> bool { own.to == spot && own.unit == unit }
+
+pub fn Flow.leaves(own: Flow, spot: Spot, unit: gaiap.ledger.Sym) -> bool { own.from == spot && own.unit == unit }
+
+pub fn Flow.meant_for(own: Flow, job: gaiap.ledger.Sym) -> bool { own.job == job || own.job.is_none() }
+
+pub fn Flow.is_trade(own: Flow) -> bool { own.word is .Buy | .Sell }
