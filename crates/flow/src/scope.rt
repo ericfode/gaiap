@@ -139,7 +139,6 @@ impl<'a> Scope<'a> {
             let root = &journal.entries[first as usize];
             if loose.contains(&first) { undated.push(root.id); continue; }
             let Some(time) = root.effective else { continue };
-            if chain[0] != first { continue; }
             timed.push((time, first));
             if chain.len() == 1 { continue; }
             chain.sort_by_key(|at| journal.entries[*at as usize].revision);

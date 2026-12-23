@@ -2,7 +2,7 @@
 
 import json
 
-HOUR, DAY = 3_600_000, 86_400_000
+HOUR = 3_600_000
 DIMS = ("place", "item", "lot", "purpose", "actor", "party")
 KINDS = ("observed", "agreed", "allocated", "estimated", "asserted", "unexplained")
 PLACES = (("quarry", "mine"), ("foundry", "refinery"), ("aurora", "station"), ("borealis", "station"), ("treasury", "account"))

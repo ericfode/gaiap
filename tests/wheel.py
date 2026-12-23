@@ -8,12 +8,12 @@ import sys
 import tempfile
 import unittest
 
-from wheel_cases import CASES, CR, EXPECTED, HOLDS, LOOPS, LOTS, MISSING, ONCE, PUT, TARGETS, WEEK, held, loop
+from wheel_cases import CASES, CR, Case, EXPECTED, HOLDS, LOOPS, LOTS, MISSING, ONCE, PUT, TARGETS, WEEK, held, loop
 from wheel_random import Story
 
 PROGRAM = Path(sys.argv.pop(1)).resolve()
 PLATES, DOCUMENT = (Path(__file__).resolve().parents[1] / path for path in ("examples/plates", "docs/wheel.md"))
-HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 60
+HOUR, ROUNDS = 3_600_000, int(sys.argv.pop(1)) if sys.argv[1:] and sys.argv[1].isdigit() else 100
 
 books = lambda case, **more: (case.events, case.policy(**more))
 inside = lambda *path: lambda turn: reduce(lambda node, name: node and node[name], path, turn)
@@ -76,7 +76,7 @@ class Wheel(unittest.TestCase):
             self.adds_up(self.pages[name])
 
     def test_what_stands_beside_the_turns(self):
-        for expected, read in ((LOOPS, lambda page: page["loops"]), (LOTS, lambda page: page["lots"]), (TARGETS, lambda page: page["target"])):
+        for expected, read in ((LOOPS, lambda page: page["loops"]), (LOTS, lambda page: page["lots"]["rows"]), (TARGETS, lambda page: page["target"])):
             for name, rows in expected.items():
                 with self.subTest(case=name):
                     self.assertEqual(read(self.pages[name]), rows)
@@ -84,6 +84,17 @@ class Wheel(unittest.TestCase):
             for (name, number), rows in expected.items():
                 with self.subTest(case=name, turn=number):
                     self.assertEqual(read(self.pages[name]["turns"][number - 1]), rows)
+
+    def test_a_long_list_tells_what_it_leaves_out(self):
+        case = Case(1)
+        for price in range(1, 31):
+            case.ship(price + 1, each=price * CR)
+        case.close()
+        case.close()
+        page = self.page("long", *books(case))
+        self.adds_up(page)
+        for cut in (page["turns"][0]["putIn"], page["turns"][1]["idle"], page["lots"]):
+            self.assertEqual((cut["amount"], len(cut["rows"]), cut["rows"][0]["price"], cut["rest"]), ("46500", 25, "3000", {"count": "5", "amount": "1500"}))
 
     def test_the_document_tells_the_same(self):
         told = {cells[1].strip(" `"): [cell.strip() for cell in cells[2:-1]] for cells in (row.split("|") for row in reversed(DOCUMENT.read_text().splitlines()) if row.startswith("|"))}
@@ -134,7 +145,7 @@ class Wheel(unittest.TestCase):
                 for column in COLUMNS.keys() & told.keys():
                     with self.subTest(seed=seed, turn=number, column=column):
                         self.assertEqual(COLUMNS[column](turn), None if told[column] is None else str(told[column]))
-        self.assertTrue(ROUNDS < 60 or len(verdicts) == 7, verdicts)
+        self.assertTrue(ROUNDS < 100 or len(verdicts) == 7, verdicts)
 
     def test_the_same_books_give_the_same_bytes_and_other_words_an_error(self):
         words = [Path(self.home.name) / "weeks" / name for name in ("journal", "policy")]
@@ -145,21 +156,20 @@ class Wheel(unittest.TestCase):
         before, savings = None, 0
         for turn in page["turns"]:
             now = {name: int(read(turn)) for name, read in COLUMNS.items() if name not in ("verdict", "reason", "holds") and read(turn) is not None}
-            for name in LISTS:
-                self.assertEqual(now[name], sum(int(row["amount"]) for row in [*turn[name]["rows"], turn[name]["rest"] or {"amount": 0}]))
+            for name in (*LISTS, "putIn"):
+                self.assertEqual(int(turn[name]["amount"]), sum(int(row["amount"]) for row in [*turn[name]["rows"], turn[name]["rest"] or {"amount": 0}]))
             self.assertEqual(now["left"], now["received"] - now["paid"] + now["stock"] - now["lost"])
             self.assertEqual(now["left"] + now["once"] + now["outside"], now["put"] + now["out"] + now["kept"])
             self.assertEqual(now["kept"], sum(now[name] for name in KEPT))
             rows = [{name: int(row[name]) for name in ("price", "shelf", "replaces", "amount")} for row in turn["putIn"]["rows"]]
             self.assertTrue(all(row["amount"] == row["price"] - row["shelf"] - row["replaces"] >= 0 for row in rows))
-            self.assertEqual(now["put"], sum(row["amount"] for row in rows))
             own = min(now["put"], max(0, now["left"]))
             saved = min(now["put"] - own, max(0, savings))
             self.assertEqual((now["own"], now["saved"], now["pushed"]), (own, saved, now["put"] - own - saved))
             rest = savings + now["left"] - now["put"]
             savings = max(0, rest - max(0, now["out"])) if rest > 0 else rest
             self.assertEqual(now["unpaid"], max(0, -savings))
-            self.assertEqual(now["idle"], sum(int(row["price"]) for row in turn["idle"]))
+            self.assertEqual(now["idle"], int(turn["idle"]["amount"]))
             self.assertEqual(turn["trust"]["books"], "sound" if int(turn["trust"]["share"] or 0) <= int(turn["trust"]["limit"]) else "unsure")
             if before:
                 self.assertEqual(turn["fromMs"], before["toMs"])

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{Element, code};
 use ledger::model::{Basis, Dims, Journal, NONE, NOWHERE, Sym, require};
@@ -19,7 +20,7 @@ pub struct Step {
     pub basis: Basis,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lot {
     pub shell: usize,
     pub open: bool,
@@ -30,6 +31,21 @@ pub struct Lot {
     pub doubt: (u64, u64),
     pub since: u64,
     pub due: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Turn {
+    pub id: Sym,
+    pub old: Option<Lot>,
+    pub new: Lot,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Fact {
+    Cell(u32),
+    Lot(Sym),
+    Item(Sym),
+    Aside(Sym, Sym),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -65,8 +81,9 @@ pub struct Books {
     pub strict: bool,
     pub wait: Wait,
     pub steps: Vec<Step>,
-    pub saved: Vec<(Sym, Option<Lot>)>,
-    pub asked: BTreeSet<Sym>,
+    pub turns: Vec<Turn>,
+    facts: RefCell<Vec<Fact>>,
+    asked: BTreeSet<Sym>,
     sums: Vec<i128>,
     lots: BTreeMap<Sym, Lot>,
     cells: BTreeMap<Sym, Vec<u32>>,
@@ -76,8 +93,8 @@ pub struct Books {
 impl Books {
     pub fn new(mut j: Journal, group: BTreeSet<Sym>) -> Books {
         let cr = j.names.intern("cr");
-        Books { j, cr, group, at: NOWHERE, now: 0, basis: Basis::Observed, strict: true, wait: Wait::Other, steps: Vec::new(), saved: Vec::new(),
-            asked: BTreeSet::new(), sums: Vec::new(), lots: BTreeMap::new(), cells: BTreeMap::new(), shelves: BTreeMap::new() }
+        Books { j, cr, group, at: NOWHERE, now: 0, basis: Basis::Observed, strict: true, wait: Wait::Other, steps: Vec::new(), turns: Vec::new(),
+            facts: RefCell::new(Vec::new()), asked: BTreeSet::new(), sums: Vec::new(), lots: BTreeMap::new(), cells: BTreeMap::new(), shelves: BTreeMap::new() }
     }
 
     pub fn start(&mut self, at: Dims, now: u64, basis: Basis, strict: bool) {
@@ -88,20 +105,19 @@ impl Books {
         self.wait = Wait::Other;
     }
 
-    pub fn undo(&mut self, steps: &[Step], saved: &[(Sym, Option<Lot>)]) {
-        for step in steps {
-            self.sums[step.from as usize] += step.amount as i128;
-            self.sums[step.to as usize] -= step.amount as i128;
-        }
-        for (id, old) in saved.iter().rev() {
-            match old { Some(lot) => self.lots.insert(*id, *lot), None => self.lots.remove(id) };
-            self.ask(*id);
-        }
+    pub fn redo(&mut self, steps: &[Step], turns: &[Turn]) {
+        for step in steps { self.shift(step, 1); }
+        for turn in turns { self.keep(turn.id, Some(turn.new)); }
     }
 
-    pub fn room(&self) -> R<()> {
+    pub fn undo(&mut self, steps: &[Step], turns: &[Turn]) {
+        for step in steps { self.shift(step, -1); }
+        for turn in turns.iter().rev() { self.keep(turn.id, turn.old); }
+    }
+
+    pub fn room(&self, steps: &[Step]) -> R<()> {
         let full = |cell: &u32| self.sums[*cell as usize].unsigned_abs() > MOST;
-        match self.steps.iter().flat_map(|step| [step.from, step.to]).find(full) {
+        match steps.iter().flat_map(|step| [step.from, step.to]).find(full) {
             None => Ok(()),
             Some(cell) => Err(format!("{} would pass the largest number the books can keep", self.account(cell))),
         }
@@ -109,9 +125,14 @@ impl Books {
 
     pub fn step(&mut self, amount: u64, from: u32, to: u32, basis: Basis) {
         if amount == 0 || from == to { return; }
-        self.sums[from as usize] -= amount as i128;
-        self.sums[to as usize] += amount as i128;
-        self.steps.push(Step { amount, from, to, basis });
+        let step = Step { amount, from, to, basis };
+        self.shift(&step, 1);
+        self.steps.push(step);
+    }
+
+    fn shift(&mut self, step: &Step, sign: i128) {
+        self.sums[step.from as usize] -= sign * step.amount as i128;
+        self.sums[step.to as usize] += sign * step.amount as i128;
     }
 
     pub fn set(&mut self, cell: u32, now: u64) -> R<()> {
@@ -147,24 +168,62 @@ impl Books {
 
     pub fn dims(&self, cell: u32) -> Dims { self.j.cells[cell as usize].at }
 
-    pub fn has(&self, cell: u32) -> u64 { self.sums[cell as usize].clamp(0, u64::MAX as i128) as u64 }
+    pub fn has(&self, cell: u32) -> u64 {
+        self.note(self.fact(cell));
+        self.sums[cell as usize].clamp(0, u64::MAX as i128) as u64
+    }
 
-    pub fn owes(&self, cell: u32) -> u64 { (-self.sums[cell as usize]).clamp(0, u64::MAX as i128) as u64 }
-
-    pub fn overdrawn(&self, cell: u32) -> u64 { if self.j.element(cell) == Element::Asset { self.owes(cell) } else { self.has(cell) } }
+    pub fn overdrawn(&self, cell: u32) -> u64 {
+        let sum = match self.j.element(cell) { Element::Asset => -self.sums[cell as usize], Element::Liability => self.sums[cell as usize], _ => 0 };
+        sum.clamp(0, u64::MAX as i128) as u64
+    }
 
     pub fn fill(&self, own: Dims) -> Dims { own.or(self.at) }
 
-    pub fn lot(&self, id: Sym) -> Option<Lot> { self.lots.get(&id).copied() }
-
-    pub fn put(&mut self, id: Sym, lot: Lot) {
-        self.saved.push((id, self.lots.insert(id, lot)));
-        self.ask(id);
+    pub fn lot(&self, id: Sym) -> Option<Lot> {
+        self.note(Fact::Lot(id));
+        self.lots.get(&id).copied()
     }
 
-    fn ask(&mut self, id: Sym) {
-        let waits = self.lot(id).is_some_and(|lot| lot.open && lot.shell == UNRESOLVED);
-        if waits { self.asked.insert(id); } else { self.asked.remove(&id); }
+    pub fn put(&mut self, id: Sym, new: Lot) {
+        self.turns.push(Turn { id, old: self.lot(id), new });
+        self.keep(id, Some(new));
+    }
+
+    fn keep(&mut self, id: Sym, lot: Option<Lot>) {
+        match lot { Some(lot) => self.lots.insert(id, lot), None => self.lots.remove(&id) };
+        if lot.is_some_and(|lot| lot.open && lot.shell == UNRESOLVED) { self.asked.insert(id); } else { self.asked.remove(&id); }
+    }
+
+    pub fn asked(&self, place: Sym, unit: Sym) -> Vec<Sym> {
+        self.note(Fact::Aside(place, unit));
+        let here = |cell: &u32| (self.dims(*cell).place, self.j.cells[*cell as usize].unit) == (place, unit) && ["held:reserved", "asset:restricted"].contains(&self.code(*cell));
+        let keeps = |id: &Sym| self.cells.get(id).is_some_and(|cells| cells.iter().any(|cell| self.sums[*cell as usize] != 0 && here(cell)));
+        self.asked.iter().copied().filter(keeps).collect()
+    }
+
+    fn note(&self, fact: Fact) { self.facts.borrow_mut().push(fact); }
+
+    fn fact(&self, cell: u32) -> Fact {
+        let lot = self.dims(cell).lot;
+        if lot.is_none() { Fact::Cell(cell) } else { Fact::Lot(lot) }
+    }
+
+    pub fn noted(&mut self) -> Vec<Fact> {
+        let mut facts = self.facts.take();
+        facts.sort_unstable();
+        facts.dedup();
+        facts
+    }
+
+    pub fn told(&self, cell: u32) -> [Fact; 2] {
+        let (at, unit) = (self.dims(cell), self.j.cells[cell as usize].unit);
+        [self.fact(cell), if at.lot.is_none() { Fact::Item(at.item.or(unit)) } else { Fact::Aside(at.place, unit) }]
+    }
+
+    pub fn turned(&self, id: Sym) -> Vec<Fact> {
+        let cells = self.cells.get(&id).map(|cells| cells.as_slice()).unwrap_or(&[]);
+        cells.iter().flat_map(|cell| self.told(*cell)).chain([Fact::Lot(id)]).collect()
     }
 
     pub fn live(&mut self, id: Sym) -> R<Lot> {
@@ -217,6 +276,7 @@ impl Books {
     }
 
     pub fn of(&self, id: Sym, start: &str) -> Vec<u32> {
+        self.note(Fact::Lot(id));
         let cells = self.cells.get(&id).map(|cells| cells.as_slice()).unwrap_or(&[]);
         let mut out: Vec<u32> = cells.iter().copied().filter(|cell| self.sums[*cell as usize] != 0 && self.account(*cell).starts_with(start)).collect();
         if out.len() > 1 {
@@ -298,6 +358,7 @@ impl Books {
     }
 
     fn worth(&self, pool: &Pool, units: u64) -> R<Option<u64>> {
+        for key in [pool.item, self.j.cells[pool.units as usize].unit, self.j.cells[pool.blank as usize].unit] { self.note(Fact::Item(key)); }
         let shelves: Vec<Pool> = self.shelves.range((pool.item, 0)..=(pool.item, u32::MAX)).map(|row| *row.1).collect();
         for pools in [&[*pool][..], &shelves[..]] {
             let known: u64 = pools.iter().map(|pool| self.has(pool.units).saturating_sub(self.has(pool.blank))).sum();

@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
-use ledger::model::{Entry, Move, NONE, Sym};
-use wire::R;
+use ledger::model::{Entry, Move, Sym};
 use crate::refs::Sum;
 use crate::roles::{Spot, end};
 use crate::scope::{Kind, Scope};

@@ -150,7 +150,7 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | In every row | |
 |---|---|
 | `job` `item` `place` `party` `lot` | What it is about. A `lot` is one trip, craft, building, bill or ship |
-| `count` `entries` | How many entries are behind it, and up to 8 of the largest |
+| `count` `entries` | How many entries are behind it, and up to 8 of the largest. None are behind what was there before or is still here |
 | `units` `unpriced` `cost` | Units, how many of them have no known cost, and the cost of the others |
 
 | Part | One row for each | Fields |
@@ -175,7 +175,7 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | | | `used`: units that left the place in the period and did not come back, `by` which job most. One row tells it for all lots of a place |
 | `assets` | Ship, module, station or right | `id` `kind` `units` `cost`, with the modules in it. `trip` it is on, `workedMs`, `sinceMs`, `last` |
 | `origins` | Origin | `key`. `opening` (there before) + `added` (new) = all its `ends` |
-| `findings` | Question | `kind` `what` `amount` `unit` `sinceMs` `lots` `asks` |
+| `findings` | Question | `kind` `what` `amount` `unit` `sinceMs` `asks`. `lots`: how many ships, trips or bills, and the `names` of the largest |
 | `checks` | Sum | `id` `holds` `left` `right` |
 
 | A trail has | One row for each | Fields |
@@ -183,8 +183,8 @@ The [schema](../schema/flows-v1.schema.json) knows no other one. `null` means th
 | `asked` | | The question: `trace`, `origin`, `end`, `purpose` |
 | `entry` | | With `--trace`, the entry itself: `id` `kind` `atMs` `evidence` and its `moves`, each with the `account` on both sides and its `purpose` |
 | `starts` | Receipt | `key` of the origin, `amount`, `entry`, `atMs`, `evidence` |
-| `back` `ahead` | Step before, step after | `amount` `of` all that moved in this step, `from` and `to`: `name` `what` `place` `lot` |
-| `ends` | End | `amount` `of` all that ended in the same line, and what was `received` for all of that. `name` is the line of the books |
+| `back` `ahead` | Step before, step after | `amount` `of` all that moved the same way in this entry, `from` and `to`: `name` `what` `place` `lot` |
+| `ends` | End | `amount`, and `name`, the line of the books. If it was sold: `of` all of this good in the same sales, and what was `received` for all of it |
 
 | `end` | It is | `end` | It is |
 |---|---|---|---|

@@ -985,7 +985,14 @@
    {"item":"ammo","place":"quarry","units":"60","setAside":"0","underWay":"0","unpriced":"0","cost":"3000","gets":null,"brings":null,"from":[],"stillMs":"241980000","lastsMs":"1296000000","usedBy":"quarry-watch"},
    {"item":"filter","place":"aurora","units":"2","setAside":"0","underWay":"0","unpriced":"0","cost":"1000","gets":null,"brings":null,"from":[],"stillMs":"58380000","lastsMs":"172800000","usedBy":"guest-water"}
   ],
-  "rest":null
+  "rest":null,
+  "runsOut":{
+   "rows":[
+    {"item":"ore","place":"foundry","units":"0","start":"200","keep":null,"emptyMs":"0","usedBy":"make-plates","says":"No ore is left at Foundry. Smelt plates needs it."},
+    {"item":"filter","place":"aurora","units":"2","start":"12","keep":"2","emptyMs":"172800000","usedBy":"guest-water","says":"2 of 12 filters are left at Aurora, enough for 2 days at this pace. Water for guests needs them."}
+   ],
+   "rest":null
+  }
  },
  "stuck":{
   "ships":{"rows":[],"rest":null},
@@ -1096,10 +1103,11 @@
      "unpaid":"28967",
      "ready":"41000",
      "rows":[
+      {"lot":null,"item":"water","atMs":"1796271180000","price":"26000","shelf":"0","replaces":"0","amount":"26000","works":null},
       {"lot":"drone-1","item":"drone","atMs":"1796102100000","price":"10000","shelf":"0","replaces":"0","amount":"10000","works":null},
-      {"lot":"ship:scout-1","item":"scanner","atMs":"1796102400000","price":"5000","shelf":"0","replaces":"0","amount":"5000","works":true},
-      {"lot":null,"item":"water","atMs":"1796271180000","price":"26000","shelf":"0","replaces":"0","amount":"26000","works":null}
-     ]
+      {"lot":"ship:scout-1","item":"scanner","atMs":"1796102400000","price":"5000","shelf":"0","replaces":"0","amount":"5000","works":true}
+     ],
+     "rest":null
     },
     "paidOut":"0",
     "kept":{"amount":"9900","credits":"12700","claims":"-2000","debts":"6000","goods":"14000","toPutBack":"-20800"},
@@ -1109,7 +1117,7 @@
     "forecast":null,
     "holdsBack":{"by":"goods","side":"bid","item":"plate","place":"foundry","units":"30","each":"900","gets":null,"way":null,"ship":null,"idle":null},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"300"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    },
    {
@@ -1165,11 +1173,12 @@
      "unpaid":"69467",
      "ready":"10400",
      "rows":[
-      {"lot":null,"item":"fuel","atMs":"1796443980000","price":"21200","shelf":"0","replaces":"20800","amount":"400","works":null},
-      {"lot":"hull-1","item":null,"atMs":"1796378400000","price":"4500","shelf":"0","replaces":"0","amount":"4500","works":null},
       {"lot":"hull-1","item":null,"atMs":"1796378400000","price":"27000","shelf":"0","replaces":"0","amount":"27000","works":null},
-      {"lot":null,"item":"water","atMs":"1796443980000","price":"10000","shelf":"0","replaces":"0","amount":"10000","works":null}
-     ]
+      {"lot":null,"item":"water","atMs":"1796443980000","price":"10000","shelf":"0","replaces":"0","amount":"10000","works":null},
+      {"lot":"hull-1","item":null,"atMs":"1796378400000","price":"4500","shelf":"0","replaces":"0","amount":"4500","works":null},
+      {"lot":null,"item":"fuel","atMs":"1796443980000","price":"21200","shelf":"0","replaces":"20800","amount":"400","works":null}
+     ],
+     "rest":null
     },
     "paidOut":"0",
     "kept":{"amount":"6500","credits":"31700","claims":"0","debts":"-10000","goods":"-14000","toPutBack":"-1200"},
@@ -1179,7 +1188,7 @@
     "forecast":null,
     "holdsBack":{"by":"goods","side":"bid","item":"plate","place":"foundry","units":"40","each":"900","gets":null,"way":null,"ship":null,"idle":null},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"700"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    },
    {
@@ -1232,11 +1241,12 @@
      "unpaid":"310767",
      "ready":"64000",
      "rows":[
-      {"lot":null,"item":"lamp","atMs":"1796616780000","price":"5000","shelf":"0","replaces":"0","amount":"5000","works":null},
-      {"lot":null,"item":"plate","atMs":"1796616780000","price":"4000","shelf":"0","replaces":"4000","amount":"0","works":null},
       {"lot":"ship:scout-2","item":"scout","atMs":"1796558400000","price":"30000","shelf":"0","replaces":"0","amount":"30000","works":true},
-      {"lot":null,"item":"water","atMs":"1796616780000","price":"29000","shelf":"0","replaces":"0","amount":"29000","works":null}
-     ]
+      {"lot":null,"item":"water","atMs":"1796616780000","price":"29000","shelf":"0","replaces":"0","amount":"29000","works":null},
+      {"lot":null,"item":"lamp","atMs":"1796616780000","price":"5000","shelf":"0","replaces":"0","amount":"5000","works":null},
+      {"lot":null,"item":"plate","atMs":"1796616780000","price":"4000","shelf":"0","replaces":"4000","amount":"0","works":null}
+     ],
+     "rest":null
     },
     "paidOut":"0",
     "kept":{"amount":"-200300","credits":"-40100","claims":"-7000","debts":"0","goods":"0","toPutBack":"-153200"},
@@ -1246,7 +1256,7 @@
     "forecast":null,
     "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"158000"},{"leak":"fees","amount":"100"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    },
    {
@@ -1306,11 +1316,12 @@
      "ready":"38000",
      "rows":[
       {"lot":"ship:hauler-2","item":"hauler","atMs":"1796637600000","price":"180000","shelf":"0","replaces":"150000","amount":"30000","works":true},
+      {"lot":"tank-2","item":"tank","atMs":"1796634000000","price":"4000","shelf":"0","replaces":"0","amount":"4000","works":true},
+      {"lot":"tank-2","item":"tank","atMs":"1796634000000","price":"4000","shelf":"0","replaces":"0","amount":"4000","works":true},
       {"lot":null,"item":"ore","atMs":"1796789580000","price":"4000","shelf":"0","replaces":"4000","amount":"0","works":null},
-      {"lot":null,"item":"plate","atMs":"1796789580000","price":"4000","shelf":"0","replaces":"4000","amount":"0","works":null},
-      {"lot":"tank-2","item":"tank","atMs":"1796634000000","price":"4000","shelf":"0","replaces":"0","amount":"4000","works":null},
-      {"lot":"tank-2","item":"tank","atMs":"1796634000000","price":"4000","shelf":"0","replaces":"0","amount":"4000","works":null}
-     ]
+      {"lot":null,"item":"plate","atMs":"1796789580000","price":"4000","shelf":"0","replaces":"4000","amount":"0","works":null}
+     ],
+     "rest":null
     },
     "paidOut":"0",
     "kept":{"amount":"-11200","credits":"-35000","claims":"0","debts":"-90000","goods":"0","toPutBack":"113800"},
@@ -1320,7 +1331,7 @@
     "forecast":null,
     "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"60","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"600"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"3100"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"unsure","gaps":"3100","share":"124","limit":"100"}
    },
    {
@@ -1361,7 +1372,7 @@
     "left":"-5200",
     "once":{"amount":"1000","rows":[{"line":"old-stock","item":null,"place":null,"units":null,"amount":"1000"}],"rest":null},
     "outside":{"amount":"0","rows":[],"rest":null},
-    "putIn":{"amount":"0","own":"0","saved":"0","pushed":"0","unpaid":"317267","ready":"0","rows":[{"lot":null,"item":"plate","atMs":"1796962380000","price":"8800","shelf":"0","replaces":"8800","amount":"0","works":null}]},
+    "putIn":{"amount":"0","own":"0","saved":"0","pushed":"0","unpaid":"317267","ready":"0","rows":[{"lot":null,"item":"plate","atMs":"1796962380000","price":"8800","shelf":"0","replaces":"8800","amount":"0","works":null}],"rest":null},
     "paidOut":"12000",
     "kept":{"amount":"-16200","credits":"44900","claims":"-3000","debts":"-7500","goods":"0","toPutBack":"-50600"},
     "hoursMs":"111600000",
@@ -1370,20 +1381,24 @@
     "forecast":null,
     "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"borealis","units":"50","each":"1000","gets":"480","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"3200"},{"leak":"tolls","amount":"400"},{"leak":"tax","amount":"4500"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    }
   ],
   "loops":[{"item":"ore","made":"200","used":"200","ratio":"10000","before":"10000","bought":"0","each":null,"back":null}],
   "target":{"title":"A second smelter","price":"300000","saved":"465200","refill":"0","missing":"0","turnsLeft":"0","projection":true},
-  "lots":[
-   {"lot":"drone-1","item":"drone","atMs":"1796102100000","price":"10000","replaces":"0","hoursMs":"0","more":"-192532"},
-   {"lot":"ship:scout-1","item":"scanner","atMs":"1796102400000","price":"5000","replaces":"0","hoursMs":"180000000","more":"-192532"},
-   {"lot":"ship:scout-2","item":"scout","atMs":"1796558400000","price":"30000","replaces":"0","hoursMs":"21600000","more":"386100"},
-   {"lot":"ship:hauler-2","item":"hauler","atMs":"1796637600000","price":"180000","replaces":"150000","hoursMs":"61200000","more":"-41900"},
-   {"lot":"tank-2","item":"tank","atMs":"1796742000000","price":"8000","replaces":"0","hoursMs":"0","more":"-41900"},
-   {"lot":"hull-1","item":null,"atMs":null,"price":"31500","replaces":"0","hoursMs":"0","more":null}
-  ]
+  "lots":{
+   "amount":"264500",
+   "rows":[
+    {"lot":"ship:hauler-2","item":"hauler","atMs":"1796637600000","price":"180000","replaces":"150000","hoursMs":"61200000","more":"-41900"},
+    {"lot":"hull-1","item":null,"atMs":null,"price":"31500","replaces":"0","hoursMs":"0","more":null},
+    {"lot":"ship:scout-2","item":"scout","atMs":"1796558400000","price":"30000","replaces":"0","hoursMs":"21600000","more":"386100"},
+    {"lot":"drone-1","item":"drone","atMs":"1796102100000","price":"10000","replaces":"0","hoursMs":"0","more":"-192532"},
+    {"lot":"tank-2","item":"tank","atMs":"1796742000000","price":"8000","replaces":"0","hoursMs":"0","more":"-41900"},
+    {"lot":"ship:scout-1","item":"scanner","atMs":"1796102400000","price":"5000","replaces":"0","hoursMs":"180000000","more":"-192532"}
+   ],
+   "rest":null
+  }
  },
  "ask":{
   "rows":[

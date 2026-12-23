@@ -22,10 +22,6 @@ class Job:
         self.aim, self.goal, self.lost_goods, self.pilots, self.books, self.kept = aim, None, defaultdict(int), set(), 0, 0
         self.received, self.spent, self.lost, self.hours, self.reached = (defaultdict(int) for _ in range(5))
 
-    @property
-    def lost_all(self):
-        return sum(self.lost.values())
-
 
 class World:
     def __init__(self, seed):
@@ -34,7 +30,7 @@ class World:
         self.jobs, self.ships, self.shelf = {}, {}, defaultdict(list)
         self.hands, self.bought = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])
         self.trips, self.sold, self.used, self.crafts, self.claims, self.bids, self.old = {}, defaultdict(lambda: [0, 0]), defaultdict(lambda: defaultdict(int)), {}, [], [], set()
-        self.cash, self.gap, self.aside, self.owns = 0, 0, 0, 0
+        self.cash, self.gap, self.aside, self.owns, self.eaten, self.began = 0, 0, 0, 0, defaultdict(lambda: defaultdict(int)), {}
         self.build()
         self.purse = sum(sum(job.spent.values()) for job in self.jobs.values()) + self.aside + self.few(20, 3_000) * 100
         self.quote()
@@ -113,7 +109,7 @@ class World:
             said = {"goods": [good(item, units)], "from": {"place": "foundry"}}
         self.tell(f"{trip}-go", hour, "begin", {"as": "run", "with": ship, **said}, **at)
         if self.shelf["fuel", "foundry"] and sum(row[1] for row in self.shelf["fuel", "foundry"]) >= fuel:
-            cost = self.take(job, "fuel", "foundry", fuel)
+            cost, self.eaten["fuel", "foundry"][job] = self.take(job, "fuel", "foundry", fuel), self.eaten["fuel", "foundry"][job] + fuel
             self.tell(f"{trip}-fuel", hour, "use", {"goods": [good("fuel", fuel)], "from": {"place": "foundry"}, "into": [into(trip, "fuel")]}, **at)
         else:
             cost = fuel * 500
@@ -128,8 +124,7 @@ class World:
             if sells:
                 own.lost_goods[item] += units
                 self.used[item, "foundry"][job] -= units
-            own.books -= cost + price + load
-            own.kept += load
+            own.books, own.kept = own.books - cost - price - load, own.kept + load
             self.tell(f"{trip}-end", home, "close", {"into": [line("kind")]}, **at)
         elif sells and not price:
             self.put(job, item, place, units, load + cost)
@@ -164,7 +159,7 @@ class World:
             return 0
         ore -= ore % 2
         name, at = f"smelt-{day}", {"lot": f"smelt-{day}", "place": "foundry", "purpose": "smelt", "actor": "clerk-smelt"}
-        cost, plates = self.take("smelt", "ore", "foundry", ore), ore // 2
+        cost, plates, self.eaten["ore", "foundry"]["smelt"] = self.take("smelt", "ore", "foundry", ore), ore // 2, self.eaten["ore", "foundry"]["smelt"] + ore
         self.jobs["smelt"].pilots.add("clerk-smelt")
         self.pay("smelt", "fees", fee * plates)
         self.tell(f"{name}-go", hour, "begin", {"as": "job", "goods": [good("ore", ore)], "makes": [good("plate", plates)], "recipe": "plate-from-ore"}, **at)
@@ -193,7 +188,10 @@ class World:
         if self.coin(0.5):
             self.put(SHARED, "relic", "borealis", old := self.few(5, 40), cost := old * self.few(100, 900))
             opening.append(good("relic", old, cost, place="borealis"))
-        self.old = set() if self.first else set(self.shelf)
+        if not store and self.coin():
+            self.put(SHARED, "fuel", "foundry", old := self.few(5, 60) * 10, cost := old * 500)
+            opening.append(good("fuel", old, cost, place="foundry"))
+        self.old, self.began = set() if self.first else set(self.shelf), {spot: rows[0][1] for spot, rows in self.shelf.items()}
         self.opened = {"balances": [], **({"goods": opening} if opening else {}), "plant": [asset(name, PRICES[row["kind"]], item=row["kind"], place="foundry") for name, row in self.ships.items()]}
         if self.coin(0.4):
             self.claims.append(self.few(2, 40) * 1_000)
@@ -281,8 +279,7 @@ class World:
             way("make-plate", ("plate", "foundry", 1), [("ore", "foundry", 2)], few(20, 150), None, 0)
         for place in ("aurora", "borealis"):
             if self.coin(0.8):
-                hours = few(4, 24)
-                units = 2 * few(3, 20)
+                hours, units = few(4, 24), 2 * few(3, 20)
                 way(f"carry-to-{place}", ("plate", place, units), [("plate", "foundry", units), ("fuel", "foundry", hours)], 0, roll.choice(sorted(PRICES)), hours)
         if self.coin():
             way("carry-relics", ("relic", "aurora", units := few(5, 40)), [("relic", "borealis", units), ("fuel", "foundry", hours := few(4, 24))], 0, roll.choice(sorted(PRICES)), hours)

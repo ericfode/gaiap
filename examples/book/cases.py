@@ -165,12 +165,12 @@ case("305", "305-waste", "A smelter makes 8 plates from ore for 48 cr and spoils
      ("begin", {"as": "job", "goods": [good("ore", 16)]}, {**FOUNDRY, "lot": "smelt-1", "purpose": "smelt"}),
      ("yield", {"used": [good("ore", 16)], "goods": [good("plate", 8)], "into": [line("waste", 6_00)], "final": True}, {**FOUNDRY, "lot": "smelt-1", "purpose": "smelt"}))
 
-case("305", "305-unpriced-input", "10 plates for 20 cr and 10 crystals, of which 3 have no cost, become 20 lamps in two halves", "The lamps cost 20 + 7 = 27, and 20 × 3 ÷ 10 = 6 of them are unpriced",
-     {"equity:opening": -27_00, "asset:stock": 27_00, "unpriced:lamp held:free": 6},
-     start(0, [good("plate", 10, 20_00, **FOUNDRY), good("crystal", 7, 7_00, **FOUNDRY)]),
-     ("open", {"goods": [good("crystal", 3)]}, FOUNDRY, {"t": 0}),
-     ("begin", {"as": "job", "goods": [good("plate", 10), good("crystal", 10)]}, {**FOUNDRY, "lot": "lamps-1", "purpose": "smelt"}),
-     ("yield", {"used": [good("plate", 10), good("crystal", 10)], "goods": [good("lamp", 10)], "left": "10"}, {**FOUNDRY, "lot": "lamps-1"}),
+case("305", "305-unpriced-input", "10 crystals, of which 3 have no cost, and 10 plates, of which 1 has none, become 20 lamps in two halves", "The lamps cost 7 + 18 = 25. The worst part counts: 20 × 3 ÷ 10 = 6 of them are unpriced",
+     {"equity:opening": -25_00, "asset:stock": 25_00, "unpriced:lamp held:free": 6},
+     start(0, [good("crystal", 7, 7_00, **FOUNDRY), good("plate", 9, 18_00, **FOUNDRY)]),
+     ("open", {"goods": [good("crystal", 3), good("plate", 1)]}, FOUNDRY, {"t": 0}),
+     ("begin", {"as": "job", "goods": [good("crystal", 10), good("plate", 10)]}, {**FOUNDRY, "lot": "lamps-1", "purpose": "smelt"}),
+     ("yield", {"used": [good("crystal", 10), good("plate", 10)], "goods": [good("lamp", 10)], "left": "10"}, {**FOUNDRY, "lot": "lamps-1"}),
      ("yield", {"goods": [good("lamp", 10)], "final": True}, {**FOUNDRY, "lot": "lamps-1"}))
 
 case("305", "305-cancelled", "A job took 10 ore for 10 cr and a fee of 2 cr. It has used 4 ore when it is cancelled", "6 ore for 6 cr come back. Waste 4 + 2 = 6",
@@ -181,10 +181,10 @@ case("305", "305-cancelled", "A job took 10 ore for 10 cr and a fee of 2 cr. It 
      ("use", {"goods": [good("ore", 4)], "from": {"lot": "smelt-1"}}, {**FOUNDRY, "lot": "smelt-1"}),
      ("close", {"to": FOUNDRY, "into": [line("waste")]}, {**FOUNDRY, "lot": "smelt-1", "purpose": "smelt"}))
 
-case("306", "306-write-down", "10 old plates cost 30 cr and will only bring 10. Then 5 are sold for 8 cr", "Written down 30 − 10 = 20. Profit 8 − 5 = 3",
-     {"equity:opening": -30_00, "asset:cash": 8_00, "asset:stock": 5_00, "expense:impairment:old": 20_00, "revenue:goods": -8_00, "expense:goods": 5_00},
-     start(0, [good("plate", 10, 30_00, **AURORA)]),
-     ("impair", {"cause": "old", "goods": [good("plate", 10, 20_00)]}, AURORA),
+case("306", "306-write-down", "10 old plates cost 30 cr and will only bring 10. A relic cost 2 cr and will bring nothing. Then 5 plates are sold for 8 cr", "Written down 30 − 10 = 20 and 2 − 0 = 2. Profit 8 − 5 = 3",
+     {"equity:opening": -32_00, "asset:cash": 8_00, "asset:stock": 5_00, "expense:impairment:old": 22_00, "revenue:goods": -8_00, "expense:goods": 5_00},
+     start(0, [good("plate", 10, 30_00, **AURORA), good("relic", 1, 2_00, **AURORA)]),
+     ("impair", {"cause": "old", "goods": [good("plate", 10, 20_00), good("relic", 1, 2_00)]}, AURORA),
      ("sell", {"goods": [good("plate", 5, 8_00)], "by": [cash()]}, VEGA))
 
 case("307", "307-built", "A yard builds a hauler from plates for 40 cr and takes 10 cr", "40 + 10 = 50 cr. No cost before it is sold, lost or written down",

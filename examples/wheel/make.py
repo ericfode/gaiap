@@ -203,6 +203,33 @@ def replaced(case):
         case.close()
 
 
+@told(2)
+def trade_up(case):
+    case.trips(1, 2)
+    case.close()
+    case.trips(1, 2)
+    case.cash += 500 * CR
+    case.tell("old-hauler", case.at(159), "sell", {"plant": [asset("ship:hauler-2", 500 * CR)], "by": [cash()]}, place="foundry", purpose=TRADE, party="kestrel")
+    case.tell("freighter", case.at(160), "buy", {"plant": [asset("ship:hauler-3", 1400 * CR, item="freighter", **FOUNDRY)], "by": case.pays(1400 * CR)}, place="foundry", purpose=TRADE, party="yard")
+    case.close()
+    case.trips(1)
+    case.trips(3, plates=200, name="more")
+    case.close()
+
+
+@told(1)
+def dock(case):
+    case.trips(1)
+    case.close()
+    case.trips(1)
+    for name, price, place in (("dock", 500, FOUNDRY), ("depot", 100, AURORA)):
+        case.tell(name, case.at(150), "buy", {"plant": [asset(f"{name}-1", price * CR, item=name, **place)], "by": case.pays(price * CR)}, purpose=STATION, party="yard")
+    case.close()
+    case.trips(1)
+    case.earn("berth", 300 * CR)
+    case.close()
+
+
 def station(case, *weeks):
     case.goals = {STATION: [{"metric": "guests", "amount": "100"}]}
     for guests in weeks:

@@ -65,10 +65,7 @@ pub fn from(prices: &Prices, row: &Craft) -> R<BTreeSet<String>> {
     Ok(out)
 }
 
-pub struct Brings {
-    pub amount: Option<i128>,
-    pub from: Vec<String>,
-}
+pub struct Brings { pub amount: Option<i128>, pub from: Vec<String> }
 
 pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Brings>> {
     facts.shelves.iter().map(|(spot, shelf)| {
@@ -78,12 +75,7 @@ pub fn brings(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, Brings>> {
     }).collect()
 }
 
-pub struct Shelves {
-    pub cost: i128,
-    pub brings: Option<i128>,
-    pub from: BTreeSet<String>,
-    pub unknown: i128,
-}
+pub struct Shelves { pub cost: i128, pub brings: Option<i128>, pub from: BTreeSet<String>, pub unknown: i128 }
 
 pub fn shelves(facts: &Facts, brings: &BTreeMap<Spot, Brings>) -> Shelves {
     let cost = |known: bool| facts.shelves.iter().filter(|row| brings[row.0].amount.is_some() == known).map(|row| row.1.cost).sum::<i128>();

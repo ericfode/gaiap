@@ -37,6 +37,7 @@ pub enum Change {
     Missing,
     Given,
     Apart,
+    Shared,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -91,6 +92,7 @@ pub struct Past<'a> {
     pub batches: BTreeMap<&'a str, Batch<'a>>,
     pub flown: BTreeMap<&'a str, &'a str>,
     pub gear: BTreeMap<&'a str, &'a str>,
+    pub home: BTreeMap<&'a str, &'a str>,
     pub marked: BTreeSet<&'a str>,
     pub became: BTreeMap<&'a str, &'a str>,
     pub aims: BTreeMap<&'a str, &'a str>,
@@ -190,6 +192,8 @@ fn side(class: &Class) -> Side {
     }
 }
 
+fn shared(j: &Journal, m: &Move) -> bool { [(m.from, m.to), (m.to, m.from)].iter().any(|(one, other)| j.class(*one).code == "asset:stock" && side(j.class(*other)) == Side::Owners) }
+
 fn physical(side: Side) -> bool { matches!(side, Side::Stock | Side::Gear | Side::Cost | Side::Harm | Side::Gap) }
 
 fn name(account: &str) -> &str {
@@ -217,8 +221,9 @@ impl<'a> Past<'a> {
 
     fn end(&mut self, turn: usize) { (self.flows[turn].shelf, self.flows[turn].aside) = (self.free.clone(), self.aside); }
 
-    fn serve(&mut self, lot: &'a str, item: &'a str, x: i128) {
+    fn serve(&mut self, lot: &'a str, (item, place): Spot<'a>, x: i128) {
         self.gear.entry(lot).or_insert(item);
+        if x > 0 { self.home.insert(lot, place); }
         let there = self.there.entry(lot).or_default();
         *there += x;
         if *there > 0 { self.ended.remove(lot); } else { self.ended.insert(lot, self.now); }
@@ -234,6 +239,7 @@ impl<'a> Past<'a> {
             id: j.text(entry.id), swap, ship,
             valued: met(&|cell| matches!(side(j.class(cell)), Side::Income | Side::Luck | Side::Outside), &|cell| matches!(side(j.class(cell)), Side::Stock | Side::Gear)),
             apart: met(&|cell| code(cell) == SERVICE, &|cell| j.element(cell) == Element::Out),
+            shared: entry.moves.iter().any(|m| shared(j, m)),
         };
         let open = |name: &str| entry.moves.iter().map(|m| j.cells[m.to as usize]).find(|cell| j.text(cell.account) == name).map(|cell| j.text(cell.at.lot));
         if let (Some(trip), Some(ship)) = (open("memo:open:run"), open("memo:open:busy")) { self.flown.insert(trip, ship); }
@@ -315,12 +321,13 @@ impl<'a> Past<'a> {
             let of = j.text(c.at.purpose);
             if !of.is_empty() && matches!(side(j.class(cell)), Side::Income | Side::Cost) { *flow.results.entry(of).or_insert(0) -= sign; }
             if sign < 0 && account.starts_with("asset:plant:building") && matches!(b, Side::Cost | Side::Harm) { *flow.wasted.entry(j.text(c.at.lot)).or_default() += x; }
-            if physical(a) && physical(b) { continue; }
+            if physical(a) && physical(b) || shared(j, m) { continue; }
             if side(j.class(cell)) == Side::Gear {
                 let added = flow.add(j.text(c.at.item), j.text(c.at.lot), now);
                 if sign > 0 || !self.deed.apart && added.amount >= x { added.amount += sign; continue; }
             }
-            flow.term(side(j.class(cell)), Line { name: name(account), item: j.text(c.at.item), place: j.text(c.at.place) }, self.deed.id, sign);
+            let kind = if account == "revenue:gain" && !c.at.lot.is_none() { Side::Gear } else { side(j.class(cell)) };
+            flow.term(kind, Line { name: name(account), item: j.text(c.at.item), place: j.text(c.at.place) }, self.deed.id, sign);
         }
     }
 
@@ -329,7 +336,7 @@ impl<'a> Past<'a> {
         for (cell, sign) in [(m.from, -x), (m.to, x)] {
             let at = j.cells[cell as usize].at;
             if j.element(cell) == Element::Held { self.hold((item, j.text(at.place)), turn, sign, 0); }
-            if j.class(cell).code == SERVICE { self.serve(j.text(at.lot), item, sign); }
+            if j.class(cell).code == SERVICE { self.serve(j.text(at.lot), (item, j.text(at.place)), sign); }
             if j.class(cell).code == "held:free" { *self.free.entry((item, j.text(at.place))).or_default() += sign; }
         }
         let end = |cell: u32| End { code: j.class(cell).code, lot: j.text(j.cells[cell as usize].at.lot), spot: (item, j.text(j.cells[cell as usize].at.place)) };
@@ -406,6 +413,7 @@ impl<'a> Past<'a> {
         match out {
             "out:missing" => flow.thing(Change::Missing, ship, spot, x),
             "out:lost" => flow.thing(Change::Lost, ship, spot, x),
+            "out:given" if deed.shared => flow.thing(Change::Shared, ship, spot, x),
             _ if serves => {}
             _ if site => flow.thing(Change::Built, to.lot, spot, x),
             _ if swap && !deed.ship.is_empty() => flow.thing(Change::Built, deed.ship, spot, x),
@@ -422,6 +430,7 @@ struct Deed<'a> {
     ship: &'a str,
     valued: bool,
     apart: bool,
+    shared: bool,
 }
 
 struct End<'a> {
@@ -435,6 +444,8 @@ impl<'a> End<'a> {
 }
 
 impl<'a> Flow<'a> {
+    pub fn serves(&self, place: &str) -> bool { !place.is_empty() && self.received.iter().any(|(line, deal)| line.name == "service" && line.place == place && deal.amount > 0) }
+
     pub fn traded(&self, side: &'static str, spot: Spot<'a>) -> Vec<Deal> {
         let mut rows: Vec<Deal> = self.deals.get(&(side, spot)).into_iter().flat_map(|deals| deals.values().copied()).collect();
         let all = rows.iter().fold(Deal::default(), |sum, deal| Deal { units: sum.units + deal.units, amount: sum.amount + deal.amount });

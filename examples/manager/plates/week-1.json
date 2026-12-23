@@ -231,7 +231,7 @@
   ],
   "rest":null
  },
- "stock":{"rows":[],"rest":null},
+ "stock":{"rows":[],"rest":null,"runsOut":{"rows":[],"rest":null}},
  "stuck":{"ships":{"rows":[{"kind":"hauler","ships":"1","hoursMs":"28800000","worth":"6000","names":["ship:hauler-3"]}],"rest":null},"goods":{"rows":[],"rest":null},"orders":{"rows":[],"rest":null},"claims":{"rows":[],"rest":null},"unfinished":{"rows":[],"rest":null},"unresolved":{"rows":[],"rest":null}},
  "levers":{
   "status":"sound",
@@ -306,7 +306,7 @@
     "left":"70000",
     "once":{"amount":"0","rows":[],"rest":null},
     "outside":{"amount":"0","rows":[],"rest":null},
-    "putIn":{"amount":"70000","own":"70000","saved":"0","pushed":"0","unpaid":"0","ready":"70000","rows":[{"lot":"ship:hauler-3","item":"hauler","atMs":"1794153600000","price":"70000","shelf":"0","replaces":"0","amount":"70000","works":null}]},
+    "putIn":{"amount":"70000","own":"70000","saved":"0","pushed":"0","unpaid":"0","ready":"70000","rows":[{"lot":"ship:hauler-3","item":"hauler","atMs":"1794153600000","price":"70000","shelf":"0","replaces":"0","amount":"70000","works":null}],"rest":null},
     "paidOut":"0",
     "kept":{"amount":"0","credits":"0","claims":"0","debts":"0","goods":"0","toPutBack":"0"},
     "hoursMs":"288000000",
@@ -315,13 +315,13 @@
     "forecast":null,
     "holdsBack":{"by":"ships","side":"bid","item":"plate","place":"aurora","units":"100","each":"1200","gets":"500","way":"carry-plates","ship":"hauler","idle":"0"},
     "leaks":[{"leak":"losses","amount":"0"},{"leak":"fees","amount":"10000"},{"leak":"tolls","amount":"0"},{"leak":"tax","amount":"0"},{"leak":"gaps","amount":"0"},{"leak":"idle","amount":"0"}],
-    "idle":[],
+    "idle":{"amount":"0","rows":[],"rest":null},
     "trust":{"books":"sound","gaps":"0","share":"0","limit":"100"}
    }
   ],
   "loops":[{"item":"ore","made":"200","used":"200","ratio":"10000","before":null,"bought":"0","each":null,"back":null}],
   "target":{"title":"Second smelter","price":"400000","saved":"0","refill":"0","missing":"400000","turnsLeft":"57143","projection":true},
-  "lots":[{"lot":"ship:hauler-3","item":"hauler","atMs":"1794153600000","price":"70000","replaces":"0","hoursMs":"0","more":null}]
+  "lots":{"amount":"70000","rows":[{"lot":"ship:hauler-3","item":"hauler","atMs":"1794153600000","price":"70000","replaces":"0","hoursMs":"0","more":null}],"rest":null}
  },
  "ask":{"rows":[{"kind":"no-result","says":"Nobody recorded plates sold for Sell plates at Aurora. The goal is 100.","worth":null,"place":null,"names":["sell-plates"],"sinceMs":null,"whom":[]}],"rest":null},
  "checks":[

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use ledger::write::big;
 use wire::{J, R, obj, s};
 use crate::facts::Facts;
-use crate::shape::{Row, count, hourly, list, maybe, name, part};
+use crate::shape::{Row, count, hourly, join, list, maybe, name, part};
 
 const OTHERS: usize = 5;
 const SHARED: [&str; 5] = ["bid", "ships", "way", "craft", "ask"];
@@ -22,13 +22,7 @@ pub struct Proof {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct Crew {
-    pub kind: String,
-    pub ships: u64,
-    pub idle: u64,
-    pub from: Vec<(String, u64)>,
-    pub buy: u64,
-}
+pub struct Crew { pub kind: String, pub ships: u64, pub idle: u64, pub from: Vec<(String, u64)>, pub buy: u64 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Lever {
@@ -51,11 +45,7 @@ pub struct Lever {
 }
 
 #[derive(Debug, Clone)]
-pub struct Taken {
-    pub lever: usize,
-    pub units: u64,
-    pub adds: i128,
-}
+pub struct Taken { pub lever: usize, pub units: u64, pub adds: i128 }
 
 pub struct Levers {
     pub rows: Vec<Lever>,
@@ -84,10 +74,14 @@ impl Levers {
         rows.sort_by(|a, b| b.adds().cmp(&a.adds()).then_with(|| a.name.cmp(&b.name)));
         for row in &mut rows { row.uses = once(&row.uses); }
         shared(&mut rows, &room);
-        let mut plan = Vec::new();
-        for order in orders(&rows) {
-            let found = fill(&rows, &room, &order, least)?;
-            if gain(&found) > gain(&plan) { plan = found; }
+        let (mut plan, mut next) = (Vec::new(), orders(&rows));
+        while !next.is_empty() {
+            let mut best = Vec::new();
+            for order in next {
+                let found = fill(&rows, &room, &order, least)?;
+                if gain(&found) > gain(&plan) { (plan, best) = (found, order); }
+            }
+            next = led(&best);
         }
         plan.sort_by_key(|row| row.lever);
         Ok(Levers { rows, plan, room })
@@ -110,9 +104,8 @@ impl Levers {
         let rows = self.rows.iter().map(|row| Row { weight: row.adds(), name: row.name.clone(), sums: vec![("adds", row.adds())], body: lever(row) }).collect();
         let plan = self.plan.iter().map(|own| { let row = &self.rows[own.lever]; Row { weight: own.adds, name: row.name.clone(), sums: vec![("adds", own.adds)],
             body: obj(vec![("lever", s(&row.name)), ("units", count(own.units)), ("of", count(row.units)), ("adds", big(own.adds)), ("per", s(per(row)))]) } }).collect();
-        let (J::Obj(rows), J::Obj(plan)) = (list(rows, most), list(plan, most)) else { return J::Null };
-        let sums = vec![("adds".to_string(), big(self.sum(true))), ("once".to_string(), big(self.sum(false))), ("result".to_string(), maybe(self.then(facts)))];
-        J::Obj([vec![("status".to_string(), s(facts.trust().status()))], rows, vec![("plan".to_string(), J::Obj([plan, sums].concat()))]].concat())
+        let sums = obj(vec![("adds", big(self.sum(true))), ("once", big(self.sum(false))), ("result", maybe(self.then(facts)))]);
+        join(vec![obj(vec![("status", s(facts.trust().status()))]), list(rows, most), obj(vec![("plan", join(vec![list(plan, most), sums]))])])
     }
 }
 
@@ -146,11 +139,16 @@ fn shared(rows: &mut [Lever], room: &BTreeMap<Key, u64>) {
 fn gain(plan: &[Taken]) -> i128 { plan.iter().map(|row| row.adds).sum() }
 
 fn orders(rows: &[Lever]) -> Vec<Vec<usize>> {
-    let most: Vec<usize> = (0..rows.len()).collect();
-    let mut each = most.clone();
-    each.sort_by(|a, b| (rows[*b].adds() * rows[*a].ships()).cmp(&(rows[*a].adds() * rows[*b].ships())).then(a.cmp(b)));
-    let led = |order: &Vec<usize>, first: usize| std::iter::once(first).chain(order.iter().copied().filter(|row| *row != first)).collect::<Vec<usize>>();
-    [&most, &each].into_iter().flat_map(|order| std::iter::once(order.clone()).chain(most.iter().take(LEADS).map(|first| led(order, *first))).collect::<Vec<_>>()).collect()
+    let by = |size: &dyn Fn(&Lever) -> i128| {
+        let mut order: Vec<usize> = (0..rows.len()).collect();
+        order.sort_by(|a, b| (rows[*b].adds() * size(&rows[*a])).cmp(&(rows[*a].adds() * size(&rows[*b]))).then(a.cmp(b)));
+        led(&order)
+    };
+    [by(&|_| 1), by(&Lever::ships), by(&|row| row.first.max(1))].concat()
+}
+
+fn led(order: &[usize]) -> Vec<Vec<usize>> {
+    order.iter().take(LEADS).map(|first| std::iter::once(*first).chain(order.iter().copied().filter(|row| row != first)).collect()).collect()
 }
 
 fn steps(rows: &[Lever], order: &[usize]) -> Vec<usize> {

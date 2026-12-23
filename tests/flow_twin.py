@@ -9,7 +9,6 @@ BOOK = Path(__file__).resolve().parents[1] / "crates" / "ledger" / "src" / "char
 ROW = re.compile(r'(row|contra|once)\("([^"]+)",(?: (\w+),)? "([^"]+)", \w+(?:, "(\w+)")?\)')
 DIMS = {"place": "p", "item": "i", "lot": "l", "purpose": "q", "actor": "a", "party": "w"}
 MONEY = ("Asset", "Liability", "Equity", "Revenue", "Expense")
-OURS = ("stock", "job", "plant", "right")
 WORK = ("run", "job", "build", "parcel")
 LOSES = ("lost", "wasted", "unexplained")
 DUST = 1e-6

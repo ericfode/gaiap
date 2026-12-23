@@ -25,6 +25,10 @@ def bill(name, party="yard", amount=5_00):
     return "spend", {"by": [line("payable", amount, lot=name)], "into": FEE}, {"party": party}
 
 
+def contributed(amount):
+    return "gain", {"how": "contributed", "goods": [good("ore", 1, amount)]}, AURORA
+
+
 def ore(units=1, **more):
     return [good("ore", units, **more)]
 
@@ -37,10 +41,11 @@ EVENTS = [
     ("e2: hauler-1 is here already", ("buy", {"plant": [asset("hauler-1", item="hauler")], "by": [cash(5)]}, FOUNDRY)),
     ("e2: Say in item what hauler-9 is", ("buy", {"plant": [asset("hauler-9")], "by": [cash(5)]}, FOUNDRY)),
     ("e3: job-1 is no ship or machine", JOB, ("lose", {"cause": "raid", "plant": [asset("job-1")]})),
+    ("e3: crates-1 is no ship or machine", CRATES, ("lose", {"cause": "raid", "plant": [asset("crates-1")]})),
     ("e3: job-1 is no ship or machine", JOB, begin("trip-1", "run", **{"with": "job-1"})),
     ("e2: Say in to where hauler-1 goes, or in into what it cost", ("close", {}, {"lot": "hauler-1"})),
     ("e2: asset:stock stands at 1000, not at 1001 or more", ("impair", {"goods": ore(10, amount=10_01)}, FOUNDRY)),
-    ("e3: equity:contributed would pass the largest number the books can keep", *[("gain", {"how": "contributed", "goods": [good("ore", 1, HUGE), good("ore", 1, HUGE // 2)]}, FOUNDRY)] * 2),
+    ("e3: equity:contributed would pass the largest number the books can keep", *[contributed(HUGE)] * 2),
     ("e2: So much ore would cost more than the books can keep", ("count", {"goods": ore(HUGE)}, FOUNDRY)),
     ("e2: trip-9 has not begun", spend(5, into("trip-9"))),
     ("e4: trip-1 has ended", TRIP, ("close", {}, {"lot": "trip-1"}), spend(5, into("trip-1"))),
@@ -56,7 +61,7 @@ EVENTS = [
     ("e2: A total is an amount above zero", ("buy", {"goods": ore(), "total": "0"}, FOUNDRY)),
     ("e2: A measure is a number above zero", ("work", {"time": [line("work", 0)]})),
     ("e2: Nothing is gained as wished", ("gain", {"how": "wished", "goods": ore()}, FOUNDRY)),
-    ("e2: What nobody paid for costs what its trip cost. Leave the amount out", ("gain", {"how": "mined", "goods": ore(amount=5)}, FOUNDRY)),
+    *[("e2: What nobody paid for costs what its trip cost. Leave the amount out", ("gain", {"how": how, "goods": ore(amount=5)}, FOUNDRY)) for how in ("mined", "salvaged", "looted", "given")],
     ("e2: A gap is found, missing or given-up", ("gap", {"how": "hidden", "goods": ore()}, FOUNDRY)),
     ("e2: Giving up takes all that is still missing there. Say null", ("gap", {"how": "given-up", "goods": ore()}, FOUNDRY)),
     ("e2: Giving up takes all that is still missing there. Say null", ("gap", {"how": "given-up", "cash": [till(5)]})),

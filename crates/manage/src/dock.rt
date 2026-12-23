@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::chart::Element;
 use ledger::model::{Entry, Journal, Move, Sym};
-use ledger::policy::{Place, Policy};
+use ledger::policy::{Goods, Place, Policy};
 use wire::R;
 
 const INSIDE: [&str; 2] = ["ship", "storage"];
@@ -19,6 +19,16 @@ pub fn homes(policy: &Policy) -> Homes {
         if let Some(home) = home { out.insert(id.to_string(), home); }
     }
     out
+}
+
+pub fn moor(policy: &mut Policy, homes: &Homes) {
+    let home = |place: &mut String| if let Some(own) = homes.get(place.as_str()) { *place = own.clone(); };
+    for row in &mut policy.quotes { home(&mut row.place); }
+    for row in &mut policy.uses { if let Some(place) = &mut row.place { home(place); } }
+    for way in &mut policy.ways { for goods in std::iter::once(&mut way.gives).chain(&mut way.needs) { home(&mut goods.place); } }
+    let mut keep: BTreeMap<(String, String), u64> = BTreeMap::new();
+    for mut row in std::mem::take(&mut policy.keep) { home(&mut row.place); *keep.entry((row.item, row.place)).or_default() += row.units; }
+    policy.keep = keep.into_iter().map(|((item, place), units)| Goods { item, place, units }).collect();
 }
 
 pub fn docked(journal: &Journal, homes: &Homes) -> R<Journal> {

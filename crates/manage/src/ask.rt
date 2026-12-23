@@ -8,7 +8,7 @@ use crate::jobs::Jobs;
 use crate::plan::Levers;
 use crate::shape::{Row, list, maybe, name};
 use crate::worth::Brings;
-use crate::words::{a, at, capital, credits, day, listed, long, many, one, ship, some, thing, title, units, who};
+use crate::words::{a, at, capital, credits, day, listed, long, many, one, ship, some, thing, title, uncounted, units, who};
 
 pub struct Ask {
     pub kind: &'static str,
@@ -39,7 +39,7 @@ pub fn read(facts: &Facts, jobs: &Jobs, idle: &Idle, levers: &Levers, brings: &B
     }
     for (spot, (lump, all)) in &jobs.blind {
         let row = unknown.entry(spot).or_default();
-        let (what, counts) = if lump.units == *all { (one(&spot.0), "it counts at its") } else { (format!("the last {}", some(&spot.0, lump.units)), "they count at their") };
+        let (what, counts) = if lump.units == *all { (one(&spot.0), if uncounted(&spot.0) || one(&spot.0) != many(&spot.0, 2) { "it counts at its" } else { "they count at their" }) } else { (format!("the last {}", some(&spot.0, lump.units)), "they count at their") };
         *row = (row.0 + lump.cost, what, format!("{} Between your jobs {counts} cost of {} until then.", row.2, credits(lump.cost)));
     }
     for (spot, (cost, what, rest)) in unknown.into_iter().filter(|row| row.1.0 > policy.materiality as i128) {

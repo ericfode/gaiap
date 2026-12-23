@@ -251,32 +251,32 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 
 ## gaiap-wheel/1
 
-`gaiap wheel JOURNAL.ndjson POLICY.json`. The rules behind each field, with worked cases: [wheel](wheel.md). `turns` go from the oldest to the newest, at most 60. Lists show 25 rows, the largest first. `rest` has the `count` and the `amount` of the others.
+`gaiap wheel JOURNAL.ndjson POLICY.json`. The rules behind each field, with worked cases: [wheel](wheel.md). `turns` go from the oldest to the newest, at most 60. A list has its whole `amount`, the 25 largest `rows`, and `rest` with the `count` and the `amount` of the others.
 
 | A turn | Holds |
 |---|---|
 | `verdict` `reason` | `turns` `pushed` `lifted` `stands` `slows` `runs down` `unknown`, and why in one word |
-| `missing` | Prices of the turn before that nobody knows: `item`, `place`, the `side`, `bid` or `ask`, and the `amount` that counts at the price of today |
-| `received` `paid` `stock` `lost` | `amount` and `rows` with `line`, `item`, `place`, `units`, `amount`. Ships and goods that are gone stand only in `lost` |
+| `missing` | Prices of the turn before that nobody knows, at most 25: `item`, `place`, the `side`, `bid` or `ask`, and the `amount` that counts at the price of today |
+| `received` `paid` `stock` `lost` | Lists of `line`, `item`, `place`, `units`, `amount`. Ships and goods that are gone stand only in `lost`, goods for the owners only in `paidOut` |
 | `left` | `received` − `paid` + `stock` − `lost` |
-| `once` `outside` | What does not repeat, and money from owners and lenders less what went back to lenders. Same shape |
-| `putIn` | `amount` = `own` + `saved` + `pushed`. `unpaid`: what was put in or fell short so far and no surplus has paid for yet. `ready`: all that was ever put into what came into use in this turn. Each of the `rows` has `lot`, `item`, `atMs`, `price`, the part that lay on a `shelf` before, the part that only `replaces` something, the rest as `amount`, and whether it `works` in the next turn |
-| `paidOut` | To the owners |
+| `once` `outside` | What does not repeat, and money from owners and lenders less what went back to lenders. Same shape. `traded-in` is what of `equipment-sold` paid for other equipment in the same turn |
+| `putIn` | A list with `amount` = `own` + `saved` + `pushed`. `unpaid`: what was put in or fell short so far and no surplus has paid for yet. `ready`: all that was ever put into what came into use in this turn. Each of the `rows` has `lot`, `item`, `atMs`, `price`, the part that lay on a `shelf` before, the part that only `replaces` something lost or sold, the rest as `amount`, and whether it `works` in the next turn, `null` if nobody can see that |
+| `paidOut` | To the owners, goods at what it takes to get them again |
 | `kept` | `amount` = `credits` + `claims` + `debts` + `goods` + `toPutBack`, each as a change. Credits in orders are still ours. Debts that grow and stock that has to be put back count below zero |
 | `hoursMs` | Ship hours at work |
 | `more` | Against the turn before: `amount` = `hours` + `use` + `prices`. `spared` is no growth: a loss that did not come again, what only makes up for the hours of a lost ship, and a promised service that was not given. `growth` = `amount` − `prices` − `spared`. `null` in the first turn |
 | `payback` `forecast` | Turns until what came into use in the turn before has paid for itself, in parts of 10,000 (`14000` is 1.4 turns): `ready` of the turn before ÷ `growth`, and the same with what the plan of its purpose expected. `null` if less than half of it was seen at work, or without growth |
 | `holdsBack` | `by` is `ships` `buyers` `goods` `credits` or `places`, with `item`, `place`, `units` (of a bid only what does not lie there already), the price of `each` and its `side` (an open `bid`, `ask` if we paid it, `sold` if we got it), what one more `gets`, the `way` that gives it (of the policy, or the last trip or job of our own), the kind of `ship` it needs and how many of them stood `idle`. `null` without fresh quotes |
-| `leaks` `idle` | `losses` `fees` `tolls` `tax` `gaps` `idle`, each with its amount. Then the additions that stand idle |
+| `leaks` `idle` | `losses` `fees` `tolls` `tax` `gaps` `idle`, each with its amount. Then the list of the additions that stand idle: `lot`, `item`, `price` |
 | `trust` | `books` are `sound` or `unsure`, `gaps`, `share` and `limit` in parts of 10,000 |
 
 `left` + `once` + `outside` = `putIn` + `paidOut` + `kept` in every turn. Without it nothing is printed.
 
 | Beside the turns | Holds |
 |---|---|
-| `loops` | Goods we make and use ourselves in the last turn, the weakest first: `made`, `used`, `ratio` = made ÷ used in parts of 10,000, the ratio `before`, units `bought` at the price of `each`, and `back`: units that one unit of it brings back, in parts of 10,000 |
+| `loops` | At most 25 goods that we make and use ourselves in the last turn, the weakest first: `made`, `used`, `ratio` = made ÷ used in parts of 10,000, the ratio `before`, units `bought` at the price of `each`, and `back`: units that one unit of it brings back, in parts of 10,000 |
 | `target` | `title`, `price`, `saved`: credits that no order holds, above the reserve and after the `refill` of `policy.keep`, below zero while they do not cover both, `missing` = `price` − `saved`, `turnsLeft` at the speed of the last turn in parts of 10,000. A `projection` |
-| `lots` | Each ship, module or station added: `lot`, `item`, since when it is in use (`atMs`, `null` while it is built), `price`, `replaces`, its hours at work (`hoursMs`), and what all turns since then left `more` than the turn in which it came into use. `more` is `null` in the last turn, and for a ship that only replaces a lost one |
+| `lots` | The list of each ship, module or station added, by price: `lot`, `item`, since when it is in use (`atMs`, `null` while it is built), `price`, `replaces`, its hours at work (`hoursMs`), and what all turns since then left `more` than the turn in which it came into use. `more` is `null` in the last turn, and for a ship that only replaces a lost one |
 
 ## gaiap-verdict/1
 

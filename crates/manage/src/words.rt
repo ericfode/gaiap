@@ -1,6 +1,6 @@
 use crate::shape::HOUR;
 
-const DAY: u64 = 24 * HOUR;
+pub const DAY: u64 = 24 * HOUR;
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const UNCOUNTED: [&str; 18] = ["ore", "fuel", "water", "ice", "scrap", "food", "ammo", "tea", "spice", "gas", "steel", "iron", "copper", "gold", "glass", "energy", "coal", "wood"];
 
@@ -37,10 +37,12 @@ pub fn ship(id: &str) -> &str { id.rsplit(':').next().unwrap_or(id) }
 
 pub fn thing(item: &str) -> String { item.replace('_', " ").replace('-', " ") }
 
+pub fn uncounted(item: &str) -> bool { let word = thing(item); let last = word.rsplit(' ').next().unwrap_or(""); UNCOUNTED.contains(&last) || last.ends_with("um") }
+
 pub fn many(item: &str, count: u64) -> String {
     let word = thing(item);
     let last = word.rsplit(' ').next().unwrap_or("");
-    if count == 1 || UNCOUNTED.contains(&last) || last.ends_with('s') || last.ends_with("um") { return word; }
+    if count == 1 || uncounted(item) || last.ends_with('s') { return word; }
     if ["x", "ch", "sh"].iter().any(|end| last.ends_with(end)) { return format!("{word}es"); }
     match last.strip_suffix('y') { Some(stem) if !stem.ends_with(['a', 'e', 'o', 'u']) => format!("{}ies", &word[..word.len() - 1]), _ => format!("{word}s") }
 }

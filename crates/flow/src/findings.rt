@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Element};
 use ledger::model::{NONE, Sym};
 use ledger::policy::Policy;
-use crate::labels::Part;
+use crate::labels::{Hole, Part};
 use crate::open::{self, Open};
-use crate::refs::{Refs, SHOWN, Seen, Sum};
+use crate::refs::{Refs, Seen, Sum, seen};
 use crate::roles::{End, Spot, end, names};
 use crate::scope::{Kind, Scope, Work};
 use crate::table::{Asset, Facts, Finding, Lot, Table};
@@ -97,21 +97,19 @@ impl<'a> Finder<'_, 'a, '_> {
 
     fn gaps(&mut self) {
         let (facts, scope) = (self.facts, self.facts.scope);
-        let mut gaps: BTreeMap<(Sym, &str, bool), (BTreeMap<Sym, Part>, BTreeSet<&str>, BTreeSet<usize>)> = BTreeMap::new();
+        let mut gaps: BTreeMap<(Sym, &str, bool), Vec<(&Hole, Part)>> = BTreeMap::new();
         for (hole, load) in facts.labels.holes.iter().filter(|row| row.1.part.cost > 0 || row.1.part.units > 0) {
-            let (jobs, lots, roots) = gaps.entry((hole.place, hole.item, hole.missing)).or_default();
-            let part = jobs.entry(hole.job).or_default();
-            (part.cost, part.units) = (part.cost + load.part.cost, part.units + load.part.units);
-            if !hole.lot.is_none() { lots.insert(scope.text(hole.lot)); }
-            roots.insert(hole.at);
+            gaps.entry((hole.place, hole.item, hole.missing)).or_default().push((hole, load.part));
         }
-        for ((place, item, missing), (jobs, lots, roots)) in gaps {
-            let priced = jobs.values().any(|part| part.cost > 0);
-            let shares: BTreeMap<Sym, u64> = jobs.iter().map(|(job, part)| (*job, if priced { part.cost } else { part.units }.max(0) as u64)).collect();
-            let (unit, amount) = (if priced { "cr".to_string() } else { format!("item:{item}") }, shares.values().map(|share| *share as i128).sum());
-            let row = self.add("unexplained", &unit, Some(amount), roots.first().map(|at| scope.time(*at)), seen(roots.iter().map(|at| scope.id(*at))));
-            (row.what, row.item, row.lots) = (Some(if missing { "missing" } else { "found" }.to_string()), facts.maybe(item), seen(lots.into_iter()));
-            (row.job, row.place) = (facts.most(&shares), facts.named(place));
+        for ((place, item, missing), holes) in gaps {
+            let priced = holes.iter().any(|row| row.1.cost > 0);
+            let sizes: Vec<(&Hole, i128)> = holes.into_iter().map(|(hole, part)| (hole, if priced { part.cost } else { part.units }.max(0))).collect();
+            let mut jobs: BTreeMap<Sym, i128> = BTreeMap::new();
+            for (hole, size) in &sizes { *jobs.entry(hole.job).or_insert(0) += size; }
+            let (unit, since) = (if priced { "cr".to_string() } else { format!("item:{item}") }, sizes.first().map(|row| scope.time(row.0.at)));
+            let row = self.add("unexplained", &unit, Some(jobs.values().sum()), since, seen(sizes.iter().map(|row| (scope.id(row.0.at), row.1))));
+            (row.what, row.item, row.lots) = (Some(if missing { "missing" } else { "found" }.to_string()), facts.maybe(item), seen(sizes.iter().filter(|row| !row.0.lot.is_none()).map(|row| (scope.text(row.0.lot), row.1))));
+            (row.job, row.place) = (facts.most(&jobs), facts.named(place));
         }
     }
 
@@ -141,9 +139,8 @@ impl<'a> Finder<'_, 'a, '_> {
             if works && ship.units > 0 && ship.trip.is_none() && self.now - ship.since >= self.rest { rests.entry((&ship.kind, &ship.place, &ship.job)).or_default().push(ship); }
         }
         for ((kind, place, job), ships) in rests {
-            let seen = seen(ships.iter().map(|ship| ship.last.as_str()));
-            let row = self.add("idle-ship", "cr", Some(ships.iter().map(|ship| ship.cost).sum()), ships.iter().map(|ship| ship.since).max(), seen);
-            (row.what, row.place, row.job, row.lots) = (Some(kind.to_string()), place.clone(), job.clone(), self::seen(ships.iter().map(|ship| ship.id.as_str())));
+            let row = self.add("idle-ship", "cr", Some(ships.iter().map(|ship| ship.cost).sum()), ships.iter().map(|ship| ship.since).max(), seen(ships.iter().map(|ship| (ship.last.as_str(), ship.cost))));
+            (row.what, row.place, row.job, row.lots) = (Some(kind.to_string()), place.clone(), job.clone(), seen(ships.iter().map(|ship| (ship.id.as_str(), ship.cost))));
         }
         let mut whole: BTreeMap<Sym, i128> = BTreeMap::new();
         for (hour, ms) in facts.went.hours.iter().filter(|row| row.0.state != "offline") {
@@ -167,8 +164,8 @@ impl<'a> Finder<'_, 'a, '_> {
             if spare <= 0 { continue; }
             let cost = row.cost.unwrap_or(0) * spare / row.units;
             let (unit, amount) = if cost > 0 { ("cr".to_string(), cost) } else { (format!("item:{}", row.item), spare) };
-            let out = self.add("still-stock", &unit, Some(amount), Some(row.since), seen([row.last.as_str()].into_iter()));
-            (out.item, out.place, out.job, out.lots) = (Some(row.item.clone()), row.place.clone(), row.job.clone(), seen(row.lot.as_deref().into_iter()));
+            let out = self.add("still-stock", &unit, Some(amount), Some(row.since), one(Some(&row.last)));
+            (out.item, out.place, out.job, out.lots) = (Some(row.item.clone()), row.place.clone(), row.job.clone(), one(row.lot.as_deref()));
         }
     }
 
@@ -182,7 +179,7 @@ impl<'a> Finder<'_, 'a, '_> {
             let goods: i128 = self.table.stock.iter().filter(|stock| row.doubt() && name.is_some() && stock.lot == name).map(|stock| stock.cost.unwrap_or(0)).sum();
             for (kind, holds, amount, since) in [("unresolved", row.doubt(), row.aside + goods, row.since), ("still-credits", still, row.aside, row.moved), ("old-claim", claim > 0 && late, claim, row.since)] {
                 if !holds { continue; }
-                let (lots, job, party, what) = (seen(name.as_deref().into_iter()), self.named(row.job), self.named(row.party), self.facts.maybe(row.kind));
+                let (lots, job, party, what) = (one(name.as_deref()), self.named(row.job), self.named(row.party), self.facts.maybe(row.kind));
                 let out = self.add(kind, "cr", if amount > 0 { Some(amount) } else { None }, Some(since), row.refs.seen(scope));
                 (out.lots, out.job, out.party, out.what) = (lots, job, party, what);
             }
@@ -204,27 +201,26 @@ impl<'a> Finder<'_, 'a, '_> {
             if age >= idle || count >= FEW && age / 2 > longest { late.entry((&lot.kind, &lot.job)).or_default().push((lot, facts.scope.id(work.first))); }
         }
         for ((kind, job), rows) in late {
-            let row = self.add("unfinished-job", "cr", Some(rows.iter().map(|row| row.0.holds).sum()), rows.iter().map(|row| row.0.begun).max(), seen(rows.iter().map(|row| row.1)));
-            (row.what, row.job, row.lots) = (Some(kind.to_string()), job.clone(), seen(rows.iter().map(|row| row.0.id.as_str())));
+            let row = self.add("unfinished-job", "cr", Some(rows.iter().map(|row| row.0.holds).sum()), rows.iter().map(|row| row.0.begun).max(), seen(rows.iter().map(|row| (row.1, row.0.holds))));
+            (row.what, row.job, row.lots) = (Some(kind.to_string()), job.clone(), seen(rows.iter().map(|row| (row.0.id.as_str(), row.0.holds))));
         }
     }
 
     fn work(&self, lot: &str) -> Option<&Work<'a>> { self.facts.scope.journal.names.find(lot).and_then(|lot| self.facts.scope.works.get(&lot)) }
 
     fn routes(&mut self) {
-        let mut ways: BTreeMap<(&Option<String>, &Vec<String>), (i128, i128, u64, Vec<(&str, &str)>)> = BTreeMap::new();
+        let mut ways: BTreeMap<(&Option<String>, &Vec<String>), (i128, Vec<(&Lot, &str, i128)>)> = BTreeMap::new();
         for lot in self.table.lots.iter().filter(|lot| lot.ended.is_some() && lot.route.len() > 1) {
             let Some(work) = self.work(&lot.id) else { continue };
-            let row = ways.entry((&lot.job, &lot.route)).or_insert((0, 0, lot.begun, Vec::new()));
+            let row = ways.entry((&lot.job, &lot.route)).or_default();
             row.0 += lot.received.iter().map(|line| line.amount).chain(lot.gave.iter().map(|gave| gave.received)).sum::<i128>();
-            row.1 += lot.result + lot.lost.iter().map(|line| line.amount).sum::<i128>();
-            row.2 = row.2.min(lot.begun);
-            row.3.push((&lot.id, self.facts.scope.id(work.first)));
+            row.1.push((lot, self.facts.scope.id(work.first), -lot.result - lot.lost.iter().map(|line| line.amount).sum::<i128>()));
         }
-        for ((job, route), (received, result, since, trips)) in ways {
-            if received <= 0 || result >= 0 { continue; }
-            let row = self.add("losing-route", "cr", Some(-result), Some(since), seen(trips.iter().map(|trip| trip.1)));
-            (row.what, row.job, row.lots) = (Some(route.join(" > ")), job.clone(), seen(trips.iter().map(|trip| trip.0)));
+        for ((job, route), (received, trips)) in ways {
+            let loss = trips.iter().map(|trip| trip.2).sum::<i128>();
+            if received <= 0 || loss <= 0 { continue; }
+            let row = self.add("losing-route", "cr", Some(loss), trips.iter().map(|trip| trip.0.begun).min(), seen(trips.iter().map(|trip| (trip.1, trip.2))));
+            (row.what, row.job, row.lots) = (Some(route.join(" > ")), job.clone(), seen(trips.iter().map(|trip| (trip.0.id.as_str(), trip.2))));
         }
     }
 
@@ -318,15 +314,7 @@ impl<'a> Finder<'_, 'a, '_> {
     }
 }
 
-fn seen<'n>(names: impl Iterator<Item = &'n str>) -> Seen {
-    let mut out = Seen::default();
-    for name in names {
-        if out.entries.last().is_some_and(|last| last == name) { continue; }
-        out.count += 1;
-        if out.entries.len() < SHOWN { out.entries.push(name.to_string()); }
-    }
-    out
-}
+fn one(name: Option<&str>) -> Seen { seen(name.into_iter().map(|name| (name, 0))) }
 
 fn pays(scope: &Scope, cell: u32) -> bool { scope.spot(cell) == Spot::Purse && !["asset:restricted", "asset:advance"].contains(&scope.class(cell).code) || scope.class(cell).element == Element::Register }
 

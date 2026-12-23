@@ -54,7 +54,7 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 |---|---|---|
 | Received | Goods and services that outsiders took, also those they will pay later | Their price |
 | − Paid | Fuel, fees, tolls, taxes, repairs, goods bought, also those we will pay later | What it cost |
-| ± Stock | Every unit more or less than at the start, also units on the way and in open jobs. Lost units stand below | The least it takes to get it again |
+| ± Stock | Every unit more or less than at the start, also units on the way and in open jobs. What was lost or went to the owners stands below | The least it takes to get it again |
 | − Lost | Ships, modules, stations and goods that are gone | What it takes to get them again, else what they had cost |
 
 | A unit of stock counts at | So |
@@ -63,7 +63,7 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 | Nothing, if it was looted and nobody else gives it | Loot counts when it is sold |
 | What it brought when it was sold or used up, if nobody can give it again. What still lies there counts at the open bids, else at its cost | Selling old stock adds nothing |
 
-What does not repeat stands apart: old stock that nobody can give again, grants, gifts, insurance, fines, stolen credits, sold ships, and everything found or missing at a count.
+What does not repeat stands apart: old stock that nobody can give again, grants, gifts, insurance, fines, stolen credits, everything found or missing at a count, and the price of a sold ship, as far as it paid for no other in the same turn.
 
 ## Where it goes, and who paid
 
@@ -71,11 +71,11 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 
 | | Rule |
 |---|---|
-| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something of the same kind that was lost or used up is no part of it |
+| Put in | What is there on top of before: ships, modules, stations, stock. What only takes the place of something of the same kind that was lost or used up is no part of it, and neither is what the price of a sold ship paid for in the same turn |
 | `own` part | The smaller of put in and left over |
 | `saved` part | Then what earlier turns left over and kept |
 | `pushed` part | The rest. A loan, the owners, a prize or credits from before the first turn paid it. `unpaid` falls with every later surplus |
-| Paid out | To the owners |
+| Paid out | To the owners. Goods count at what it takes to get them again |
 | Kept | The change of credits and claims, less new debts and less what an empty shelf still needs |
 
 ## Against the turn before
@@ -86,7 +86,7 @@ Left over + what does not repeat + outside money = put in + paid out + kept. Thi
 | Other prices | Left over − the same goods at the prices of the turn before |
 | Better or worse use | The rest |
 
-**Growth** = difference − other prices − `spared`. Spared is a loss that did not come again, what only makes up for the hours of a lost ship, and a promised service that was not given. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
+**Growth** = difference − other prices − `spared`. Spared is a loss that did not come again, what only makes up for the hours of a lost ship, and a promised service that was not given. **Payback** = all that was put into what came into use in the turn before ÷ growth. It is observed, so it shows only if at least half of that was seen at work: by its hours, by a trip or a job that names it, or by guests who paid where it stands. If the purpose has a plan, the payback of the plan stands beside it as `forecast`.
 
 The prices of the turn before are, unit by unit and the best first: what it paid or got itself for the same goods at the same place, else the best quote that was fresh at its end, else the nearest one. More units than that count at the last of these prices or at the price of today, whichever is worse. So a lower bid that we reach only because we sell more is no change of prices. If a missing price could change the verdict, the verdict is `unknown` and `missing` names the price.
 
@@ -121,7 +121,7 @@ flowchart LR
 
 ## Cases to check by hand
 
-One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 200 and sells for 1,200. So a trip leaves 400, or 10.00 for each hour. A hauler costs 700.
+One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 200 and sells for 1,200. So a trip leaves 400, or 10.00 for each hour. A hauler costs 700. The first verdict is always `unknown`, so the verdicts here start with the second week.
 
 | Case | What happens | Left over | Verdict | The sum |
 |---|---|---:|---|---|
@@ -133,14 +133,14 @@ One trip of a hauler takes 40 hours. It buys 100 plates for 600 and 40 fuel for 
 | `carried` | 400 ore, worth 2.00 each, fly to Aurora for 400 of fuel. There ore is offered at 9.00, but nobody buys ours. Then plates fly and are sold | 0, 500 | `pushed` | The ore counts 2.00 + 1.00 = 3.00, not 9.00: +400 stock − 400 fuel = 0 |
 | `idle` | Two haulers fly, a third is bought and never flies | 800, 800 | `stands` | +0 for 700. The 700 are a leak |
 | `replaced` | Three haulers fly, and the yard takes a rent of 100. A raid destroys one hauler and 50 plates worth 300. Two fly on, then the hauler is replaced and three fly again | 1,100, 100, 700, 1,100 | `slows`, `lifted`, `lifted` | Lost 700 + 300, put in 700 − 700 = 0. Spared are first the 1,000, then the 1,100 − 700 = 400 that were missing without the hauler |
+| `trade-up` | Two haulers fly. One is sold for 500, and a freighter for 1,400 that carries twice as much takes its place | 800, 800, 1,400 | `stands`, `turns` | Put in 1,400 − 500 = 900, as if it were one deal. Payback 900 ÷ 600 = 1.5 |
+| `dock` | One hauler flies. A dock for 500 is bought at Foundry, and a depot for 100 at Aurora. Then guests pay 300 a week at Foundry | 400, 400, 700 | `stands`, `turns` | Payback 600 ÷ 300 = 2. It shows because guests paid where the dock stands, and the dock is more than half of the 600 |
 | `closed` | The station serves 100 guests with supplies for 500. Then it closes | 300, 800 | `lifted` | +500, all of it spared: the guests were promised |
 | `two-haulers` | Two haulers carry the 100 plates that one carried | 400, 200 | `slows` | 40 hours more × 10.00 = +400, worse use −600 |
 | `own-fuel` | 40 fuel bring 200 ore, which make 120 fuel. The week burns 160 | 1,540 | `unknown` | Made ÷ used = 120 ÷ 160 = 0.75. One unit of fuel brings back 120 ÷ 40 = 3 |
 | `water` | Guests pay 52 for 4 water. Water gets dearer, from 10.00 to 14.00 | 12, −4 | `runs down` | 52 − 40 = 12, then 52 − 56 = −4 |
 | `unsure` | One trip a week. At the end 100 are missing | 400, 400 | `unknown` | 100 ÷ (1,200 + 800 + 100) = 4.8%, more than 1% |
 | `unpriced` | The second week also trades spice, which had no price before | 400, 700 | `unknown` | `missing` names the bid and the ask for spice |
-
-The verdicts start with the second week. The first is always `unknown`.
 
 ```sh
 python3 examples/wheel/make.py FOLDER
@@ -177,9 +177,9 @@ flowchart LR
 
 | | Rule |
 |---|---|
-| Turns | Counted back from the end of the period, at most 60. What is left at the start of the journal and fills no whole turn is not shown. Without `turnMs` a turn is as long as the period |
-| An entry at the border | Belongs to the turn that ends there |
+| Turns | Counted back from the end of the period, at most 60. An entry at the border belongs to the turn that ends there. What is left at the start of the journal and fills no whole turn is not shown. Without `turnMs` a turn is as long as the period |
 | What was there at the start | Is no flow. Credits from before the first turn are no savings of a turn |
+| A weak turn | Counts as it is. After a dear repair, a gift or a week without flights the next usual turn reads `turns`: it left more than the turn before. So look at the turn before that too |
 | A gap that is explained later | No longer counts in the turn in which it was found |
 | Average cost, prices, what a trip or a job took | To the nearest hundredth. A trip or a job is shared by units among all that it brought, in thousandths of a unit. The parts add up to the whole |
 | What a lost ship had brought | What was missing without its hours, at most what these hours took in. It comes back with the hours or one turn later, but not with the hours of additions |

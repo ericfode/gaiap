@@ -21,6 +21,7 @@ pub struct Told<'a, 'b> {
     pub jobs: &'b Jobs,
     pub crafts: &'b [Craft],
     pub from: &'b [BTreeSet<String>],
+    pub low: &'b [J],
     pub idle: &'b Idle,
     pub levers: &'b Levers,
     pub wheel: &'b J,
@@ -72,6 +73,7 @@ impl Page {
         self.went(it.facts);
         self.jobs(it.facts, it.jobs);
         self.crafts(it.crafts, it.from, &it.shelves.from, it.facts.policy.haircut);
+        if !it.low.is_empty() { self.head("WHAT RUNS OUT FIRST"); self.few(it.low.iter().map(|row| word(row, "says").to_string()).collect(), " good"); }
         self.idle(it.facts, it.jobs, it.idle);
         self.levers(it.facts, it.levers, it.wheel);
         self.wheel(it.facts, it.wheel);
@@ -80,7 +82,8 @@ impl Page {
     }
 
     fn opening(&mut self, facts: &Facts, shelves: &Shelves) {
-        let (period, trust) = (facts.policy.period, facts.trust());
+        self.put(relies(facts.trust(), facts.policy.limits.fresh), 0);
+        let period = facts.policy.period;
         let ms = period.to - period.from;
         let whole = if ms > 0 && ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + 30_000) / 60_000) };
         let earlier = span(ms).unwrap_or(whole.strip_prefix("1 ").unwrap_or(&whole));
@@ -108,7 +111,6 @@ impl Page {
             Some(brings) => format!(" Your stock cost {} and would bring {}{}.{}", credits(shelves.cost), credits(brings), if shelves.from.is_empty() { String::new() } else { format!(", going by {}", sources(&shelves.from, facts.policy.haircut)) }, if shelves.unknown == 0 { String::new() } else { format!(" For {} of it nobody knows a price.", credits(shelves.unknown)) }),
         };
         self.put(text, 0);
-        self.put(relies(trust, facts.policy.limits.fresh), 0);
     }
 
     fn went(&mut self, facts: &Facts) {
@@ -229,7 +231,7 @@ impl Page {
         self.few(idle.claims.iter().map(|open| format!("{} that {} still owes.", credits(open.amount), who(&open.party))).collect(), " claim");
         self.few(idle.unfinished.iter().map(|open| format!("{} began {} ago and has not ended.", open.called(), long(to - open.since))).collect(), " unfinished job");
         self.few(idle.unresolved.iter().map(|open| format!("{} whose answer was lost {} ago.", if open.amount == 0 { "A command".to_string() } else { format!("{} held for a command", credits(open.amount)) }, long(to - open.since))).collect(), " lost answer");
-        if self.lines.len() == before { self.say(if jobs.kinds.is_empty() { "Nothing." } else { "Nothing. Every ship had work." }.to_string()); }
+        if self.lines.len() == before { self.say(if jobs.kinds.is_empty() { "Nothing." } else { "Nothing. Every ship had some work." }.to_string()); }
     }
 
     fn levers(&mut self, facts: &Facts, levers: &Levers, wheel: &J) {

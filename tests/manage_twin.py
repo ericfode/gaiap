@@ -9,6 +9,7 @@ from fractions import Fraction
 from manage_world import HOUR, PRICES, SERVING, SHARED
 
 HAIRCUT, WHOLE = 2_000, 10_000
+each_of = lambda kinds, ship: kinds[ship]["each"] if ship in kinds else 168
 
 
 def nearest(value):
@@ -216,7 +217,7 @@ class Twin:
 
     def stop(self, name):
         job, result = self.world.jobs[name], self.result[name]
-        if job.aim in SERVING or result + job.lost_all >= 0 or not self.spared(name):
+        if job.aim in SERVING or result + sum(job.lost.values()) >= 0 or not self.spared(name):
             return
         unsold = sum(price - min(price, sum(step[2] for step in self.free.paid(*hand[2:], units)[0])) for hand, (units, _, price, _) in self.hands.items() if hand[1] == name)
         wants = [(("craft", name), 1)] if name == "smelt" and self.world.crafts else []
@@ -296,7 +297,7 @@ class Twin:
             if move:
                 own, worked = self.world.jobs[move], sum(self.world.jobs[move].hours.values())
                 rate = min(sum(row[2] for row in uses.values()) * part / worked, self.scale)
-                earned = (self.result[move] + ("lost" not in self.wrong and own.lost_all)) * rate
+                earned = (self.result[move] + ("lost" not in self.wrong and sum(own.lost.values()))) * rate
                 for hand, row in self.hands.items():
                     given[hand[2:]] += row[0] if hand[0] == move else 0
                 for spot, held in given.items():
@@ -358,10 +359,6 @@ class Twin:
         return max(sum(row[1] for row in self.fill(order).values()) for order in itertools.permutations(self.rows))
 
 
-def each_of(kinds, ship):
-    return kinds[ship]["each"] if ship in kinds else 168
-
-
 def use_key(source, item, place, world):
     if source == "ask":
         return ("ask", item, place)
@@ -408,6 +405,9 @@ def differences(report, twin):
     lasts = lambda units, used: (nearest(Fraction(units * 168 * HOUR, sum(used.values()))), min(used, key=lambda job: (-used[job], job))) if any(used.values()) else (None, None)
     same("stock", {spot: (units, cost, *((None,) if (sold := twin.free.brings(*spot, units))[1] == units else (sold[0],)), *lasts(units, world.used[spot])) for spot, (units, cost) in shelves.items()},
          {(row["item"], row["place"]): (int(row["units"]), int(row["cost"]), whole(row["brings"]), whole(row["lastsMs"]), row["usedBy"]) for row in report["stock"]["rows"]})
+    low = {spot: (left := shelves.get(spot, (0,))[0], start := world.began.get(spot, 0), start > left and nearest(Fraction(left * 168 * HOUR, start - left)), sum(used.values()), min(used, key=lambda job: (-used[job], job))) for spot, used in world.eaten.items()}
+    same("what runs out", {spot: (left, start, ends, by) for spot, (left, start, ends, used, by) in low.items() if start > left and ends <= world.turn * HOUR and 10 * (start - left) >= used},
+         {(row["item"], row["place"]): (int(row["units"]), int(row["start"]), int(row["emptyMs"]), row["usedBy"]) for row in report["stock"]["runsOut"]["rows"]})
     for spot, (units, cost) in shelves.items():
         twin.blind[spot] += cost if twin.free.brings(*spot, units)[1] == units else 0
     same("prices to ask for", {spot: cost for spot, cost in twin.blind.items() if cost > world.materiality}, {(ask["names"][0], ask["place"]): int(ask["worth"]) for ask in report["ask"]["rows"] if "a price for" in ask["says"]})

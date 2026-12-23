@@ -1,7 +1,8 @@
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use crate::scope::Scope;
 
-pub const SHOWN: usize = 8;
+const SHOWN: usize = 8;
 
 #[derive(Debug, Clone, Default)]
 pub struct Refs {
@@ -29,13 +30,25 @@ impl Refs {
 
     pub fn first(&self) -> usize { self.sizes.first().map(|row| row.0).unwrap_or(0) }
 
-    pub fn seen(&self, scope: &Scope) -> Seen {
-        let mut largest = self.sizes.clone();
-        largest.sort_by_key(|row| Reverse(row.1));
-        largest.truncate(SHOWN);
-        largest.sort();
-        Seen { count: self.sizes.len() as u64, entries: largest.iter().map(|row| scope.id(row.0).to_string()).collect() }
+    pub fn seen(&self, scope: &Scope) -> Seen { largest(self.sizes.clone(), |rank| scope.id(rank)) }
+}
+
+pub fn seen<'n>(rows: impl Iterator<Item = (&'n str, i128)>) -> Seen {
+    let (mut places, mut names, mut sizes): (BTreeMap<&str, usize>, Vec<&str>, Vec<(usize, i128)>) = (BTreeMap::new(), Vec::new(), Vec::new());
+    for (name, size) in rows {
+        let at = *places.entry(name).or_insert(names.len());
+        if at == names.len() { names.push(name); sizes.push((at, 0)); }
+        sizes[at].1 += size;
     }
+    largest(sizes, |at| names[at])
+}
+
+fn largest<'n, N: Ord + Copy>(mut sizes: Vec<(usize, N)>, name: impl Fn(usize) -> &'n str) -> Seen {
+    let count = sizes.len() as u64;
+    sizes.sort_by_key(|row| Reverse(row.1));
+    sizes.truncate(SHOWN);
+    sizes.sort();
+    Seen { count, entries: sizes.iter().map(|row| name(row.0).to_string()).collect() }
 }
 
 impl Sum {
@@ -44,11 +57,16 @@ impl Sum {
         self.refs.note(rank, amount.unsigned_abs() as u64);
     }
 
-    pub fn join(&mut self, other: &Sum) {
-        self.amount += other.amount;
-        let mut sizes = std::mem::take(&mut self.refs.sizes);
-        sizes.extend(other.refs.sizes.iter().copied());
+    pub fn of<'s>(rows: impl Iterator<Item = &'s Sum>) -> Sum {
+        let (mut out, mut sizes) = (Sum::default(), Vec::new());
+        for row in rows {
+            out.amount += row.amount;
+            sizes.extend(row.refs.sizes.iter().copied());
+        }
         sizes.sort();
-        for (rank, amount) in sizes { self.refs.note(rank, amount); }
+        for (rank, amount) in sizes { out.refs.note(rank, amount); }
+        out
     }
+
+    pub fn join(&mut self, other: &Sum) { *self = Sum::of([&*self, other].into_iter()); }
 }

@@ -1,5 +1,5 @@
 use wire::J;
-use crate::words::{at, credits, listed, many, one, signed, some, title, units};
+use crate::words::{at, credits, listed, many, one, signed, some, title, uncounted, units};
 
 const WHOLE: i128 = 10_000;
 const TURNS: usize = 8;
@@ -60,11 +60,12 @@ fn added(now: &J) -> Option<String> {
         let name = match (word(row, "lot"), word(row, "item")) { (_, "") => "work under way".to_string(), ("", goods) => many(goods, 2), (_, ship) if count(ship) == 1 => one(ship), (_, ship) => some(ship, count(ship)) };
         if !named.contains(&name) { named.push(name); }
     }
-    if named.len() <= 3 && !named.is_empty() { return Some(format!("{} went into {}.", credits(whole), listed(&named))); }
+    let all = number(now, "putIn.rest.count").is_none();
+    if all && named.len() <= 3 && !named.is_empty() { return Some(format!("{} went into {}.", credits(whole), listed(&named))); }
     let sum = |goods: bool| rows.iter().filter(|row| (word(row, "lot").is_empty() && !word(row, "item").is_empty()) == goods).filter_map(|row| number(row, "amount")).sum::<i128>();
     Some(match (sum(false), sum(true)) {
-        (ships, 0) if ships > 0 => format!("{} went into more ships and stations.", credits(whole)),
-        (0, goods) if goods > 0 => format!("{} went into more goods.", credits(whole)),
+        (ships, 0) if all && ships > 0 => format!("{} went into more ships and stations.", credits(whole)),
+        (0, goods) if all && goods > 0 => format!("{} went into more goods.", credits(whole)),
         (ships, goods) if ships + goods == whole => format!("{} went into more ships and stations, and {} into more goods.", credits(ships), credits(goods)),
         _ => format!("{} went into more ships, stations and goods.", credits(whole)),
     })
@@ -98,7 +99,7 @@ fn holds(hold: &J) -> Option<String> {
         }),
         "goods" => {
             let goods = many(item, 2);
-            let (holds, it) = if goods == many(item, 1) { ("holds", "it") } else { ("hold", "them") };
+            let (holds, it) = if uncounted(item) { ("holds", "it") } else { ("hold", "them") };
             let because = match (number(hold, "each"), number(hold, "gets")) {
                 (Some(each), Some(gets)) if word(hold, "side") == "bid" => format!("{}. It pays {} each, and you can get {it} for {}", waits(), credits(each), credits(gets)),
                 (Some(each), Some(gets)) => format!("you paid {} each {place} and can get {it} for {}", credits(each), credits(gets)),

@@ -4,7 +4,7 @@ use ledger::model::{Journal, NONE, Sym};
 use ledger::policy::{Policy, Purpose};
 use wire::R;
 use crate::engine::{Key, Tanks, run};
-use crate::labels::{Batch, Labels, Load, Part, Side};
+use crate::labels::{Batch, Labels, Part, Side};
 use crate::pots::Pot;
 use crate::refs::{Seen, Sum};
 use crate::roles::{End, Spot, end, line};

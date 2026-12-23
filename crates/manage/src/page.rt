@@ -5,23 +5,20 @@ use value::crafts::Craft;
 use wire::{J, obj, s};
 use crate::facts::{Facts, Step};
 use crate::jobs::{Flight, Given, Jobs, Work};
-use crate::shape::{Row, count, hourly, largest, list, maybe, name, per};
+use crate::shape::{Row, count, hourly, join, largest, list, maybe, name, per};
 
 pub fn jobs(facts: &Facts, jobs: &Jobs, most: usize) -> J {
     let usual = jobs.kinds.iter().map(|kind| Row { weight: kind.result, name: kind.kind.clone(), sums: vec![("ships", kind.ships as i128), ("hoursMs", kind.ms as i128), ("ofMs", kind.of as i128), ("result", kind.result)],
         body: obj(vec![("kind", s(&kind.kind)), ("ships", count(kind.ships)), ("hoursMs", count(kind.ms)), ("ofMs", count(kind.of)), ("result", big(kind.result)), ("perHour", maybe(hourly(kind.result, kind.ms)))]) }).collect();
     let rows = jobs.works.iter().map(|work| Row { weight: work.result, name: work.id.clone(), sums: vec![("result", work.result), ("hoursMs", work.ms as i128)], body: job(facts, jobs, work, most) }).collect();
-    let J::Obj(fields) = list(rows, most) else { return J::Null };
-    J::Obj([vec![("status".to_string(), s(facts.trust().status())), ("usual".to_string(), list(usual, most))], fields].concat())
+    join(vec![obj(vec![("status", s(facts.trust().status())), ("usual", list(usual, most))]), list(rows, most)])
 }
 
 pub fn crafts(facts: &Facts, crafts: &[Craft], from: &[BTreeSet<String>], most: usize) -> J {
-    let named = |row: &Craft, at: usize| { let J::Obj(fields) = craft(row) else { return J::Null }; J::Obj([fields, vec![("from".to_string(), J::Arr(from[at].iter().map(|name| s(name)).collect()))]].concat()) };
-    let rows = crafts.iter().enumerate().map(|(at, row)| Row { weight: (crafts.len() - at) as i128, name: String::new(), sums: vec![("adds", row.adds.unwrap_or(0)), ("saves", row.saves.unwrap_or(0))], body: named(row, at) }).collect();
-    let J::Obj(fields) = list(rows, most) else { return J::Null };
+    let rows = crafts.iter().enumerate().map(|(at, row)| Row { weight: (crafts.len() - at) as i128, name: String::new(), sums: vec![("adds", row.adds.unwrap_or(0)), ("saves", row.saves.unwrap_or(0))], body: join(vec![craft(row), obj(vec![("from", J::Arr(from[at].iter().map(|name| s(name)).collect()))])]) }).collect();
     let sum = |part: &dyn Fn(&Craft) -> Option<i128>| maybe(crafts.iter().filter_map(part).reduce(|a, b| a + b));
     let unknown = crafts.iter().filter(|row| row.adds.is_none()).count() as u64;
-    J::Obj([vec![("status".to_string(), s(facts.trust().status())), ("adds".to_string(), sum(&|row| row.adds)), ("saves".to_string(), sum(&|row| row.saves)), ("unknown".to_string(), count(unknown))], fields].concat())
+    join(vec![obj(vec![("status", s(facts.trust().status())), ("adds", sum(&|row| row.adds)), ("saves", sum(&|row| row.saves)), ("unknown", count(unknown))]), list(rows, most)])
 }
 
 fn job(facts: &Facts, jobs: &Jobs, work: &Work, most: usize) -> J {
@@ -87,7 +84,5 @@ fn trips(work: &Work, steps: &[Step], most: usize) -> J {
         if most == usize::MAX { row.push(("parts", J::Arr(steps.iter().map(part).collect()))); }
         Row { weight: flight.result, name: flight.id.clone(), sums: vec![("result", flight.result), ("hoursMs", flight.ms as i128)], body: obj(row) }
     }).collect();
-    let J::Obj(mut fields) = list(rows, most) else { return J::Null };
-    fields.push(("apart".to_string(), big(work.result - work.flights.iter().map(|flight| flight.result).sum::<i128>())));
-    J::Obj(fields)
+    join(vec![list(rows, most), obj(vec![("apart", big(work.result - work.flights.iter().map(|flight| flight.result).sum::<i128>()))])])
 }
