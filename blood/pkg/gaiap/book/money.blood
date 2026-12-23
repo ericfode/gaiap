@@ -1,0 +1,299 @@
+namespace gaiap.book
+
+@derive(Copy)
+pub struct Side { pub cell: u32, pub amount: i64, pub basis: gaiap.ledger.Basis }
+
+@derive(Copy)
+pub struct Taker { pub amount: Option<i64>, pub weight: Option<i64> }
+
+pub struct Target { pub cell: u32, pub out: str, pub at: gaiap.ledger.Dims }
+
+pub fn share(takers: [Taker], total: Option<i64>) -> Vec<i64> fails { gaiap.Refused } {
+    let known: i64 = 0
+    let open: u64 = 0
+    for taker in takers {
+        if taker.amount is .Some(amount) { known += amount } else { open += 1 }
+    }
+    if total.is_none() && open > 0 { fail gaiap.refuse("Neither side says how much") }
+    let total = total ?? known
+    if known > total || known < total && open == 0 { fail gaiap.refuse("One side comes to $known, the other to $total") }
+    if known == total { return [taker.amount ?? 0 for taker in takers] }
+    let weights: Vec<i64> = []
+    for taker in takers {
+        if taker.amount.is_none() && taker.weight.is_none() && open > 1 { fail gaiap.refuse("Say in weight how to share ${total - known}") }
+        weights.push(if taker.amount.is_some() { 0 } else if open == 1 { 1 } else { taker.weight ?? 0 })
+    }
+    let .Some(parts) = gaiap.tally.split(total - known, weights) else { fail gaiap.refuse("The weights add up to zero") }
+    [takers[at].amount ?? parts[at] for at in 0..takers.len()]
+}
+
+pub fn takers(things: [Thing], lines: [Line], mixed: bool) -> Vec<Taker> {
+    let told = false
+    let alike = true
+    let first: Option<gaiap.ledger.Sym> = .None
+    for thing in things {
+        if thing.amount.is_some() { continue }
+        told = told || thing.weight.is_some()
+        alike = alike && (first ?? thing.item) == thing.item
+        first = .Some(thing.item)
+    }
+    for line in lines { told = told || line.weight.is_some() }
+    let by_units = !told && (mixed || alike)
+    let out: Vec<Taker> = Vec.with_capacity(things.len() + lines.len())
+    for thing in things {
+        let units: Option<i64> = if by_units && !thing.asset { thing.units } else { .None }
+        out.push(Taker { amount: thing.amount, weight: if thing.weight.is_some() { thing.weight } else { units } })
+    }
+    out.append_copy(shares(lines))
+    out
+}
+
+pub fn shares(lines: [Line]) -> Vec<Taker> { [Taker { amount: line.amount, weight: line.weight } for line in lines] }
+
+pub fn total(lines: [Line]) -> Option<i64> {
+    if lines.is_empty() { return .None }
+    let sum: i64 = 0
+    for line in lines {
+        let .Some(amount) = line.amount else { return .None }
+        sum += amount
+    }
+    .Some(sum)
+}
+
+pub fn worth_of(sides: [Side]) -> i64 fails { gaiap.Refused } {
+    let sum: i64 = 0
+    for side in sides { sum = gaiap.tally.sum(sum, side.amount)? }
+    sum
+}
+
+pub fn Books.sides(mut b: Books, given: [Line], total: Option<i64>) -> Vec<Side> fails { gaiap.Refused } {
+    let out: Vec<Side> = Vec.with_capacity(given.len())
+    let amounts = share(shares(given), total)?
+    for at in 0..given.len() {
+        let cell = b.purse(given[at])?
+        let agreed = b.basis == .Observed && b.owes(cell)
+        out.push(Side { cell, amount: amounts[at], basis: if given[at].weight.is_some() { .Allocated } else if agreed { .Agreed } else { b.basis } })
+    }
+    out
+}
+
+priv fn Books.purse(mut b: Books, line: Line) -> u32 fails { gaiap.Refused } {
+    let account = b.text(line.account).to_owned()
+    let own = b.fill(line.own)
+    if account == "asset:restricted" { return b.escrow(own.lot)? }
+    gaiap.require(account != "asset:cash" || !own.place.is_none(), "Cash needs a place")?
+    b.money(account, b.known(own))?
+}
+
+pub fn Books.known(mut b: Books, own: gaiap.ledger.Dims) -> gaiap.ledger.Dims {
+    let .Some(lot) = b.lot(own.lot) else { return own }
+    gaiap.ledger.Dims { party: own.party.or(lot.at.party), ..own }
+}
+
+pub fn Books.escrow(mut b: Books, id: gaiap.ledger.Sym) -> u32 fails { gaiap.Refused } {
+    gaiap.require(!id.is_none(), "Money set aside belongs to a lot")?
+    let lot = b.live(id)?
+    if lot.shell.is_asset() { fail gaiap.refuse("${b.text(id)} is an asset and holds no money") }
+    let there = b.of(id, "asset:restricted")
+    if !there.is_empty() { return there[0] }
+    b.money("asset:restricted", gaiap.ledger.Dims { lot: id, ..lot.at })?
+}
+
+pub fn Books.till(mut b: Books, own: gaiap.ledger.Dims, side: Option<Hold>) -> u32 fails { gaiap.Refused } {
+    let hold = b.held(own, side)
+    if !hold.lot.is_none() { return b.escrow(hold.lot)? }
+    gaiap.require(!hold.place.is_none(), "Cash needs a place")?
+    b.money("asset:cash", gaiap.ledger.Dims { place: hold.place, ..gaiap.ledger.NOWHERE })?
+}
+
+pub fn Books.balance(mut b: Books, mut from: Vec<Side>, mut to: Vec<Side>) fails { gaiap.Refused } {
+    let one = worth_of(from)?
+    let other = worth_of(to)?
+    if one != other { fail gaiap.refuse("One side comes to $one, the other to $other") }
+    b.pair(mut from, mut to)?
+}
+
+pub fn Books.pair(mut b: Books, mut from: Vec<Side>, mut to: Vec<Side>) fails { gaiap.Refused } {
+    let one: u64 = 0
+    let other: u64 = 0
+    while one < from.len() && other < to.len() {
+        let (a, z) = (from[one], to[other])
+        let amount = std.num.min(a.amount, z.amount)
+        let paid = b.pays(a.cell) || b.pays(z.cell)
+        let basis = std.num.max(a.basis, z.basis)
+        b.step(amount, a.cell, z.cell, if paid && basis == .Agreed { b.basis } else { basis })?
+        from[one].amount -= amount
+        to[other].amount -= amount
+        if from[one].amount == 0 { one += 1 }
+        if to[other].amount == 0 { other += 1 }
+    }
+    from.drop_front(one)
+    to.drop_front(other)
+}
+
+priv fn Books.pays(b: Books, cell: u32) -> bool { b.is(cell, "asset:cash") || b.is(cell, "asset:restricted") }
+
+pub fn Books.spend(mut b: Books, e: Event) fails { gaiap.Refused } {
+    let d = e.deed
+    let into = b.aims(d.into)?
+    let back = total(d.back) ?? 0
+    let all = b.spent(d.by, into, back)?
+    gaiap.require(back < all, "More comes back than was paid")?
+    let from = b.sides(d.by, .Some(all))?
+    let parts = share(shares(into), .Some(all - back))?
+    let to: Vec<Side> = []
+    for at in 0..into.len() {
+        let basis = if into.len() > 1 && into[at].amount.is_none() { gaiap.ledger.Basis.Allocated } else { b.basis }
+        to.push(Side { cell: b.aim(into[at], gaiap.ledger.NONE)?.cell, amount: parts[at], basis })
+    }
+    to.append_copy(b.sides(d.back, .None)?)
+    b.balance(mut from, mut to)?
+    b.lower("memo:committed", all)?
+    b.dues(d.by)?
+    b.dues(d.back)?
+}
+
+priv fn Books.spent(mut b: Books, by: [Line], into: [Line], back: i64) -> i64 fails { gaiap.Refused } {
+    if total(by) is .Some(all) { return all }
+    if total(into) is .Some(all) { return gaiap.tally.sum(all, back)? }
+    b.lapse(by)?
+}
+
+priv fn Books.lapse(mut b: Books, by: [Line]) -> i64 fails { gaiap.Refused } {
+    let silent = "Neither side says how much"
+    if by.len() != 1 { fail gaiap.refuse(silent) }
+    let id = b.fill(by[0].own).lot
+    let cell = b.purse(by[0])?
+    let .Some(lot) = b.lot(id) else { fail gaiap.refuse(silent) }
+    let .Some(due) = lot.due else { fail gaiap.refuse(silent) }
+    if !b.is(cell, lot.shell.cost()) { fail gaiap.refuse(silent) }
+    let (span, gone) = (std.num.max(due - lot.since, 0), std.num.max(b.now - lot.since, 0))
+    b.put(id, Lot { since: b.now, ..lot })
+    let has = b.has(cell)
+    let amount = gaiap.tally.release(has, span, gone) ?? has
+    if amount == 0 { fail gaiap.refuse("Nothing of ${b.text(id)} has passed since the last time") }
+    amount
+}
+
+pub fn Books.settle(mut b: Books, e: Event) fails { gaiap.Refused } {
+    let d = e.deed
+    let all = total(d.by) ?? total(d.back) ?? -1
+    gaiap.require(all >= 0, "Neither side says how much")?
+    let from = b.sides(d.by, .Some(all))?
+    let to = b.sides(d.back, .Some(all))?
+    let back: i64 = 0
+    for one in from {
+        for other in to {
+            if one.cell == other.cell { fail gaiap.refuse("${b.account(one.cell)} stands on both sides") }
+        }
+        if b.is(one.cell, "revenue:recovery") { back += one.amount }
+    }
+    b.balance(mut from, mut to)?
+    b.lower("memo:claimed", back)?
+    b.dues(d.by)?
+    b.dues(d.back)?
+}
+
+pub fn Books.aims(mut b: Books, into: [Line]) -> Vec<Line> fails { gaiap.Refused } {
+    if !into.is_empty() { return into.to_vec() }
+    let takes = b.lot(b.at.lot) is .Some(lot) && !lot.shell.cost().is_empty()
+    gaiap.require(takes, "Say in into what this was for")?
+    let none = gaiap.ledger.NONE
+    [Line { aim: .Lot, account: none, word: none, to: b.at.lot, amount: .None, weight: .None, due: .None, own: gaiap.ledger.NOWHERE }]
+}
+
+pub fn Books.aim(mut b: Books, line: Line, item: gaiap.ledger.Sym) -> Target fails { gaiap.Refused } {
+    let own = b.fill(line.own)
+    match line.aim {
+        .Kind => fail gaiap.refuse("Only the cost of a lot goes to its own kind"),
+        .Lot => {
+            let cell = b.pot(line.to, line.word)?
+            Target { cell, out: b.live(line.to)?.shell.used(), at: gaiap.ledger.Dims { lot: line.to, ..own } }
+        }
+        .Stock => {
+            gaiap.require(!line.own.item.is_none(), "Stock needs an item")?
+            let pool = b.pool(Hold { place: own.place, lot: line.own.lot }, line.own.item)?
+            if b.has(pool.units) == 0 { fail gaiap.refuse("No ${b.text(line.own.item)} is left there to carry this cost") }
+            Target { cell: pool.cost, out: "out:spent", at: own }
+        }
+        .Account => {
+            let at = gaiap.ledger.Dims { item: line.own.item.or(item).or(own.item), ..own }
+            let account = b.text(line.account).to_owned()
+            let out = match gaiap.ledger.code(account) {
+                "expense:aid" | "expense:labor" => "out:given",
+                "equity:distributed" => "out:given:distributed",
+                "expense:waste" | "expense:loss" | "expense:shrinkage" => "out:lost",
+                _ => "out:used",
+            }
+            Target { cell: b.money(account, at)?, out, at }
+        }
+    }
+}
+
+pub fn Books.takes(mut b: Books, line: Line, item: gaiap.ledger.Sym) -> Target fails { gaiap.Refused } {
+    let found = b.aim(line, item)?
+    if found.out.is_empty() { fail gaiap.refuse("${b.text(line.to)} takes no goods") }
+    found
+}
+
+pub fn Books.pot(mut b: Books, id: gaiap.ledger.Sym, word: gaiap.ledger.Sym) -> u32 fails { gaiap.Refused } {
+    let lot = b.live(id)?
+    let base = lot.shell.cost()
+    if base.is_empty() { fail gaiap.refuse("${b.text(id)} collects no cost") }
+    let account = if word.is_none() || lot.shell.is_asset() { base } else { "$base:${b.text(word)}" }
+    b.money(account, gaiap.ledger.Dims { lot: id, ..lot.at })?
+}
+
+pub fn Books.deal(mut b: Books, pots: [u32], amount: i64) -> Vec<i64> fails { gaiap.Refused } {
+    let held: Vec<i64> = [b.has(pot) for pot in pots]
+    gaiap.tally.split(amount, held) ?? [0i64 for _ in pots]
+}
+
+pub fn Books.own_kind(mut b: Books, pot: u32, at: gaiap.ledger.Dims) -> u32 fails { gaiap.Refused } {
+    let name = b.account(pot).to_owned()
+    for head in ["asset:wip:", "asset:plant:building:"] {
+        if name.starts_with(head) { return b.money(account(.Cost, name[head.len()..])?, at)? }
+    }
+    fail gaiap.refuse("${b.text(b.at.lot)} collected cost of no stated kind. Say in into where it goes")
+}
+
+pub fn Books.lower(mut b: Books, account: str, amount: i64) fails { gaiap.Refused } {
+    let .Some(lot) = b.lot(b.at.lot) else { return }
+    let cell = b.money(account, gaiap.ledger.Dims { lot: b.at.lot, ..lot.at })?
+    b.set(cell, std.num.max(b.has(cell) - amount, 0))?
+}
+
+pub fn Books.dues(mut b: Books, given: [Line]) fails { gaiap.Refused } {
+    for line in given {
+        let .Some(time) = line.due else { continue }
+        gaiap.require(gaiap.wire.among(CLAIMS, gaiap.ledger.code(b.text(line.account))), "Only a claim or a debt falls due")?
+        b.falls(b.known(b.fill(line.own)), .Some(time))?
+    }
+}
+
+pub fn Books.falls(mut b: Books, at: gaiap.ledger.Dims, due: Option<i64>) fails { gaiap.Refused } {
+    let .Some(time) = due else { return }
+    let clock = b.j.names.intern("clock")
+    b.set(b.cell(clock, "memo:due", at)?, time)?
+}
+
+pub fn Books.settled(mut b: Books) fails { gaiap.Refused } {
+    let touched: Set<(gaiap.ledger.Sym, gaiap.ledger.Sym)> = Set.new()
+    for step in b.steps {
+        for cell in [step.from, step.to] {
+            if b.owes(cell) { touched.insert((b.dims(cell).lot, b.dims(cell).party)) }
+        }
+    }
+    for (id, party) in touched.items() {
+        if b.lot(id) is .Some(lot) && lot.open { continue }
+        let marks: Vec<u32> = []
+        let owed = false
+        for cell in b.of(id, "") {
+            if b.dims(cell).party != party { continue }
+            owed = owed || b.owes(cell)
+            if b.is(cell, "memo:due") { marks.push(cell) }
+        }
+        if owed { continue }
+        for mark in marks { b.set(mark, 0)? }
+    }
+}

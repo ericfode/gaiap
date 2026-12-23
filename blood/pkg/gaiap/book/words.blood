@@ -1,0 +1,206 @@
+namespace gaiap.book
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Open, Buy, Gain, Collect, Begin, Amend, Move, Use, Spend, Work, Achieve, Post, Yield, Sell, Earn, Pay, Apply, Lose, Close, Impair, Gap, Count, Void,
+}
+
+pub struct Row {
+    pub kind: Kind,
+    pub name: str,
+    pub rank: u8,
+    pub lot: bool = false,
+    pub needs: str = "",
+    pub takes: str = "",
+}
+
+pub const KINDS: [Row; 23] = [
+    Row { kind: .Open, name: "open", rank: 0, lot: false, needs: "", takes: "balances goods plant into" },
+    Row { kind: .Buy, name: "buy", rank: 1, lot: false, needs: "", takes: "goods plant give charges by back to total" },
+    Row { kind: .Gain, name: "gain", rank: 1, lot: false, needs: "how", takes: "goods plant to" },
+    Row { kind: .Collect, name: "collect", rank: 1, lot: false, needs: "from to", takes: "" },
+    Row { kind: .Begin, name: "begin", rank: 2, lot: true, needs: "as", takes: "goods cash from makes recipe with committed promised claimed exposed dueMs" },
+    Row { kind: .Amend, name: "amend", rank: 2, lot: true, needs: "", takes: "makes committed promised claimed exposed dueMs" },
+    Row { kind: .Move, name: "move", rank: 3, lot: false, needs: "", takes: "goods plant cash from to" },
+    Row { kind: .Use, name: "use", rank: 3, lot: false, needs: "goods", takes: "from into" },
+    Row { kind: .Spend, name: "spend", rank: 3, lot: false, needs: "by", takes: "into back" },
+    Row { kind: .Work, name: "work", rank: 3, lot: false, needs: "", takes: "time spent" },
+    Row { kind: .Achieve, name: "achieve", rank: 3, lot: false, needs: "results", takes: "" },
+    Row { kind: .Post, name: "post", rank: 3, lot: false, needs: "moves", takes: "" },
+    Row { kind: .Yield, name: "yield", rank: 4, lot: true, needs: "", takes: "how goods plant used into left final to" },
+    Row { kind: .Sell, name: "sell", rank: 5, lot: false, needs: "by", takes: "goods plant services charges from total" },
+    Row { kind: .Earn, name: "earn", rank: 5, lot: false, needs: "services by", takes: "charges total" },
+    Row { kind: .Pay, name: "pay", rank: 5, lot: false, needs: "from to", takes: "" },
+    Row { kind: .Apply, name: "apply", rank: 5, lot: false, needs: "from to", takes: "" },
+    Row { kind: .Lose, name: "lose", rank: 5, lot: false, needs: "cause", takes: "goods plant cash from" },
+    Row { kind: .Close, name: "close", rank: 6, lot: true, needs: "", takes: "to cash into" },
+    Row { kind: .Impair, name: "impair", rank: 7, lot: false, needs: "", takes: "goods plant claims cause" },
+    Row { kind: .Gap, name: "gap", rank: 8, lot: false, needs: "how", takes: "goods plant cash" },
+    Row { kind: .Count, name: "count", rank: 9, lot: false, needs: "", takes: "goods cash" },
+    Row { kind: .Void, name: "void", rank: 9, lot: false, needs: "", takes: "" },
+]
+
+pub const LOOKS: u8 = 7
+
+@derive(Copy, Eq)
+pub enum Shell { Job, Build, Run, Parcel, Bid, Ask, Reserve, Contract, Claim, Custody, Unresolved, Plant, Right, Prepaid }
+
+@derive(Copy, Eq)
+pub enum Table { Money, Cost, Income }
+
+pub const CLAIMS: [str; 11] = [
+    "asset:receivable", "asset:advance", "asset:lent", "liability:payable", "liability:deposit", "liability:unearned",
+    "liability:tax", "liability:borrowed", "liability:interest", "liability:declared", "liability:provision",
+]
+pub const GAINS: [str; 5] = ["mined", "salvaged", "looted", "given", "contributed"]
+pub const YIELDS: [str; 6] = ["made", "mined", "salvaged", "looted", "given", "landed"]
+pub const LANDS: [str; 3] = ["fee", "tax", "freight"]
+pub const ACTIVITIES: [str; 5] = ["work", "travel", "wait", "idle", "offline"]
+pub const BUSY: str = "memo:open:busy"
+pub const PRODUCT: str = "memo:open:product"
+
+pub fn kind_of(name: str) -> u64 fails { gaiap.Refused } {
+    for at in 0..KINDS.len() {
+        if KINDS[at].name == name { return at }
+    }
+    fail gaiap.refuse("Unknown kind of event $name")
+}
+
+pub fn shell_of(name: str) -> Shell fails { gaiap.Refused } {
+    match name {
+        "job" => .Job,
+        "build" => .Build,
+        "run" => .Run,
+        "parcel" => .Parcel,
+        "bid" => .Bid,
+        "ask" => .Ask,
+        "reserve" => .Reserve,
+        "contract" => .Contract,
+        "claim" => .Claim,
+        "custody" => .Custody,
+        "unresolved" => .Unresolved,
+        "plant" => .Plant,
+        "right" => .Right,
+        "prepaid" => .Prepaid,
+        _ => fail gaiap.refuse("Nothing can begin as $name"),
+    }
+}
+
+pub fn Shell.is_asset(own: Shell) -> bool { own is .Plant | .Right | .Prepaid }
+
+pub fn Shell.makes(own: Shell) -> bool { own is .Job | .Build }
+
+pub fn Shell.held(own: Shell) -> str {
+    match own {
+        .Job | .Build | .Ask | .Reserve | .Unresolved => "held:reserved",
+        .Run => "held:transit",
+        .Parcel => "held:away",
+        .Custody => "held:custody",
+        .Plant => "held:service",
+        .Bid | .Contract | .Claim | .Right | .Prepaid => "",
+    }
+}
+
+pub fn Shell.used(own: Shell) -> str {
+    match own {
+        .Job | .Build | .Plant => "out:spent",
+        .Run | .Parcel => "out:used",
+        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved | .Right | .Prepaid => "",
+    }
+}
+
+pub fn Shell.cost(own: Shell) -> str {
+    match own {
+        .Job | .Run | .Parcel => "asset:wip",
+        .Build => "asset:plant:building",
+        .Plant => "asset:plant",
+        .Right => "asset:right",
+        .Prepaid => "asset:advance",
+        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved => "",
+    }
+}
+
+pub fn Shell.made(own: Shell) -> str {
+    match own {
+        .Job | .Build => "made",
+        .Run => "mined",
+        .Parcel => "landed",
+        .Plant => "salvaged",
+        .Bid | .Ask | .Reserve | .Contract | .Claim | .Custody | .Unresolved | .Right | .Prepaid => "",
+    }
+}
+
+pub fn account(table: Table, word: str) -> str fails { gaiap.Refused } {
+    let split: u64 = 0
+    while split < word.len() && word.byte(split) != ':' { split += 1 }
+    let base = match table {
+        .Money => money(word[..split]),
+        .Cost => cost(word[..split]),
+        .Income => income(word[..split]),
+    }
+    if !base.is_empty() { return "$base${word[split..]}" }
+    if table != .Income { fail gaiap.refuse("Unknown word $word") }
+    "revenue:service:$word"
+}
+
+priv fn money(word: str) -> str {
+    match word {
+        "cash" => "asset:cash",
+        "escrow" => "asset:restricted",
+        "receivable" => "asset:receivable",
+        "advance" => "asset:advance",
+        "lent" => "asset:lent",
+        "right" => "asset:right",
+        "payable" => "liability:payable",
+        "deposit" => "liability:deposit",
+        "unearned" => "liability:unearned",
+        "tax" => "liability:tax",
+        "borrowed" => "liability:borrowed",
+        "interest" => "liability:interest",
+        "declared" => "liability:declared",
+        "provision" => "liability:provision",
+        "contributed" => "equity:contributed",
+        "distributed" => "equity:distributed",
+        "support" => "revenue:support",
+        "grant" => "revenue:grant",
+        "recovery" => "revenue:recovery",
+        "gain" => "revenue:gain",
+        _ => "",
+    }
+}
+
+priv fn cost(word: str) -> str {
+    match word {
+        "goods" => "expense:goods",
+        "fuel" => "expense:fuel",
+        "supplies" => "expense:supplies",
+        "upkeep" => "expense:upkeep",
+        "labor" => "expense:labor",
+        "fee" => "expense:fee",
+        "freight" => "expense:freight",
+        "premium" => "expense:premium",
+        "waste" => "expense:waste",
+        "loss" => "expense:loss",
+        "shrinkage" => "expense:shrinkage",
+        "disposal" => "expense:impairment:disposal",
+        "credit" => "expense:credit",
+        "interest" => "expense:interest",
+        "tax" => "expense:tax",
+        "penalty" => "expense:penalty",
+        "aid" => "expense:aid",
+        "other" => "expense:other",
+        "distributed" => "equity:distributed",
+        _ => "",
+    }
+}
+
+priv fn income(word: str) -> str {
+    match word {
+        "interest" => "revenue:interest",
+        "support" => "revenue:support",
+        "grant" => "revenue:grant",
+        "unearned" => "liability:unearned",
+        "deposit" => "liability:deposit",
+        _ => "",
+    }
+}

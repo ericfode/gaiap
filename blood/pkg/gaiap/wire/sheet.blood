@@ -87,6 +87,12 @@ pub fn View.int(own: View) -> i64 fails { gaiap.Refused } {
     node.from.to_i64()
 }
 
+pub fn View.flag(own: View) -> bool fails { gaiap.Refused } {
+    let kind = own.node().kind
+    if kind != .True && kind != .False { fail gaiap.refuse("Expected a boolean") }
+    kind == .True
+}
+
 pub fn View.items(own: View) -> Vec<View> fails { gaiap.Refused } {
     let node = own.node()
     if node.kind != .List { fail gaiap.refuse("Expected an array") }
@@ -343,4 +349,26 @@ priv fn Reader.hex4(mut r: Reader, text: str) -> u32 fails { gaiap.Refused } {
         code = code * 16 + digit.to_u32()
     }
     code
+}
+
+pub fn View.spelled(own: View, keys: str, more: str) fails { gaiap.Refused } {
+    for field in own.pairs()? {
+        let name = field.0.letters()
+        if !spells(keys, name) && !spells(more, name) { fail gaiap.refuse("Unexpected field $name") }
+    }
+}
+
+priv fn View.pairs(own: View) -> Vec<(View, View)> fails { gaiap.Refused } {
+    if own.node().kind != .Record { fail gaiap.refuse("Expected an object") }
+    own.fields()
+}
+
+pub fn spells(words: str, name: str) -> bool {
+    let from: u64 = 0
+    for at in 0..words.len() + 1 {
+        if at < words.len() && words.byte(at) != ' ' { continue }
+        if words[from..at] == name { return at > from }
+        from = at + 1
+    }
+    false
 }

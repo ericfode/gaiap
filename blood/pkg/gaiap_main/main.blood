@@ -15,6 +15,8 @@ const USAGE: str = """
       tally    The proven arithmetic, for tests
     """
 
+const BOOK: str = "Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json"
+
 priv fn file(path: str) -> str needs { std.sys.Fs } fails { gaiap.Refused } {
     std.sys.Fs.read_text(path) catch { _ => fail gaiap.refuse("Cannot read $path") }
 }
@@ -22,6 +24,12 @@ priv fn file(path: str) -> str needs { std.sys.Fs } fails { gaiap.Refused } {
 priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { gaiap.Refused } {
     match (args.get_cloned(0) ?? "", args.len()) {
         ("journal", 2) => gaiap.ledger.written(gaiap.ledger.journal(file(args[1])?)?),
+        ("book", 3) => gaiap.ledger.written(gaiap.book.book(file(args[1])?, file(args[2])?)?),
+        ("book", 5) => {
+            if args[1] != "--prior" { fail gaiap.refuse(BOOK) }
+            gaiap.book.later(gaiap.ledger.journal(file(args[2])?)?, gaiap.book.book(file(args[3])?, file(args[4])?)?)?
+        }
+        ("book", _) => fail gaiap.refuse(BOOK),
         ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
         _ => fail gaiap.refuse(USAGE),
     }

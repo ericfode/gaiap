@@ -1,0 +1,204 @@
+namespace gaiap.book
+
+pub fn Books.missing(mut b: Books, e: Event) fails { gaiap.Refused } {
+    let d = e.deed
+    if e.forgets(b.j) { return b.forget(d)? }
+    let found = b.text(d.word) == "found"
+    for g in d.things {
+        let units = g.units ?? 0
+        if g.asset && b.lot(g.own.lot) is .Some(lot) && lot.missing {
+            if found { let _ = b.live(g.own.lot)? }
+            continue
+        }
+        if g.asset && !found {
+            b.absent(g.own.lot)?
+            continue
+        }
+        let hold = b.there(g.own, g.item, .None)?
+        let pool = if g.asset { b.install(g, .None)? } else { b.pool(hold, g.item)? }
+        if found {
+            b.find(pool, units)?
+            continue
+        }
+        let has = b.has(pool.units)
+        if has < units { fail gaiap.refuse("Only $has ${b.text(g.item)} are there to miss") }
+        b.vanish(pool, units)?
+    }
+    for line in d.cash {
+        let cell = b.till(line.own, .None)?
+        let amount = line.amount ?? 0
+        let has = b.has(cell)
+        if !found && has < amount { fail gaiap.refuse("Only $has are there to miss") }
+        b.gap(cell, amount, found)?
+    }
+}
+
+priv fn Books.forget(mut b: Books, d: Deed) fails { gaiap.Refused } {
+    for g in d.things { b.written_off(g.own, g.item, g.asset)? }
+    for line in d.cash { b.written_off(line.own, gaiap.ledger.NONE, false)? }
+}
+
+priv fn Books.written_off(mut b: Books, own: gaiap.ledger.Dims, item: gaiap.ledger.Sym, whole: bool) fails { gaiap.Refused } {
+    let hold = b.there(own, item, .None)?
+    if !whole { b.loose(hold.lot, item)? }
+    for cell in b.absences(hold, item, whole)? {
+        let unit = b.j.cell_at(cell).unit
+        let to = b.cell(unit, if unit == b.cr { "expense:shrinkage" } else { "out:lost" }, b.dims(cell).or(b.fill(own)))?
+        b.step(b.has(cell), cell, to, b.basis)?
+    }
+    if whole && b.lot(hold.lot) is .Some(lot) { b.put(hold.lot, Lot { missing: false, ..lot }) }
+}
+
+priv fn Books.absences(mut b: Books, hold: Hold, item: gaiap.ledger.Sym, whole: bool) -> Vec<u32> fails { gaiap.Refused } {
+    let (unit, blank) = b.units(item)
+    if hold.lot.is_none() {
+        let at = gaiap.ledger.Dims { place: hold.place, item, ..gaiap.ledger.NOWHERE }
+        return [b.money(MISSING, at)?, b.cell(unit, "out:missing", at)?, b.cell(blank, "out:missing", at)?]
+    }
+    let cells = b.of(hold.lot, "out:missing")
+    cells.append_copy(b.of(hold.lot, MISSING))
+    if whole { return cells }
+    let out: Vec<u32> = []
+    for cell in cells {
+        let c = b.j.cell_at(cell)
+        let ours = if c.unit == b.cr { c.at.item == item } else { c.at.item.is_none() && (c.unit == unit || c.unit == blank) }
+        if ours { out.push(cell) }
+    }
+    out
+}
+
+pub fn Books.count(mut b: Books, e: Event) fails { gaiap.Refused } {
+    for g in e.deed.things {
+        let hold = b.there(g.own, g.item, .None)?
+        if b.over(hold.lot, g.units) { continue }
+        let unit = b.units(g.item).0
+        if b.hull(hold.lot, g.item) {
+            b.look(g, hold)?
+        } else if b.guest(hold) {
+            b.recount(g, hold, unit)?
+        } else {
+            let pool = b.pool(hold, g.item)?
+            if g.units is .Some(units) {
+                if hold.lot.is_none() { b.answered(hold.place, g.item, units)? }
+                let (more, less) = gaiap.tally.gap(b.has(pool.units), units)
+                b.find(pool, more)?
+                b.vanish(pool, less)?
+            }
+        }
+        b.mark(gaiap.ledger.Dims { place: b.spot(hold), item: g.item, lot: hold.lot, ..gaiap.ledger.NOWHERE }, unit, g.units)?
+    }
+    for line in e.deed.cash {
+        let hold = b.held(line.own, .None)
+        if b.over(hold.lot, line.amount) { continue }
+        let cell = b.till(line.own, .None)?
+        if line.amount is .Some(seen) {
+            if hold.lot.is_none() { b.answered(hold.place, gaiap.ledger.NONE, seen)? }
+            let (more, less) = gaiap.tally.gap(b.has(cell), seen)
+            b.gap(cell, more, true)?
+            b.gap(cell, less, false)?
+        }
+        b.mark(b.dims(cell), b.cr, line.amount)?
+    }
+}
+
+priv fn Books.over(mut b: Books, id: gaiap.ledger.Sym, seen: Option<i64>) -> bool {
+    seen == .Some(0) && b.lot(id) is .Some(lot) && !lot.open && !lot.missing
+}
+
+priv fn Books.recount(mut b: Books, g: Thing, hold: Hold, unit: gaiap.ledger.Sym) fails { gaiap.Refused } {
+    let has: i64 = 0
+    for cell in b.of(hold.lot, "held:custody") {
+        if b.j.cell_at(cell).unit == unit { has = gaiap.tally.sum(has, b.has(cell))? }
+    }
+    let (more, less) = gaiap.tally.gap(has, g.units ?? has)
+    b.entrust(g.item, more + less, hold.lot, more > 0)?
+}
+
+priv fn Books.look(mut b: Books, g: Thing, hold: Hold) fails { gaiap.Refused } {
+    let .Some(units) = g.units else { return }
+    if units > 1 { fail gaiap.refuse("${b.text(hold.lot)} is one asset, here or missing") }
+    if units == 0 {
+        if b.lot(hold.lot) is .Some(lot) && lot.open { b.absent(hold.lot)? }
+        return
+    }
+    if hold.place.is_none() { let _ = b.live(hold.lot)? } else { b.berth(hold.lot, hold.place)? }
+}
+
+priv fn Books.mark(mut b: Books, at: gaiap.ledger.Dims, unit: gaiap.ledger.Sym, seen: Option<i64>) fails { gaiap.Refused } {
+    let counted = b.counter("memo:counted", at)?
+    let unknown = b.counter("memo:unknown", at)?
+    let .Some(now) = seen else { return b.set(unknown, b.has(unknown) + 1)? }
+    b.set(unknown, 0)?
+    b.set(counted, b.has(counted) + 1)?
+    b.set(b.cell(unit, "memo:counted", at)?, now)?
+}
+
+priv fn Books.answered(mut b: Books, place: gaiap.ledger.Sym, item: gaiap.ledger.Sym, seen: i64) fails { gaiap.Refused } {
+    let unit = if item.is_none() { b.cr } else { b.units(item).0 }
+    let open: Vec<(i64, str, gaiap.ledger.Sym)> = []
+    for id in b.asked_at(place, unit) {
+        let since = if b.lot(id) is .Some(lot) { lot.since } else { 0i64 }
+        open.push((since, b.text(id).to_owned(), id))
+    }
+    open.sort()
+    for (_, _, id) in open {
+        if item.is_none() { b.cash_back(place, id, seen)? } else { b.goods_back(place, id, item, seen)? }
+        if b.of(id, "asset:").is_empty() && b.of(id, "held:").is_empty() { b.end(id)? }
+    }
+}
+
+priv fn Books.goods_back(mut b: Books, place: gaiap.ledger.Sym, id: gaiap.ledger.Sym, item: gaiap.ledger.Sym, seen: i64) fails { gaiap.Refused } {
+    let shelf = b.pool(Hold { place, lot: gaiap.ledger.NONE }, item)?
+    let kept = b.pool(Hold { place, lot: id }, item)?
+    let back = std.num.min(std.num.max(seen - b.has(shelf.units), 0), b.has(kept.units))
+    b.carry(kept, shelf, back)?
+    b.vanish(kept, b.has(kept.units))?
+}
+
+priv fn Books.cash_back(mut b: Books, place: gaiap.ledger.Sym, id: gaiap.ledger.Sym, seen: i64) fails { gaiap.Refused } {
+    for cell in b.of(id, "asset:restricted") {
+        if b.dims(cell).place != place { continue }
+        let cash = b.money("asset:cash", gaiap.ledger.Dims { place, ..gaiap.ledger.NOWHERE })?
+        let back = std.num.min(std.num.max(seen - b.has(cash), 0), b.has(cell))
+        b.step(back, cell, cash, b.basis)?
+        b.gap(cell, b.has(cell), false)?
+    }
+}
+
+pub fn Books.give_back(mut b: Books, id: gaiap.ledger.Sym) fails { gaiap.Refused } {
+    for pool in b.inside(id)? {
+        let shelf = b.pool(Hold { place: pool.at.place, lot: gaiap.ledger.NONE }, pool.item)?
+        b.carry(pool, shelf, b.has(pool.units))?
+    }
+    for cell in b.of(id, "asset:restricted") {
+        let cash = b.money("asset:cash", b.dims(cell))?
+        b.step(b.has(cell), cell, cash, b.basis)?
+    }
+    b.end(id)?
+}
+
+pub fn Books.record(mut b: Books, e: Event) fails { gaiap.Refused } {
+    for raw in e.deed.raws {
+        let (source, target) = (b.text(raw.from.account).to_owned(), b.text(raw.to.account).to_owned())
+        let (out, into) = (b.fill(raw.from.own), b.fill(raw.to.own))
+        if target.starts_with("time:") && !into.lot.is_none() {
+            let known = b.lot(into.lot) is .Some(lot) && lot.shell == .Plant
+            if !known { fail gaiap.refuse("${b.text(into.lot)} is no ship or machine of these books. The lot of a time line is the ship") }
+        }
+        let from = b.cell(raw.unit, source, out)?
+        let to = b.cell(raw.unit, target, into)?
+        gaiap.require(from != to, "A move needs two different cells")?
+        let (one, other) = (family(b.j.element(from)), family(b.j.element(to)))
+        gaiap.require(one != .Held && other != .Held, "Goods move with the other kinds of events")?
+        gaiap.require(one == other, "A move cannot turn one kind of thing into another")?
+        b.step(raw.amount, from, to, raw.basis ?? b.basis)?
+    }
+}
+
+priv fn family(element: gaiap.ledger.Element) -> gaiap.ledger.Element {
+    match element {
+        .Liability | .Equity | .Revenue | .Expense => .Asset,
+        .In | .Out | .Custody => .Held,
+        one => one,
+    }
+}

@@ -1,0 +1,154 @@
+namespace gaiap.book
+
+pub fn sound(j: gaiap.ledger.Journal, e: Event) fails { gaiap.Refused } {
+    let d = e.deed
+    fits(d)?
+    gaiap.require(d.total != .Some(0), "A total is an amount above zero")?
+    for raw in d.raws { gaiap.require(raw.amount > 0, "A measure is a number above zero")? }
+    match e.kind {
+        .Gain => gained(j, d)?,
+        .Gap => missed(j, e)?,
+        .Pay => gaiap.require(cash(j, d.by) && !cash(j, d.back), "A payment takes cash and gives it for something else")?,
+        .Collect => gaiap.require(cash(j, d.back) && !cash(j, d.by), "A collection brings cash in from something else")?,
+        .Apply => gaiap.require(!touches_cash(j, d.by) && !touches_cash(j, d.back), "Use pay or collect when cash moves")?,
+        .Yield => yielded(j, d)?,
+        .Buy => {
+            for line in d.charges {
+                gaiap.require(lands(j, line), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend")?
+            }
+        }
+        .Open => {
+            for line in d.balances { gaiap.require(stands(j.text(line.account)), "Only money, claims and debts open")? }
+        }
+        .Impair => {
+            for line in d.claims { gaiap.require(claim(j.text(line.account)), "Only a claim can be written down this way")? }
+            for g in d.things { gaiap.require(g.amount.is_some(), "Say how much is written down")? }
+            for line in d.claims { gaiap.require(line.amount.is_some(), "Say how much is written down")? }
+        }
+        _ => {}
+    }
+    let priced = e.kind is .Open | .Buy | .Gain | .Sell | .Impair
+    gaiap.require(priced || silent(d.things), "The books work out this cost. Leave the amount out")?
+    gaiap.require(silent(d.used) && silent(d.give) && silent(d.makes), "The books work out this cost. Leave the amount out")?
+    let kept = e.kind is .Yield
+    let shares = kept || e.kind is .Buy | .Sell
+    let some = e.kind is .Count || e.forgets(j)
+    for g in d.things {
+        gaiap.require(!g.blank || e.kind is .Open | .Gain, "This needs a known amount")?
+        gaiap.require(kept || g.how.is_none(), "Only what a lot yields says how it came")?
+    }
+    gaiap.require(kept || plain(d.used) && plain(d.give), "Only what a lot yields says how it came")?
+    gaiap.require(!(e.kind is .Buy | .Sell) || d.things.len() + d.services.len() > 0, "Say what was bought or sold")?
+    for g in d.things { gaiap.require(shares || g.weight.is_none(), "Only what shares an amount has a weight")? }
+    gaiap.require(some || counted(d.things) && counted(d.used) && counted(d.give) && counted(d.makes), "Goods need at least one unit")?
+    for line in d.cash {
+        gaiap.require((line.amount ?? 0) > 0 || some || e.kind is .Close, "Cash needs a known amount above zero")?
+    }
+    gaiap.require(e.kind is .Void | .Begin | .Close | .Yield || says(d), "The event says nothing")?
+}
+
+priv fn gained(j: gaiap.ledger.Journal, d: Deed) fails { gaiap.Refused } {
+    let how = j.text(d.word)
+    if !gaiap.wire.among(GAINS, how) { fail gaiap.refuse("Nothing is gained as $how") }
+    for g in d.things {
+        gaiap.require(how == "contributed" || g.amount.is_none(), "What nobody paid for costs what its trip cost. Leave the amount out")?
+    }
+}
+
+priv fn missed(j: gaiap.ledger.Journal, e: Event) fails { gaiap.Refused } {
+    gaiap.require(gaiap.wire.among(["found", "missing", "given-up"], j.text(e.deed.word)), "A gap is found, missing or given-up")?
+    if !e.forgets(j) { return }
+    let bare = true
+    for g in e.deed.things { bare = bare && (g.asset || g.units.is_none()) }
+    for line in e.deed.cash { bare = bare && line.amount.is_none() }
+    gaiap.require(bare, "Giving up takes all that is still missing there. Say null")?
+}
+
+priv fn yielded(j: gaiap.ledger.Journal, d: Deed) fails { gaiap.Refused } {
+    gaiap.require(d.last != ((d.left ?? 0) > 0), "Say either final or how much is left to come")?
+    for g in d.things { known_way(j, g.how)? }
+    known_way(j, d.word)?
+}
+
+priv fn known_way(j: gaiap.ledger.Journal, how: gaiap.ledger.Sym) fails { gaiap.Refused } {
+    if how.is_none() || gaiap.wire.among(YIELDS, j.text(how)) { return }
+    fail gaiap.refuse("Nothing comes out of a lot as ${j.text(how)}")
+}
+
+priv fn fits(d: Deed) fails { gaiap.Refused } {
+    let all: i64 = 0
+    let ok = grow(mut all, d.total) && grow(mut all, d.left)
+    for things in [d.things.view_of(), d.used.view_of(), d.give.view_of(), d.makes.view_of()] {
+        for g in things { ok = ok && grow(mut all, g.units) && grow(mut all, g.amount) && grow(mut all, g.weight) }
+    }
+    for lines in [d.balances.view_of(), d.services.view_of(), d.charges.view_of(), d.claims.view_of(), d.by.view_of(), d.back.view_of(), d.into.view_of(), d.cash.view_of()] {
+        for line in lines { ok = ok && grow(mut all, line.amount) && grow(mut all, line.weight) }
+    }
+    for raw in d.raws { ok = ok && grow(mut all, .Some(raw.amount)) }
+    gaiap.require(ok, "These numbers add up to more than the books can keep")?
+}
+
+priv fn grow(mut all: i64, part: Option<i64>) -> bool {
+    let .Some(both) = (try std.i64.checked_add(all, part ?? 0)).ok() else { return false }
+    all = both
+    true
+}
+
+priv fn cash(j: gaiap.ledger.Journal, lines: [Line]) -> bool {
+    for line in lines {
+        if !gaiap.wire.among(["asset:cash", "asset:restricted"], j.text(line.account)) { return false }
+    }
+    true
+}
+
+priv fn touches_cash(j: gaiap.ledger.Journal, lines: [Line]) -> bool {
+    for line in lines {
+        if j.text(line.account) == "asset:cash" { return true }
+    }
+    false
+}
+
+priv fn lands(j: gaiap.ledger.Journal, line: Line) -> bool {
+    if line.aim != .Account { return false }
+    let word = j.text(line.word)
+    for head in LANDS {
+        if word.starts_with(head) && (word.len() == head.len() || word.byte(head.len()) == ':') { return true }
+    }
+    false
+}
+
+priv fn stands(account: str) -> bool { account != "asset:restricted" && (account.starts_with("asset:") || account.starts_with("liability:")) }
+
+priv fn claim(account: str) -> bool {
+    account.starts_with("asset:receivable") || account.starts_with("asset:lent") || account.starts_with("asset:advance")
+}
+
+priv fn silent(things: [Thing]) -> bool {
+    for g in things {
+        if g.amount.is_some() || g.blank { return false }
+    }
+    true
+}
+
+priv fn plain(things: [Thing]) -> bool {
+    for g in things {
+        if !g.how.is_none() { return false }
+    }
+    true
+}
+
+priv fn counted(things: [Thing]) -> bool {
+    for g in things {
+        if (g.units ?? 0) == 0 { return false }
+    }
+    true
+}
+
+priv fn says(d: Deed) -> bool {
+    let things = d.things.len() + d.used.len() + d.makes.len() + d.raws.len() + d.balances.len() + d.claims.len()
+    if things + d.services.len() + d.by.len() + d.into.len() + d.cash.len() > 0 || d.due.is_some() { return true }
+    for term in d.terms {
+        if term.is_some() { return true }
+    }
+    false
+}
