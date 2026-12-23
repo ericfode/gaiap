@@ -20,7 +20,7 @@ BOOK, LANTERN = ROOT / "examples/book", ROOT / "examples/lantern"
 sys.path[:0] = [str(BOOK), str(LANTERN)]
 
 from book_events import US, World, rows_of
-from book_refused import AURORA, CHAINS, EDGES, EVENTS, FEE, FIELDS, FOUNDRY, HUGE, OPTIONAL, POLICIES, RIGHT, START, TRIP, VEGA, asset, begin, bill, cash, contributed, good, into, line, ore, quote, spend, till
+from book_refused import AURORA, CHAINS, EDGES, EVENTS, FEE, FIELDS, FOUNDRY, HUGE, JOB, OPTIONAL, POLICIES, RIGHT, START, TRIP, VEGA, asset, begin, bill, cash, contributed, good, into, line, ore, quote, spend, till
 from book_replay import COST, DIMS, INCOME, LOTS, MONEY, RANKS, TAKES, code, journal, replay
 import make
 import plan
@@ -561,6 +561,8 @@ SMALL = {
     "a trip that cost nothing brings nothing, and nothing is left in it": [TRIP, ("yield", {"final": True}, {"lot": "trip-1"}), ("count", {"goods": ore(0, lot="trip-1")})],
     "a gap told in the moment of the count is no second one": [
         *[(*event, {"t": 20_000}) for event in (("count", {"goods": ore(7)}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(3)}, FOUNDRY))]],
+    "goods beside a lot that holds the same say where they lie": [
+        JOB, *[("use", {"goods": ore(1, **where), "into": FEE}, {"lot": "job-1"}) for where in (FOUNDRY, {"lot": "job-1"})]],
     "a small part of a cost keeps the name of the part that has one": [
         TRIP, spend(1, into("trip-1")), spend(5, into("trip-1", "fuel")), ("close", {"into": [line("kind", 1), line("fee")]}, {"lot": "trip-1"})],
     "a trip brings what it mined and what it found on the way": [
