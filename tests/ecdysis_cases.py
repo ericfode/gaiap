@@ -758,11 +758,13 @@ had 9000 cr wallet, 3 ore locker
 = 120 buy <vega> by(escrow bids:pilot-1 2000) goods(ore 4 hold:pilot-1)
 = 120 gap how(found) goods(water 1 locker:aurora:pilot-1)
 = 120 gap how(missing) goods(ore 3 locker:aurora:pilot-1)
-== a job waits in the plant, then delivers what it made
+== a job waits in the plant while another station falls, then delivers what it made
 had 100000 cr treasury, 100 ore shelf
 60 spacemolt_facility/job_add {"job_id":"j1","runs":2,"recipe_id":"make-steel","escrowed":{"labor":12,"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]}
   1200 cr treasury > expense:facility_labor:aurora
   8 ore shelf > stock:craft_wip:aurora
+300 observed
+  hears base_destroyed {"baseId":"borealis"}
 600 observed
   hears crafting_update {"jobs":[{"jobId":"j1","storage":"faction","completed":true,"outputs":[{"itemId":"steel","quantity":4}]}]}
   in postgres:N#job:0:j1
@@ -1177,12 +1179,17 @@ had 40 fuel tank
 = 60 begin carried:m1 as(custody) goods(plate 5)
 = 600 @hold:pilot-1 move goods(plate 5 carried:m1)
 = 600 @- close carried:m1
-== a gift to a stranger is help, though ecdysis keeps it under way
+== a gift to a stranger is help, though ecdysis keeps it under way, and a gift from one costs nothing
 had 9 water hold
 60 spacemolt_storage/deposit
   args {"target":"vega","item_id":"water","quantity":2}
   2 water hold > stock:gift_transit:aurora
+90 observed
+  hears gift_received {"senderId":"vega"}
+  3 ore stock:gift_transit:aurora > locker
 = 60 use <vega> goods(water 2 hold:pilot-1) into(aid)
+= 90 gain <vega> how(given) goods(ore 3 locker:aurora:pilot-1)
+apart gift ore 3
 apart gift water -2
 == a gift to one of our pilots only moves
 had 9 water hold, 1 cr wallet:pilot-2
@@ -1235,12 +1242,6 @@ had 5 ore hold
 90 spacemolt_storage/withdraw
   5 ore stock:gift_transit:aurora > locker
 = 60 move goods(ore 5 hold:pilot-1) to(locker:aurora:pilot-1) seen(postgres:1, postgres:2, 90)
-== a gift from a stranger costs nothing
-60 observed
-  hears gift_received {"senderId":"vega"}
-  3 ore stock:gift_transit:aurora > locker
-= 60 gain <vega> how(given) goods(ore 3 locker:aurora:pilot-1)
-apart gift ore 3
 == credits from a stranger are help, and so are ours for one, each by name
 had 1000 cr wallet
 60 spacemolt_storage/withdraw
@@ -1763,13 +1764,15 @@ had 100000 cr treasury, -5000 cr liability:payable:tax_and_bounty
   5500 cr nobody > wallet
 = 60 collect <reserve> from(support) to(cash wallet:pilot-1 500) seen(postgres:1, postgres:2, 65)
 = 60 earn services(bounty) by(cash wallet:pilot-1 5000) seen(postgres:1, postgres:2, 65)
-== a message that no reading shows is a question, and takes nothing of a sale a moment later
+== a message that no reading of its wallet shows is a question, and takes nothing of the treasury or of a sale a moment later
 had 7 ore hold
 60 observed
   hears pirate_destroyed {"creditsEarned":50}
+  5000 cr nobody > treasury
 66 spacemolt/sell {"item_id":"ore","quantity_sold":7,"total_earned":70}
   7000 cr revenue:market_sale > wallet
   7 ore hold > expense:cogs_volume
+= 60 gap how(found) cash(treasury 5000)
 = 66 sell goods(ore 7 hold:pilot-1) by(cash wallet:pilot-1 7000)
 ? 60 wallet:pilot-1: a message names a sum that no reading shows: 5000
 == a message that names more than its reading shows is a question, and the money of a sale is no answer
@@ -1800,12 +1803,6 @@ had 9 ore hold
   5000 cr nobody > wallet
 = 45 gap how(found) cash(wallet:pilot-1 5000)
 = 75 gap how(found) cash(wallet:pilot-1 5000)
-? 60 wallet:pilot-1: a message names a sum that no reading shows: 5000
-== a message about the wallet explains nothing in the treasury
-60 observed
-  hears pirate_destroyed {"creditsEarned":50}
-  5000 cr nobody > treasury
-= 60 gap how(found) cash(treasury 5000)
 ? 60 wallet:pilot-1: a message names a sum that no reading shows: 5000
 == the answer to a dock names the fare, and a message beside it says the same
 60 spacemolt/dock {"passenger_arrivals":{"delivered":1,"fare_collected":11,"reserve_bonus":1}}
@@ -2267,7 +2264,7 @@ had 10 fuel tank
 = 600 use goods(fuel 4 tank:pilot-1) into(trip:postgres:1 fuel)
 = 719.999 close trip:postgres:1 into(stock ore hold:pilot-1 10)
 = 720 move goods(ore 10 hold:pilot-1) to(aurora)
-== what a pilot uses, throws away, fits and buys on the way ends no trip
+== what a pilot uses, throws away, fits and buys on the way ends no trip, and what stays aboard pays for no later one
 had 10 fuel tank, 900 cr wallet, 1 module hold, 5 round hold
 30 read
 60 spacemolt/travel @-
@@ -2285,6 +2282,8 @@ had 10 fuel tank, 900 cr wallet, 1 module hold, 5 round hold
   1 fuel revenue:purchase_volume > tank
 600 spacemolt_storage/deposit
   4 ore hold > shelf
+700 spacemolt/travel
+  1 fuel tank > expense:fuel_burn
 = 60 @- begin trip:postgres:2 as(run) with(ship:pilot-1)
 = 60 @- use goods(fuel 3 tank:pilot-1) into(trip:postgres:2 fuel)
 = 300 @- gain how(mined) goods(ore 10 hold:pilot-1)
@@ -2294,6 +2293,9 @@ had 10 fuel tank, 900 cr wallet, 1 module hold, 5 round hold
 = 540 @borealis buy by(cash wallet:pilot-1 100) goods(fuel 1 tank:pilot-1)
 = 599.999 close trip:postgres:2 into(stock ore hold:pilot-1 9)
 = 600 move goods(ore 4 hold:pilot-1) to(aurora)
+= 700 begin trip:postgres:9 as(run) with(ship:pilot-1)
+= 700 use goods(fuel 1 tank:pilot-1) into(trip:postgres:9 fuel)
+= 700 close trip:postgres:9 into(kind)
 == a trip that brings nothing home is a cost of its job
 had 10 fuel tank
 30 read
@@ -2335,7 +2337,8 @@ had 10 fuel tank, 9000 cr wallet, 4 plate hold
   4 fuel tank > expense:fuel_burn
 630 spacemolt/buy
   1200 cr wallet > expense:market_purchase
-  2 plate revenue:purchase_volume > hold
+  1 plate revenue:purchase_volume > hold
+  1 plate nobody > hold
 660 spacemolt_storage/deposit
   16 plate hold > shelf
 = 60 @borealis begin trip:postgres:2 as(run) with(ship:pilot-1)
@@ -2343,7 +2346,8 @@ had 10 fuel tank, 9000 cr wallet, 4 plate hold
 = 60 @borealis use goods(fuel 3 tank:pilot-1) into(trip:postgres:2 fuel)
 = 120 @borealis buy by(cash wallet:pilot-1 5000) goods(plate 10 hold:pilot-1)
 = 600 use goods(fuel 4 tank:pilot-1) into(trip:postgres:2 fuel)
-= 630 buy by(cash wallet:pilot-1 1200) goods(plate 2 hold:pilot-1)
+= 630 buy by(cash wallet:pilot-1 1200) goods(plate 1 hold:pilot-1)
+= 630 gap how(found) goods(plate 1 hold:pilot-1)
 = 659.999 close trip:postgres:2 into(stock plate hold:pilot-1 16)
 = 660 move goods(plate 16 hold:pilot-1) to(aurora)
 == a trip that carried the freight of others is a cost of that job
@@ -2450,9 +2454,11 @@ had -5 ore hold
   8 ore nobody > hold
 = 60 gap how(found) goods(ore 3 hold:pilot-1)
 ? -0.001 hold:pilot-1 nobody: ecdysis opens this place below zero: 5 ore
-== the first reading of a shelf shows what was there before, but not less, and nothing that comes later
+== the first reading of our own shelf shows what was there before, but not less, and nothing that comes later
 had 4 water shelf
 shelf 300 aurora faction_storage faction {"ore":7,"water":3}
+shelf 300 aurora faction_storage faction:vega {"ore":70}
+shelf 300 aurora station_storage station {"ore":80}
 60 spacemolt_storage/withdraw
   2 ore shelf > hold
 300 read
@@ -2467,10 +2473,6 @@ apart aurora ore 8
 = 300 gap how(found) goods(ore 1 aurora) seen(postgres:2, 300)
 = 300 @- #- nobody count goods(ore 7 aurora, water 3 aurora)
 = 600 move goods(ore 1 hold:pilot-1) to(aurora)
-== the stores of another faction are not ours
-had 500 cr treasury
-shelf 300 aurora faction_storage faction:vega {"ore":7}
-shelf 300 aurora station_storage station {"ore":8}
 == goods of others at the start are aboard with those who carry them
 had 7 plate hold, 4 ore hold, 9 plate hold:pilot-2, 2 ore hold:pilot-2, -5 plate stock:carried_freight:pilot-1, -6 plate stock:carried_freight:pilot-2, -7 ore stock:carried_freight
 had -2 water stock:carried_freight:pilot-2
@@ -2592,10 +2594,6 @@ had 5 ore hold
 apart hold:pilot-1 ore 3
 apart hold:pilot-1 water 3
 = 60 gap how(missing) goods(ore 5 hold:pilot-1)
-== a reading corrects the books
-had 10 ore hold, 500 cr wallet
-look 600 pilot-1 {"credits":400,"fuel":3,"cargo":{"ore":8}}
-= 600 @- #- count goods(ore 8 hold:pilot-1, fuel 3 tank:pilot-1) cash(400 wallet:pilot-1)
 == a reading that is older than a trade counts everything
 had 10 ore hold, 5000 cr wallet:pilot-2
 60 pilot-2 spacemolt/buy {"item_id":"ore","quantity":10,"fills":[{"quantity":10,"price_each":2,"counterparty":"pilot-1"}]}
@@ -2622,12 +2620,12 @@ look 65 pilot-1 {"credits":2000,"fuel":0,"cargo":{}}
 = 60 pilot-2 move cash(wallet:pilot-2 2000) to(wallet:pilot-1) seen(postgres:1, postgres:2, 65)
 = 60 pilot-2 move goods(ore 10 hold:pilot-1) to(hold:pilot-2) seen(postgres:1, postgres:2, 65)
 = 65 @- #- count goods(fuel 0 tank:pilot-1) cash(2000 wallet:pilot-1)
-== what a count found is there to be moved
-had 5 ore hold
-look 60 pilot-1 {"credits":0,"fuel":0,"cargo":{"ore":7}}
+== a reading corrects the books, and what it found is there to be moved
+had 5 ore hold, 500 cr wallet
+look 60 pilot-1 {"credits":400,"fuel":3,"cargo":{"ore":7}}
 120 spacemolt_storage/deposit
   7 ore hold > shelf
-= 60 @- #- count goods(ore 7 hold:pilot-1, fuel 0 tank:pilot-1) cash(0 wallet:pilot-1)
+= 60 @- #- count goods(ore 7 hold:pilot-1, fuel 3 tank:pilot-1) cash(400 wallet:pilot-1)
 = 120 move goods(ore 7 hold:pilot-1) to(aurora)
 == a count ends the wait for a reading
 had 9000 cr wallet
