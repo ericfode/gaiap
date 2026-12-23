@@ -450,8 +450,7 @@ class Pages(unittest.TestCase):
             ends = {"fromMs": str(start + first * DAY), "toMs": str(start + last * DAY), "knownByMs": str(start + last * DAY)}
             cls.books[f"lantern-{first}-{last}"] = (events, {**policy, "period": ends})
         cls.books |= {f"story-{seed}": (book_events.World(seed, 45).events, make.policy()) for seed in range(9)}
-        folder = Path(HOME.name, "wheel")
-        folder.mkdir()
+        folder = Path(tempfile.mkdtemp(dir=HOME.name))
         subprocess.run([sys.executable, EXAMPLES / "wheel" / "make.py", folder], check=True)
         cls.books |= {path.stem: (path, loaded(path.with_suffix(".policy.json"))) for path in sorted(folder.glob("*.ndjson"))}
         events, policy = cls.books["loan"]
@@ -477,12 +476,12 @@ class Pages(unittest.TestCase):
     def test_books_from_a_game_can_be_read(self):
         for path in sorted((EXAMPLES / "ecdysis").glob("*/rows.ndjson")):
             with self.subTest(path.parent.name):
-                folder = Path(HOME.name) / "game" / path.parent.name
-                folder.parent.mkdir(exist_ok=True)
+                folder = Path(HOME.name, f"rows-{path.parent.name}")
                 told("import", path, "--entity", "lantern", "--out", folder)
                 books = booked(f"game/{path.parent.name}", folder / "events.ndjson", loaded(folder / "policy.json"))
                 text, own = brief(books), page(books)
                 self.assertTrue(len(text.splitlines()) <= 80 and max(map(len, text.splitlines())) <= 110, text)
+                self.assertRegex(text, r"^Lantern, .* UTC\. A turn is (40 minutes|210 minutes|1 hour)\.\n")
                 self.assertNotRegex(text, NEVER)
                 self.assertFalse([line["place"] for line in own["stock"]["rows"] if re.match("hold:|tank:|locker:|bunker:", line["place"] or "")])
 
@@ -521,7 +520,7 @@ class Pages(unittest.TestCase):
 class Factions(unittest.TestCase):
     def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
         noticed = dict.fromkeys(("cost", "books", "lost", "craft"), 0)
-        for seed in (*range(120), 6412, 47897):
+        for seed in (*range(120), 6412, 25786, 47897):
             with self.subTest(seed=seed):
                 world = World(seed)
                 own = page(booked(f"random/{seed}", world.events, world.policy()))

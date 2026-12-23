@@ -11,7 +11,7 @@ use crate::money::{arrows, sum};
 use crate::plan::{Lever, Levers, Taken};
 use crate::shape::{HOUR, hourly};
 use crate::worth::Shelves;
-use crate::words::{a, at, capital, credits, days, line, listed, long, many, more, ship, signed, size, some, span, thing, title, units, who, whole};
+use crate::words::{a, at, capital, credits, days, exact, line, listed, long, many, more, ship, signed, size, some, span, thing, title, units, who, whole};
 
 const LINES: usize = 80;
 const WIDTH: usize = 110;
@@ -66,7 +66,7 @@ impl Page {
 
     fn fill(mut self, it: &Told) -> Page {
         let period = it.facts.policy.period;
-        let turn = if it.facts.turn() == "turn" { format!(" A turn is {}.", long(it.facts.policy.turn.unwrap_or(period.to - period.from))) } else { String::new() };
+        let turn = if it.facts.turn() == "turn" { format!(" A turn is {}.", exact(it.facts.policy.turn.unwrap_or(period.to - period.from))) } else { String::new() };
         self.put(format!("{}, {}.{turn}", title(&it.facts.journal.entity), days(period.from, period.to)), 0);
         self.lines.push(String::new());
         self.opening(it.facts, it.shelves);
@@ -85,7 +85,7 @@ impl Page {
         self.put(relies(facts.trust(), facts.policy.limits.fresh), 0);
         let period = facts.policy.period;
         let ms = period.to - period.from;
-        let whole = if ms > 0 && ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + 30_000) / 60_000) };
+        let whole = exact(ms);
         let earlier = span(ms).unwrap_or(whole.strip_prefix("1 ").unwrap_or(&whole));
         let one = !earlier.starts_with(|first: char| first.is_ascii_digit());
         let time = span(ms).map_or(whole.strip_prefix("1 ").map_or(format!("in these {whole}"), |word| format!("in this {word}")), |word| format!("this {word}"));

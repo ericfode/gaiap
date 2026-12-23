@@ -78,6 +78,8 @@ pub fn long(ms: u64) -> String {
     format!("{} {word}{}", units(count), if count == 1 { "" } else { "s" })
 }
 
+pub fn exact(ms: u64) -> String { if ms > 0 && ms % HOUR == 0 || ms >= 10 * HOUR { long(ms) } else { some("minute", (ms + 30_000) / 60_000) } }
+
 pub fn span(ms: u64) -> Option<&'static str> { if ms == 7 * DAY { Some("week") } else if ms == DAY { Some("day") } else { None } }
 
 pub fn line(word: &str) -> String {

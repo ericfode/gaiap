@@ -136,6 +136,7 @@ MUTANTS = (
     ("the shelf that lasts longest stands first", "idle", "(row.0, row.1)", "(row.0, -row.1)"),
     ("the stock to keep in a store is not in the station", "dock", "home(&mut row.place); *keep", "*keep"),
     ("a way out of a store leads nowhere", "dock", "{ home(&mut goods.place); }", "{ let _ = goods; }"),
+    ("a turn of 210 minutes is 4 hours", "brief", 'A turn is {}.", exact(', 'A turn is {}.", long('),
     ("a line runs over the edge", "brief", ">= WIDTH { self.lines.push", ">= WIDTH + 20 { self.lines.push"),
     ("a loss is what was earned", "brief", 'result if result < 0 => format!("{} lost {time}.", size(result))', 'result if result < 0 => format!("{} earned {time}.", size(result))'),
 )
