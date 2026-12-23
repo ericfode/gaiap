@@ -137,7 +137,7 @@ impl Story<'_> {
             };
             for (unit, amount) in bag(list(&one, "outputs"), 1) {
                 let unit = self.names.intern(&unit);
-                let shown = carve(got, amount, |flow| flow.unit == unit && (flow.job == job || flow.job.is_none()));
+                let shown = carve(got, amount, |flow| flow.unit == unit && flow.meant_for(job));
                 let left = amount - sum(&shown, |_| true);
                 if name.is_empty() && venue == "faction" { *self.delivered.entry((pilot, unit)).or_insert(0) += amount; }
                 all.extend(shown.iter().map(|flow| Flow { job, ..*flow }));
@@ -228,7 +228,7 @@ impl Story<'_> {
         self.now.purpose = job.purpose.or(here.purpose);
         for (unit, amount) in self.inside(lot) {
             let want = refund.as_ref().map(|bag| bag.get(self.text(unit)).copied().unwrap_or(0)).unwrap_or(amount).min(amount);
-            let shown = carve(back, want, |flow| flow.unit == unit && (flow.job == lot || flow.job.is_none()));
+            let shown = carve(back, want, |flow| flow.unit == unit && flow.meant_for(lot));
             let left = want - sum(&shown, |_| true);
             self.flows.extend(shown.iter().map(|flow| Flow { from: spot, word: "", ..*flow }));
             for home in carve(&mut job.homes, left, |flow| flow.unit == unit) {
@@ -239,11 +239,10 @@ impl Story<'_> {
         }
         if job.started {
             let cr = self.cr;
-            let goods = pick(back, |flow| flow.unit != cr && (flow.job == lot || flow.job.is_none()));
+            let goods = pick(back, |flow| flow.unit != cr && flow.meant_for(lot));
             let mut data = if goods.is_empty() { vec![("into", J::Arr(vec![obj(vec![("as", s("waste"))])]))] } else { self.shared(&goods, true) };
             if !goods.is_empty() { data.extend(vec![("how", s("salvaged")), ("final", J::Bool(true))]); }
             self.put("cancel", if goods.is_empty() { "close" } else { "yield" }, lot, NONE, data);
-            self.forget(lot);
         }
         self.now = here;
     }
@@ -275,18 +274,19 @@ impl Story<'_> {
         }
         if self.told.ok("spacemolt_ship/cancel_commission") {
             let lot = self.names.intern(&format!("commission:{}", self.told.commission()));
+            let spot = Spot { kind: Kind::Build, name: lot };
             let mut want = bag(list(&self.told.details, "materials_returned"), 1);
             want.insert("cr".to_string(), self.told.total("refund"));
             for (unit, amount) in self.inside(lot) {
-                let shown = sum(&self.flows, |flow| flow.from.name == lot && flow.unit == unit);
+                let shown = sum(&self.flows, |flow| flow.leaves(spot, unit));
                 let back = (want.get(self.text(unit)).copied().unwrap_or(0) - shown).clamp(0, amount - shown.min(amount));
                 let home = if unit == self.cr { self.spot(Kind::Cash, &format!("wallet:{}", self.text(self.now.actor).to_string())) } else { self.shelf(self.now.actor) };
                 if back > 0 {
                     self.early(home, unit, back);
-                    self.flows.push(Flow::moved(unit, back, Spot { kind: Kind::Build, name: lot }, home));
+                    self.flows.push(Flow::moved(unit, back, spot, home));
                 }
                 let rest = amount - shown - back;
-                if rest > 0 { self.wasted(unit, rest, Spot { kind: Kind::Build, name: lot }); }
+                if rest > 0 { self.wasted(unit, rest, spot); }
             }
         }
     }

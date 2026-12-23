@@ -96,6 +96,12 @@ impl Flow {
     pub fn signed(&self) -> i128 { if self.comes() { self.amount } else { -self.amount } }
 
     pub fn loose(&self) -> bool { [FOUND, MISSING, GUESSED].contains(&self.word) }
+
+    pub fn enters(&self, spot: Spot, unit: Sym) -> bool { self.to == spot && self.unit == unit }
+
+    pub fn leaves(&self, spot: Spot, unit: Sym) -> bool { self.from == spot && self.unit == unit }
+
+    pub fn meant_for(&self, job: Sym) -> bool { self.job == job || self.job.is_none() }
 }
 
 impl Pairing<'_> {
@@ -205,7 +211,7 @@ impl Pairing<'_> {
                 }
             }
         }
-        made.retain(|flow| flow.amount != 0 && flow.from != flow.to);
+        made.retain(|flow| flow.from != flow.to);
         made
     }
 }

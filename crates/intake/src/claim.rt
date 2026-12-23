@@ -67,8 +67,7 @@ struct Person {
 
 impl Claim {
     fn means(&self, flow: &Flow, spot: Spot, unit: Sym, amount: i128) -> bool {
-        let there = if amount > 0 { flow.to } else { flow.from };
-        flow.unit == unit && there == spot && (flow.loose() || self.flows.iter().any(|own| own.word == flow.word))
+        (if amount > 0 { flow.enters(spot, unit) } else { flow.leaves(spot, unit) }) && (flow.loose() || self.flows.iter().any(|own| own.word == flow.word))
     }
 }
 
@@ -116,7 +115,7 @@ impl Tale {
             found.push(at);
         }
         let home = found.iter().copied().min().unwrap_or(NOWHERE).min(claim.teller);
-        let mut flows: Vec<Flow> = claim.flows.iter().map(|flow| Flow { sure: true, ..*flow }).collect();
+        let mut unseen = Vec::new();
         for (((spot, unit), amount), at) in cells.iter().zip(&found) {
             if *at != NOWHERE {
                 self.take(claim, *at, *spot, *unit, *amount);
@@ -124,12 +123,12 @@ impl Tale {
             } else if watched(names, *spot) || settled && spot.kind == Kind::Cash {
                 let left = amount.abs() - self.take(claim, home, *spot, *unit, *amount);
                 self.flows[home].push(if *amount > 0 { Flow::went(*unit, left, *spot, MISSING) } else { Flow::came(*unit, left, *spot, FOUND) });
-            } else if !settled {
-                for flow in flows.iter_mut().filter(|flow| flow.unit == *unit) {
-                    flow.early = [flow.early[0] || flow.from == *spot, flow.early[1] || flow.to == *spot];
-                }
+            } else {
+                unseen.push((*spot, *unit));
             }
         }
+        let early = |flow: &Flow| [flow.from, flow.to].map(|spot| !flow.settled && unseen.contains(&(spot, flow.unit)));
+        let mut flows: Vec<Flow> = claim.flows.iter().map(|flow| Flow { sure: true, early: early(flow), ..*flow }).collect();
         if flows.iter().all(|flow| flow.from.kind == Kind::Cash) {
             for flow in self.flows[home].iter_mut().filter(|flow| flow.word == FOUND && flow.to.kind == Kind::Goods) { flow.word = BUY; }
         }
@@ -154,7 +153,7 @@ impl Tale {
                 if flow.loose() || at == claim.teller { free += flow.amount; }
             }
             if whole == amount.abs() || free >= amount.abs() { best = best.min((at != claim.teller, whole != amount.abs(), at)); }
-            if at > claim.teller && self.flows[at].iter().any(|flow| flow.unit == unit && (flow.from == spot || flow.to == spot)) { break; }
+            if at > claim.teller && self.flows[at].iter().any(|flow| flow.enters(spot, unit) || flow.leaves(spot, unit)) { break; }
         }
         best.2
     }
@@ -231,7 +230,6 @@ impl<'a> Teller<'a> {
         flows.extend(self.offered(tale, at, told, &who));
         flows.extend(self.sums(tale, told, &who));
         claim(claims, Claim { teller: at, late: false, from: now - TICK, until: now + TICK, flows });
-        if !told.late && settled.is_empty() { return; }
         let since = if told.since > 0 { told.since } else { first.map(|at| tale.facts.all[at].at).unwrap_or(0) };
         let (until, mut late) = (if settled.is_empty() { i64::MAX } else { now }, if told.late { self.late(told, &who) } else { Vec::new() });
         if !late.iter().any(|flow| flow.unit == cr && flow.amount != 0) { late.extend(settled); }

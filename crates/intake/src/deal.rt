@@ -32,16 +32,16 @@ fn stall(names: &mut Names, unit: Sym, from: Spot, here: Sym) -> Spot {
 pub fn placed(names: &mut Names, told: &Told, here: Sym, flows: Vec<Flow>) -> Vec<Flow> {
     let (cr, mut flows) = (names.intern("cr"), flows);
     let mut read: BTreeMap<(Spot, Sym), i128> = BTreeMap::new();
-    for flow in flows.iter().filter(|flow| flow.comes()) { *read.entry((flow.to, flow.unit)).or_insert(0) += flow.amount; }
+    for flow in &flows { *read.entry((flow.to, flow.unit)).or_insert(0) += flow.amount; }
     for flow in pick(&mut flows, |flow| flow.word == SET) {
         if flow.from.kind.offered() { flows.push(Flow { word: MISSING, ..flow }); continue; }
         let (buys, lot) = (flow.unit == cr, stall(names, flow.unit, flow.from, here));
         let fee = if buys { (told.total("listing_fee") - sum(&flows, |one| one.word == "spend:fee")).clamp(0, flow.amount) } else { 0 };
-        let (rest, there) = (flow.amount - fee, sum(&flows, |one| !one.comes() && one.to == lot && one.unit == flow.unit));
+        let (rest, there) = (flow.amount - fee, sum(&flows, |one| !one.comes() && one.enters(lot, flow.unit)));
         let waits = if buys { told.waiting() } else { told.listed(names.text(flow.unit).strip_prefix("item:").unwrap_or("")).map(|units| (units, 0)) };
         let (worth, tax) = waits.unwrap_or((read.get(&(lot, flow.unit)).copied().unwrap_or(there + rest), 0));
         let price = (worth - there).clamp(0, rest);
-        let seen = sum(&carve(&mut flows, price, |one| one.comes() && one.to == lot && one.unit == flow.unit), |_| true);
+        let seen = sum(&carve(&mut flows, price, |one| one.comes() && one.enters(lot, flow.unit)), |_| true);
         let done = !buys || worth == 0 || told.results().iter().any(|one| sold(one) > 0);
         let levy = if done { tax.min(rest - price) } else { rest - price };
         flows.push(Flow { amount: fee, word: "spend:fee:listing", ..flow });
@@ -50,7 +50,6 @@ pub fn placed(names: &mut Names, told: &Told, here: Sym, flows: Vec<Flow>) -> Ve
         flows.push(Flow { amount: levy, word: LEVY, ..flow });
         flows.push(Flow { amount: rest - price - levy, word: if buys { BUY } else { SELL }, ..flow });
     }
-    flows.retain(|flow| flow.amount != 0);
     flows
 }
 
@@ -63,11 +62,11 @@ impl Story<'_> {
         }
         let lots: BTreeSet<Spot> = self.flows.iter().map(|flow| flow.from).filter(|from| from.kind == Kind::Bid).collect();
         for lot in lots { self.taken(lot); }
-        for flow in pick(&mut self.flows, |flow| flow.word == UNSET && !flow.to.kind.offered()) { self.unset(flow); }
+        for flow in pick(&mut self.flows, |flow| flow.word == UNSET) { self.unset(flow); }
     }
 
     fn waits(&self, lot: Spot, unit: Sym) -> i128 {
-        self.has(lot.name, unit) + sum(&self.flows, |one| one.to == lot && one.unit == unit) - sum(&self.flows, |one| one.from == lot && one.unit == unit)
+        self.has(lot.name, unit) + sum(&self.flows, |one| one.enters(lot, unit)) - sum(&self.flows, |one| one.leaves(lot, unit))
     }
 
     fn taken(&mut self, lot: Spot) {
@@ -87,7 +86,7 @@ impl Story<'_> {
     fn unset(&mut self, flow: Flow) {
         let lot = stall(self.names, flow.unit, flow.to, self.now.place);
         let (tax, waits) = (self.taxed(lot.name), self.waits(lot, flow.unit));
-        let seen = sum(&carve(&mut self.flows, flow.amount, |one| one.from == lot && one.unit == flow.unit && one.word == MISSING), |_| true);
+        let seen = sum(&carve(&mut self.flows, flow.amount, |one| one.leaves(lot, flow.unit) && one.word == MISSING), |_| true);
         let rest = flow.amount - seen;
         let levy = (rest * tax / waits.max(1)).min(tax).min(rest);
         let price = (waits - tax).clamp(0, rest - levy);

@@ -294,7 +294,7 @@ impl Story<'_> {
             let lots: Vec<Sym> = self.guests.get(&spot.name).into_iter().flatten().copied().chain([spot.name]).collect();
             let units: BTreeSet<Sym> = lots.iter().flat_map(|lot| self.inside(*lot)).map(|row| row.0).collect();
             for unit in units {
-                let left = self.has(spot.name, unit) + self.lodged(spot.name, unit) - sum(&self.flows, |flow| flow.from == spot && flow.unit == unit);
+                let left = self.has(spot.name, unit) + self.lodged(spot.name, unit) - sum(&self.flows, |flow| flow.leaves(spot, unit));
                 if left > 0 { self.sunk(spot, unit, left, &mut flows); self.early(spot, unit, -left); }
             }
         }
