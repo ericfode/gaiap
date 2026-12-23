@@ -758,7 +758,7 @@ had 9000 cr wallet, 3 ore locker
 = 120 buy <vega> by(escrow bids:pilot-1 2000) goods(ore 4 hold:pilot-1)
 = 120 gap how(found) goods(water 1 locker:aurora:pilot-1)
 = 120 gap how(missing) goods(ore 3 locker:aurora:pilot-1)
-== a job waits in the plant while another station falls, then delivers what it made
+== a job waits in the plant while another station falls, delivers what it made, and has ended when its own station falls
 had 100000 cr treasury, 100 ore shelf
 60 spacemolt_facility/job_add {"job_id":"j1","runs":2,"recipe_id":"make-steel","escrowed":{"labor":12,"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]}
   1200 cr treasury > expense:facility_labor:aurora
@@ -770,9 +770,12 @@ had 100000 cr treasury, 100 ore shelf
   in postgres:N#job:0:j1
   8 ore stock:craft_wip:aurora > expense:craft_input
   4 steel revenue:crafting_output > shelf
+700 observed
+  hears base_destroyed {"baseId":"aurora"}
 = 60 begin job:j1 as(job) goods(ore 8 aurora) cash(treasury 1200) makes(steel 4) recipe(make-steel)
 = 600 spend by(escrow job:j1 1200) into(job:j1 fee)
 = 600 yield job:j1 used(ore 8 job:j1) goods(steel 4 aurora) final(yes)
+= 700 lose cause(combat) goods(ore 92 aurora, steel 4 aurora)
 == a job delivers in two parts, and the first says how many are still to come
 had 100000 cr treasury, 100 ore shelf
 60 spacemolt_facility/job_add {"job_id":"j1","runs":2,"recipe_id":"make-steel","escrowed":{"labor":12,"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2},{"item_id":"slag","quantity":1}]}
@@ -921,7 +924,7 @@ had 8 ore hold
 = 600 yield job:j1 used(ore 8 job:j1) goods(steel 3 locker:aurora:pilot-1) final(yes)
 == goods that ecdysis counts twice, at a message without a name and at the list of jobs, are made once
 had 20 ore shelf
-60 spacemolt/craft {"job_id":"j1","runs":4,"escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]}
+60 spacemolt/craft {"job_id":"j1","runs":3,"escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"steel","quantity":2}]}
   args {"source":"faction","deliver_to":"faction"}
   8 ore shelf > stock:craft_wip:aurora
 600 observed
@@ -929,24 +932,21 @@ had 20 ore shelf
   2 steel revenue:crafting_output > shelf
 630 observed
   hears crafting_update {"storage":"storage","outputs":[{"itemId":"steel","quantity":2}]}
-  hears crafting_update {"jobId":"j1","storage":"faction","completed":false,"outputs":[{"itemId":"steel","quantity":2}]}
+  hears crafting_update {"jobId":"j1","storage":"faction","completed":true,"outputs":[{"itemId":"steel","quantity":2}]}
   in postgres:N#job:0:j1
   2 steel revenue:crafting_output > shelf
 650 spacemolt_facility/job_list {"jobs":[],"total_jobs":0}
   in postgres:N#job:0:j1
   8 ore stock:craft_wip:aurora > expense:craft_input
-  3 steel revenue:crafting_output > shelf
-680 observed
-  hears crafting_update {"storage":"faction","outputs":[{"itemId":"steel","quantity":1}]}
-  1 steel revenue:crafting_output > shelf
-700 spacemolt_facility/job_list {"jobs":[],"total_jobs":0}
+  2 steel revenue:crafting_output > shelf
+680 spacemolt_facility/job_list {"jobs":[],"total_jobs":0}
   in postgres:N#job:0:j1
-  1 steel revenue:crafting_output > shelf
-= 60 begin job:j1 as(job) goods(ore 8 aurora) makes(steel 8)
-= 600 yield job:j1 used(ore 8 job:j1) goods(steel 2 aurora) left(6)
-= 630 yield job:j1 goods(steel 2 aurora, steel 2 locker:aurora:pilot-1) left(2)
-= 650 yield job:j1 goods(steel 1 aurora) left(1)
-= 680 yield job:j1 goods(steel 1 aurora) final(yes)
+  2 steel revenue:crafting_output > shelf
+= 60 begin job:j1 as(job) goods(ore 8 aurora) makes(steel 6)
+= 600 yield job:j1 used(ore 8 job:j1) goods(steel 2 aurora) left(4)
+= 630 yield job:j1 goods(steel 2 aurora, steel 2 locker:aurora:pilot-1) final(yes)
+= 680 open goods(steel 2 aurora ?) basis(estimated)
+? 680 aurora: a job delivered, and nobody saw it begin: 2 steel
 == goods without the name of a job come from the pilot's own, the oldest first
 had 30 ore shelf
 60 pilot-2 spacemolt/craft {"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"plate","quantity":2}]}
@@ -2484,12 +2484,14 @@ had -2 water stock:carried_freight:pilot-2
 ^ -0.001 open goods(plate 3 hold:pilot-2 ?) basis(estimated)
 ? -0.001 hold:pilot-2 nobody: goods of others are gone, and nobody says what we owe for them: 2 water
 ? -0.001 elsewhere nobody: goods of others are gone, and nobody says what we owe for them: 1 ore
-== what a station and a plant cost before the books
+== what a station and a plant cost before the books, and goods that ecdysis opens later without a pilot
 had 500 cr asset:ppe:bases, 300 cr asset:ppe:facilities:aurora, 200 cr asset:ppe:facilities:borealis, 2 water asset:ppe_materials:bases
-60 nobody read
+600 nobody read
+  5 ore before > shelf
 ^ -0.001 open plant(station:before station 500)
 ^ -0.001 open plant(facility:before:aurora facility 300)
 ^ -0.001 open plant(facility:before:borealis facility 200)
+^ -0.001 open goods(ore 5 aurora ?) basis(estimated)
 ? -0.001 station:before nobody: this went into a building before the books, and nobody knows its cost: 2 water
 == what waited in offers, parcels and missions before the books
 had 100 cr bids, 200 cr asset:escrow:faction, 300 cr asset:shipping_escrow, 400 cr asset:faction_mission_escrow, 500 cr asset:ship_commission, 600 cr asset:tax_prepayment, 1 ore asks
@@ -2542,13 +2544,6 @@ treasury 3700
 = 60 pay from(cash treasury 200) to(advance:tax tax-ahead empire 200)
 = 3700 @- #- nobody count cash(800 treasury)
 = 3800 pay from(cash treasury 100) to(advance:tax tax-ahead empire 100)
-== goods that ecdysis opens later without a pilot were there at the start
-had 1 fuel tank
-600 nobody read
-  5 ore before > shelf
-^ -0.001 open plant(ship:pilot-1 ship ?)
-^ -0.001 open goods(ore 5 aurora ?) basis(estimated)
-^ -0.001 open goods(fuel 1 tank:pilot-1 ?) basis(estimated)
 == the second reading of a shelf is a count, in the next file too
 cut 1 2
 had 1 fuel tank
