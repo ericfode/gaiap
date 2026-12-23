@@ -127,8 +127,8 @@ priv fn added(f: Facts, put: gaiap.wheel.PutIn) -> Option<str> {
     .Some("$whole went into $into.")
 }
 
-priv fn fleet(rows: [gaiap.wheel.Placed], kind: gaiap.Sym, ship: str) -> str {
-    let count = [row for row in rows if row.amount > 0 && !row.put.lot.is_none() && row.put.item == kind].len().to_i64()
+priv fn fleet(rows: [gaiap.wheel.Placed], kind: Option<gaiap.Sym>, ship: str) -> str {
+    let count = [row for row in rows if row.amount > 0 && row.put.lot.is_some() && row.put.item == kind].len().to_i64()
     if count == 1 { one(ship) } else { some(ship, count) }
 }
 

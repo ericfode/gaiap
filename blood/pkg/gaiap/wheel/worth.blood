@@ -101,7 +101,7 @@ priv fn Scale.gets(own: Scale, prices: gaiap.value.Prices, spot: gaiap.Spot, uni
 priv fn Scale.thing(own: Scale, thing: Thing, units: i64, mut brought: Map<gaiap.Spot, Option<Deal>>) -> Worth fails { gaiap.Refused } {
     let size = if units < 0 { -units } else { units }
     let leaves = thing.kind == .Fitted || thing.kind == .Built || thing.kind == .Stock && units < 0
-    let worth = if thing.kind == .Lost || thing.kind == .Shared { own.replaced(thing.spot, !thing.lot.is_none(), size)? } else { own.worth(thing.spot, size, leaves, mut brought)? }
+    let worth = if thing.kind == .Lost || thing.kind == .Shared { own.replaced(thing.spot, thing.lot.is_some(), size)? } else { own.worth(thing.spot, size, leaves, mut brought)? }
     if units < 0 { Worth { again: -worth.again, old: -worth.old } } else { worth }
 }
 

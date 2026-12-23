@@ -1,14 +1,14 @@
 namespace gaiap.flow
 
 @derive(Copy, Eq, Hash)
-pub struct Contract { pub lot: gaiap.Sym, pub party: gaiap.Sym }
+pub struct Contract { pub lot: Option<gaiap.Sym>, pub party: Option<gaiap.Sym> }
 
 pub struct Open {
-    pub kind: gaiap.Sym = gaiap.NONE,
+    pub kind: Option<gaiap.Sym> = .None,
     pub works: bool = false,
     pub doubtful: bool = false,
-    pub job: gaiap.Sym = gaiap.NONE,
-    pub party: gaiap.Sym = gaiap.NONE,
+    pub job: Option<gaiap.Sym> = .None,
+    pub party: Option<gaiap.Sym> = .None,
     pub marks: i64 = 0,
     pub aside: i64 = 0,
     pub owed: i64 = 0,
@@ -40,7 +40,7 @@ priv fn touched(s: Scope, mut out: Map<Contract, Open>, rank: u64, m: gaiap.ledg
     let word = s.text(side.detail)
     let mark = side.mark && !word.starts_with("busy") && !word.starts_with("product")
     if !mark && !(side.code is .AssetRestricted | .AssetReceivable | .AssetAdvance | .AssetLent | .MemoClaimed | .MemoDue) { return }
-    let at = out.ensure(Contract { lot: side.at.lot, party: if side.at.lot.is_none() { side.at.party } else { gaiap.NONE } }, Open { since: time, moved: time })
+    let at = out.ensure(Contract { lot: side.at.lot, party: if side.at.lot.is_none() { side.at.party } else { .None } }, Open { since: time, moved: time })
     let rows = out.values_view_mut()
     let rested = !rows[at].live()
     match side.code {
@@ -59,16 +59,16 @@ priv fn touched(s: Scope, mut out: Map<Contract, Open>, rank: u64, m: gaiap.ledg
         rows[at].since = time
         rows[at].moved = time
         rows[at].job = s.job(entry, m)
-        rows[at].party = gaiap.NONE
+        rows[at].party = .None
         rows[at].refs = Refs {}
     }
     if amount < 0 && side.code != .MemoDue { rows[at].moved = time }
-    rows[at].party = rows[at].party.or(side.at.party).or(entry.at.party)
+    rows[at].party = gaiap.either(rows[at].party, gaiap.either(side.at.party, entry.at.party))
     rows[at].refs.note(rank, amount)
 }
 
-pub fn routes(s: Scope) -> Map<gaiap.Sym, Vec<gaiap.Sym>> {
-    let out: Map<gaiap.Sym, Vec<gaiap.Sym>> = Map.new()
+pub fn routes(s: Scope) -> Map<Option<gaiap.Sym>, Vec<Option<gaiap.Sym>>> {
+    let out: Map<Option<gaiap.Sym>, Vec<Option<gaiap.Sym>>> = Map.new()
     for rank in 0..s.len() {
         let entry = s.entry(rank)
         for side in [false, true] {

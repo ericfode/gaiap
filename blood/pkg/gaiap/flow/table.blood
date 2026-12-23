@@ -19,11 +19,11 @@ pub struct Table {
 pub struct Posted { @gaiap.wire.Write(flat: true) pub named: Named, pub amount: i64, @gaiap.wire.Write(flat: true) pub seen: Seen }
 
 @derive(gaiap.wire.Write)
-pub struct Item { @gaiap.wire.Write(flat: true) pub named: Named, pub place: gaiap.Sym, pub amount: i64, @gaiap.wire.Write(flat: true) pub seen: Seen }
+pub struct Item { @gaiap.wire.Write(flat: true) pub named: Named, pub place: Option<gaiap.Sym>, pub amount: i64, @gaiap.wire.Write(flat: true) pub seen: Seen }
 
 @derive(gaiap.wire.Write)
 pub struct About {
-    pub parent: gaiap.Sym = gaiap.NONE,
+    pub parent: Option<gaiap.Sym> = .None,
     pub title: str,
     pub level: Option<gaiap.policy.Level> = .None,
     pub aim: Option<gaiap.policy.Aim> = .None,
@@ -31,7 +31,7 @@ pub struct About {
 
 @derive(gaiap.wire.Write)
 pub struct Job {
-    pub id: gaiap.Sym,
+    pub id: Option<gaiap.Sym>,
     @gaiap.wire.Write(flat: true) pub about: About,
     @gaiap.wire.Write(flat: true) pub said: Said = Said { verdict: .Unknown, because: .Nothing },
     pub received: Vec<Posted> = [],
@@ -50,25 +50,25 @@ pub struct Job {
 }
 
 @derive(Copy, gaiap.wire.Write)
-pub struct Got { pub how: gaiap.Sym, pub item: gaiap.Sym, pub units: i64, pub unpriced: i64 }
+pub struct Got { pub how: Option<gaiap.Sym>, pub item: Option<gaiap.Sym>, pub units: i64, pub unpriced: i64 }
 
 @derive(Copy, gaiap.wire.Write)
-pub struct Sold { pub item: gaiap.Sym, @gaiap.wire.Write(flat: true) pub part: Amounts = Amounts {}, pub received: i64 = 0 }
+pub struct Sold { pub item: Option<gaiap.Sym>, @gaiap.wire.Write(flat: true) pub part: Amounts = Amounts {}, pub received: i64 = 0 }
 
 @derive(Copy, gaiap.wire.Write)
-pub struct Metric { pub metric: gaiap.Sym, pub achieved: Option<i64> = .None, pub goal: Option<i64> = .None }
+pub struct Metric { pub metric: Option<gaiap.Sym>, pub achieved: Option<i64> = .None, pub goal: Option<i64> = .None }
 
 @derive(gaiap.wire.Write)
 pub struct Handed { @gaiap.wire.Write(flat: true) pub pass: Pass, @gaiap.wire.Write(flat: true) pub part: Amounts, @gaiap.wire.Write(flat: true) pub seen: Seen }
 
 @derive(Copy, Eq, Ord, gaiap.wire.Write)
-pub struct Hours { pub job: gaiap.Sym, pub ship: gaiap.Sym, pub kind: gaiap.Sym, pub state: gaiap.Sym, pub ms: i64 }
+pub struct Hours { pub job: Option<gaiap.Sym>, pub ship: Option<gaiap.Sym>, pub kind: Option<gaiap.Sym>, pub state: Option<gaiap.Sym>, pub ms: i64 }
 
 @derive(gaiap.wire.Write)
 pub struct Lot {
-    pub id: gaiap.Sym,
+    pub id: Option<gaiap.Sym>,
     @gaiap.wire.Write(flat: true) pub run: Run,
-    pub route: Vec<gaiap.Sym>,
+    pub route: Vec<Option<gaiap.Sym>>,
     pub received: Vec<Item> = [],
     pub costs: Vec<Item> = [],
     pub lost: Vec<Item> = [],
@@ -80,55 +80,55 @@ pub struct Lot {
 
 @derive(gaiap.wire.Write)
 pub struct Carried {
-    pub how: gaiap.Sym,
-    pub from: gaiap.Sym,
-    pub item: gaiap.Sym,
-    pub place: gaiap.Sym,
+    pub how: Option<gaiap.Sym>,
+    pub from: Option<gaiap.Sym>,
+    pub item: Option<gaiap.Sym>,
+    pub place: Option<gaiap.Sym>,
     @gaiap.wire.Write(flat: true) pub part: Amounts,
     @gaiap.wire.Write(flat: true) pub seen: Seen,
 }
 
 @derive(Copy, gaiap.wire.Write)
 pub struct Gave {
-    pub item: gaiap.Sym,
-    pub place: gaiap.Sym,
+    pub item: Option<gaiap.Sym>,
+    pub place: Option<gaiap.Sym>,
     @gaiap.wire.Write(flat: true) pub out: Amounts,
     pub received: i64,
     @gaiap.wire.Write(flat: true) pub went: Fates,
 }
 
 @derive(Copy, Eq, Ord, Hash, gaiap.wire.Write)
-pub struct Path { pub unit: gaiap.ledger.Unit, pub from: gaiap.Sym, pub to: gaiap.Sym, pub what: gaiap.Sym, pub job: gaiap.Sym }
+pub struct Path { pub unit: gaiap.ledger.Unit, pub from: Option<gaiap.Sym>, pub to: Option<gaiap.Sym>, pub what: Option<gaiap.Sym>, pub job: Option<gaiap.Sym> }
 
 @derive(gaiap.wire.Write)
 pub struct Moved { @gaiap.wire.Write(flat: true) pub way: Path, pub amount: i64, @gaiap.wire.Write(flat: true) pub seen: Seen }
 
 @derive(Copy, gaiap.wire.Write)
 pub struct Stock {
-    pub item: gaiap.Sym,
-    pub place: gaiap.Sym,
-    pub lot: gaiap.Sym,
+    pub item: Option<gaiap.Sym>,
+    pub place: Option<gaiap.Sym>,
+    pub lot: Option<gaiap.Sym>,
     pub units: i64,
     pub unpriced: i64,
     pub cost: Option<i64>,
-    pub job: gaiap.Sym,
+    pub job: Option<gaiap.Sym>,
     pub used: i64,
-    pub by: gaiap.Sym,
+    pub by: Option<gaiap.Sym>,
     @gaiap.wire.Write(key: "sinceMs") pub since: u64,
     pub last: gaiap.Sym,
 }
 
 @derive(Copy, gaiap.wire.Write)
 pub struct Asset {
-    pub id: gaiap.Sym,
-    pub kind: gaiap.Sym,
-    pub place: gaiap.Sym = gaiap.NONE,
+    pub id: Option<gaiap.Sym>,
+    pub kind: Option<gaiap.Sym>,
+    pub place: Option<gaiap.Sym> = .None,
     pub units: i64 = 0,
     pub cost: i64 = 0,
-    pub job: gaiap.Sym = gaiap.NONE,
-    pub trip: gaiap.Sym,
+    pub job: Option<gaiap.Sym> = .None,
+    pub trip: Option<gaiap.Sym>,
     @gaiap.wire.Write(key: "sinceMs") pub since: u64 = 0,
-    pub last: gaiap.Sym = gaiap.NONE,
+    pub last: Option<gaiap.Sym> = .None,
     @gaiap.wire.Write(key: "workedMs") pub worked: i64,
 }
 
@@ -190,13 +190,13 @@ priv fn Facts.handed(own: Facts) -> Vec<Handed> {
     out
 }
 
-pub fn Facts.kinds(own: Facts) -> Map<gaiap.Sym, gaiap.Sym> {
+pub fn Facts.kinds(own: Facts) -> Map<Option<gaiap.Sym>, Option<gaiap.Sym>> {
     let here: Set<Named> = Set.new()
     for tank in 0..own.pots.len() {
         let key = own.t.keys[tank]
         if own.flies(tank) { let _ = here.insert(Named { name: key.lot, what: key.item }) }
     }
-    let out: Map<gaiap.Sym, gaiap.Sym> = Map.new()
+    let out: Map<Option<gaiap.Sym>, Option<gaiap.Sym>> = Map.new()
     for (lot, names) in own.went.names.entries() {
         let kind = names[0]
         for back in 0..names.len() {
@@ -215,7 +215,7 @@ fn Facts.flies(own: Facts, tank: u64) -> bool {
 
 fn Facts.units(own: Facts, key: Key) -> bool { key.unit.is_item() }
 
-priv fn Facts.hours(own: Facts, kinds: Map<gaiap.Sym, gaiap.Sym>) -> Vec<Hours> fails { gaiap.Refused } {
+priv fn Facts.hours(own: Facts, kinds: Map<Option<gaiap.Sym>, Option<gaiap.Sym>>) -> Vec<Hours> fails { gaiap.Refused } {
     let out: Vec<Hours> = []
     for (key, ms) in own.went.hours.entries() {
         if ms == 0 { continue }
@@ -224,7 +224,7 @@ priv fn Facts.hours(own: Facts, kinds: Map<gaiap.Sym, gaiap.Sym>) -> Vec<Hours> 
             let ship: view str = if key.ship.is_none() { "no ship" } else { own.s.text(key.ship) }
             fail gaiap.refuse("Corrections leave less than no time as ${own.s.text(key.state)} for $job with $ship")
         }
-        out.push(Hours { job: key.job, ship: key.ship, kind: kinds.lookup(key.ship) ?? gaiap.NONE, state: key.state, ms })
+        out.push(Hours { job: key.job, ship: key.ship, kind: kinds.lookup(key.ship) ?? .None, state: key.state, ms })
     }
     out.sort()
     out
@@ -244,9 +244,9 @@ priv fn Facts.gaps(own: Facts) -> Gaps {
     out
 }
 
-pub fn most(rows: Map<gaiap.Sym, i64>) -> gaiap.Sym {
+pub fn most(rows: Map<Option<gaiap.Sym>, i64>) -> Option<gaiap.Sym> {
     let best: i64 = 0
-    let out = gaiap.NONE
+    let out = .None
     for (job, size) in rows.entries() {
         if size > best || size == best && size > 0 && job < out {
             best = size

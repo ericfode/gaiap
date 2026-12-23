@@ -51,12 +51,12 @@ fn Reason.said(own: Reason) -> Said {
 }
 
 fn judge(s: Scope, mut table: Table) {
-    let under: Map<gaiap.Sym, Vec<gaiap.Sym>> = Map.new()
+    let under: Map<Option<gaiap.Sym>, Vec<Option<gaiap.Sym>>> = Map.new()
     for purpose in s.p.purposes { if purpose.parent is .Some(parent) { under.push_entry(s.find(parent), s.find(purpose.id)) } }
     let said: Vec<Said> = []
     for job in table.jobs {
-        let family: Set<gaiap.Sym> = Set.new()
-        let next: Vec<gaiap.Sym> = [job.id]
+        let family: Set<Option<gaiap.Sym>> = Set.new()
+        let next: Vec<Option<gaiap.Sym>> = [job.id]
         while next.try_pop() is .Some(id) {
             if !family.insert(id) || id.is_none() { continue }
             next.append_copy(under.lookup(id) ?? [])
@@ -68,7 +68,7 @@ fn judge(s: Scope, mut table: Table) {
     for at in 0..said.len() { table.jobs[at].said = said[at] }
 }
 
-priv fn whole(table: Table, family: Set<gaiap.Sym>) -> Whole {
+priv fn whole(table: Table, family: Set<Option<gaiap.Sym>>) -> Whole {
     let out = Whole {}
     for job in table.jobs {
         if !family.contains(job.id) { continue }

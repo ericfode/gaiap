@@ -142,7 +142,7 @@ pub fn coded(text: str) -> Option<(Code, Option<str>)> {
     .Some((std.FromName.from_name<Code>(text)?, .None))
 }
 
-pub fn Account.detail(own: Account, names: gaiap.Names) -> view str { names.text(own.detail ?? gaiap.NONE) }
+pub fn Account.detail(own: Account, names: gaiap.Names) -> view str { names.said(own.detail) }
 
 pub fn Account.text(own: Account, names: gaiap.Names) -> str { if own.detail is .Some(detail) { "${own.code.name()}:${names.text(detail)}" } else { own.code.name() } }
 

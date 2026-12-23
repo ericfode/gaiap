@@ -5,17 +5,17 @@ struct Limit { most: i64, spent: i64 = 0, since: Option<u64> = .None, refs: Refs
 @derive(Copy, Eq, Ord)
 struct Deal {
     rank: u64,
-    item: gaiap.Sym,
+    item: Option<gaiap.Sym>,
     bid: bool,
-    job: gaiap.Sym,
-    place: gaiap.Sym,
+    job: Option<gaiap.Sym>,
+    place: Option<gaiap.Sym>,
     units: i64,
     amount: i64,
     time: u64,
 }
 
 @derive(Copy, Eq, Hash)
-struct Market { bid: bool, item: gaiap.Sym, station: gaiap.Sym }
+struct Market { bid: bool, item: Option<gaiap.Sym>, station: Option<gaiap.Sym> }
 
 @derive(Copy)
 struct Offer { price: i64, depth: i64 }
@@ -23,7 +23,7 @@ struct Offer { price: i64, depth: i64 }
 struct Look { at: u64, offers: Vec<Offer> }
 
 @derive(Copy, Eq, Hash)
-struct Better { bid: bool, job: gaiap.Sym, item: gaiap.Sym, place: gaiap.Sym }
+struct Better { bid: bool, job: Option<gaiap.Sym>, item: Option<gaiap.Sym>, place: Option<gaiap.Sym> }
 
 fn part_of_whole(cost: i64, part: i64, whole: i64) -> i64 {
     if cost <= 0 { return 0 }
@@ -39,15 +39,15 @@ priv fn times(a: i64, b: i64) -> i64 fails { gaiap.Refused } {
 
 fn Finder.budgets(mut own: Finder, f: Facts) {
     let s = f.s
-    let limits: Map<gaiap.Sym, Limit> = Map.new()
-    let parents: Map<gaiap.Sym, gaiap.Sym> = Map.new()
+    let limits: Map<Option<gaiap.Sym>, Limit> = Map.new()
+    let parents: Map<Option<gaiap.Sym>, Option<gaiap.Sym>> = Map.new()
     for purpose in s.p.purposes {
         let id = s.find(purpose.id)
         parents.insert(id, s.find(purpose.parent ?? ""))
         if s.p.in_force(purpose.id, s.p.period.to, s.p.period.known) is .Some(now) { if now.ceiling is .Some(most) { limits.insert(id, Limit { most }) } }
     }
     if limits.is_empty() { return }
-    let purses: Set<gaiap.Sym> = Set.new()
+    let purses: Set<Option<gaiap.Sym>> = Set.new()
     for rank in 0..s.len() {
         for m in s.entry(rank).moves { for cell in [m.from, m.to] { if s.is(cell, .AssetRestricted) { let _ = purses.insert(s.side(cell).at.lot) } } }
     }
@@ -59,14 +59,14 @@ fn Finder.budgets(mut own: Finder, f: Facts) {
             let change = (bears(s, to, purses) - bears(s, from, purses)) * m.amount
             if change == 0 || !pays(s, from) && !pays(s, to) { continue }
             let id = s.job(entry, m)
-            while !id.is_none() {
+            while id.is_some() {
                 if limits.index_of_opt(id) is .Some(at) {
                     let rows = limits.values_view_mut()
                     rows[at].spent += change
                     rows[at].refs.note(rank, m.amount)
                     rows[at].since = if rows[at].spent > rows[at].most { .Some(rows[at].since ?? s.time(rank)) } else { .None }
                 }
-                id = parents.lookup(id) ?? gaiap.NONE
+                id = parents.lookup(id) ?? .None
             }
         }
     }
@@ -80,7 +80,7 @@ priv fn pays(s: Scope, cell: u32) -> bool {
     side.spot == .Purse && !s.is(cell, .AssetRestricted) && !s.is(cell, .AssetAdvance) || side.element == .Register
 }
 
-priv fn bears(s: Scope, cell: u32, purses: Set<gaiap.Sym>) -> i64 {
+priv fn bears(s: Scope, cell: u32, purses: Set<Option<gaiap.Sym>>) -> i64 {
     let side = s.side(cell)
     let holds = if s.is(cell, .AssetRestricted) || s.is(cell, .AssetAdvance) {
         true
@@ -161,7 +161,7 @@ priv fn deals(f: Facts) -> Vec<Deal> {
     let out: Vec<Deal> = []
     for rank in s.start..s.len() {
         let entry = s.entry(rank)
-        let sales: Map<gaiap.Sym, Deal> = Map.new()
+        let sales: Map<Option<gaiap.Sym>, Deal> = Map.new()
         for index in 0..entry.moves.len() {
             let m = entry.moves[index]
             let (from, to) = s.real(rank, index)

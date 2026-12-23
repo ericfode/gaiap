@@ -2,31 +2,31 @@ namespace gaiap.intake
 
 const APART: [str; 5] = ["treasury", "prior-cash", "elsewhere", "drone-bays", "drones-out"]
 
-pub fn Desk.station(own: Desk, place: gaiap.Sym) -> str {
-    let parts = own.text(place).to_owned().split(":")
+pub fn Desk.station(own: Desk, place: Option<gaiap.Sym>) -> str {
+    let parts = own.said(place).to_owned().split(":")
     match parts[0] {
         "locker" | "bunker" | "asks" => parts.get_cloned(1) ?? "",
         head => if parts.len() > 1 || gaiap.wire.among(APART, head) { "" } else { head.clone() },
     }
 }
 
-pub fn Desk.stationed(own: Desk, place: gaiap.Sym) -> gaiap.Sym { own.names.find(own.station(place)) ?? gaiap.NONE }
+pub fn Desk.stationed(own: Desk, place: Option<gaiap.Sym>) -> Option<gaiap.Sym> { own.names.find(own.station(place)) }
 
-pub fn Desk.owner(mut own: Desk, spot: Spot) -> gaiap.Sym {
-    let parts = own.text(spot.name).to_owned().split(":")
-    if (parts[0] is "wallet" | "hold" | "tank" | "locker") { own.intern(parts[parts.len() - 1]) } else { gaiap.NONE }
+pub fn Desk.owner(mut own: Desk, spot: Spot) -> Option<gaiap.Sym> {
+    let parts = own.said(spot.name).to_owned().split(":")
+    if (parts[0] is "wallet" | "hold" | "tank" | "locker") { own.name(parts[parts.len() - 1]) } else { .None }
 }
 
-pub fn Desk.stall(mut own: Desk, unit: gaiap.Sym, from: Spot, here: gaiap.Sym) -> Spot {
+pub fn Desk.stall(mut own: Desk, unit: gaiap.Sym, from: Spot, here: Option<gaiap.Sym>) -> Spot {
     let owner = own.owner(from)
-    let who = if owner.is_none() { own.intern("faction") } else { owner }
-    if unit == own.cr { own.bids(who) } else { own.asks(own.stationed(from.name).or(here), who) }
+    let who = if owner.is_none() { own.name("faction") } else { owner }
+    if unit == own.cr { own.bids(who) } else { own.asks(gaiap.either(own.stationed(from.name), here), who) }
 }
 
 @derive(Copy, Eq, Hash)
 struct Goal { spot: Spot, unit: gaiap.Sym }
 
-pub fn placed(mut d: Desk, told: Told, here: gaiap.Sym, move flows: Vec<Flow>) -> Vec<Flow> {
+pub fn placed(mut d: Desk, told: Told, here: Option<gaiap.Sym>, move flows: Vec<Flow>) -> Vec<Flow> {
     let read: Map<Goal, i64> = Map.new()
     for flow in flows {
         let goal = Goal { spot: flow.to, unit: flow.unit }

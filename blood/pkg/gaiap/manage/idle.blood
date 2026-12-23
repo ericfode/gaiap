@@ -3,13 +3,13 @@ namespace gaiap.manage
 const SMALL: i64 = 10
 const MILLION: i64 = 1_000_000
 
-pub struct Fleet { pub kind: gaiap.Sym, pub names: Vec<gaiap.Sym>, pub ms: i64, pub worth: Option<i64> }
+pub struct Fleet { pub kind: Option<gaiap.Sym>, pub names: Vec<Option<gaiap.Sym>>, pub ms: i64, pub worth: Option<i64> }
 
 pub struct Good { pub spot: gaiap.Spot, pub units: i64, pub cost: i64, pub brings: i64, pub sales: Vec<gaiap.value.Sale>, pub chain: Vec<gaiap.value.Use> }
 
 pub struct Idle { pub ships: Vec<Fleet>, pub goods: Vec<Good>, pub orders: Vec<Open>, pub claims: Vec<Open>, pub unfinished: Vec<Open>, pub unresolved: Vec<Open> }
 
-struct Resting { names: Vec<gaiap.Sym> = [], ms: i64 = 0, fit: i64 = 0 }
+struct Resting { names: Vec<Option<gaiap.Sym>> = [], ms: i64 = 0, fit: i64 = 0 }
 
 @derive(gaiap.wire.Write)
 pub struct Low {
@@ -18,7 +18,7 @@ pub struct Low {
     pub start: i64,
     pub keep: Option<i64>,
     pub empty_ms: Option<i64>,
-    pub used_by: gaiap.Sym,
+    pub used_by: Option<gaiap.Sym>,
     pub says: str,
 }
 
@@ -35,7 +35,7 @@ struct Stuck {
 }
 
 @derive(gaiap.wire.Write)
-struct FleetRow { kind: gaiap.Sym, ships: i64, hours_ms: i64, worth: Option<i64>, names: Vec<gaiap.Sym> }
+struct FleetRow { kind: Option<gaiap.Sym>, ships: i64, hours_ms: i64, worth: Option<i64>, names: Vec<Option<gaiap.Sym>> }
 
 @derive(Copy, gaiap.Plus, gaiap.wire.Write)
 struct Moored { ships: i64, hours_ms: i64, worth: i64 }
@@ -52,11 +52,11 @@ struct GoodRow {
 
 @derive(Copy, gaiap.wire.Write)
 struct Waiting {
-    lot: gaiap.Sym,
+    lot: Option<gaiap.Sym>,
     kind: Pending,
-    job: gaiap.Sym,
-    party: gaiap.Sym,
-    place: gaiap.Sym,
+    job: Option<gaiap.Sym>,
+    party: Option<gaiap.Sym>,
+    place: Option<gaiap.Sym>,
     amount: i64,
     age_ms: i64,
     quiet_ms: i64,
@@ -79,7 +79,7 @@ struct Stocked {
     from: Vec<gaiap.value.Origin>,
     still_ms: i64,
     lasts_ms: Option<i64>,
-    used_by: gaiap.Sym,
+    used_by: Option<gaiap.Sym>,
 }
 
 @derive(Copy)
@@ -110,7 +110,7 @@ pub fn shops(sales: [gaiap.value.Sale]) -> Vec<str> {
     out
 }
 
-pub fn Idle.names(own: Idle, kind: gaiap.Sym) -> Vec<gaiap.Sym> {
+pub fn Idle.names(own: Idle, kind: Option<gaiap.Sym>) -> Vec<Option<gaiap.Sym>> {
     for row in own.ships { if row.kind == kind { return row.names.clone() } }
     []
 }
@@ -168,7 +168,7 @@ priv fn stocked(f: Facts, prices: gaiap.value.Prices, brings: Option<Brings>, pi
 }
 
 priv fn resting(f: Facts, jobs: Jobs) -> Vec<Fleet> {
-    let fleets: Map<gaiap.Sym, Resting> = Map.new()
+    let fleets: Map<Option<gaiap.Sym>, Resting> = Map.new()
     for (name, ship) in f.ships.entries() {
         if !ship.here || ship.worked != 0 || ship.busy { continue }
         let at = fleets.ensure(ship.kind, Resting {})
@@ -184,7 +184,7 @@ priv fn resting(f: Facts, jobs: Jobs) -> Vec<Fleet> {
     out
 }
 
-priv fn Jobs.usually(own: Jobs, kind: gaiap.Sym, ms: i64) -> Option<i64> {
+priv fn Jobs.usually(own: Jobs, kind: Option<gaiap.Sym>, ms: i64) -> Option<i64> {
     let .Some(row) = own.kind(kind) else { return .None }
     per(std.num.max(row.result, 0), row.ms, ms)
 }

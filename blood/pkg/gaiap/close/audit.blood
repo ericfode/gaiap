@@ -93,7 +93,7 @@ priv fn Stream.title(own: Stream) -> str { "${own.element.name()}:${own.activity
 priv fn named(account: gaiap.ledger.Account, at: gaiap.ledger.Dims, names: gaiap.Names) -> str { titled([account.text(names), dims(at, names)]) }
 
 priv fn dims(at: gaiap.ledger.Dims, names: gaiap.Names) -> str {
-    titled([names.text(at.item).to_owned(), names.text(at.place).to_owned(), names.text(at.lot).to_owned(), names.text(at.purpose).to_owned(), names.text(at.party).to_owned()])
+    titled([names.said(at.item).to_owned(), names.said(at.place).to_owned(), names.said(at.lot).to_owned(), names.said(at.purpose).to_owned(), names.said(at.party).to_owned()])
 }
 
 priv fn Statement.sum(own: Statement, keep: Standing -> bool, amount: Standing -> i64) -> i64 fails { gaiap.Refused } { total([amount(row) for row in own.position if keep(row)])? }
@@ -176,7 +176,7 @@ priv fn details(doc: Statement, names: gaiap.Names) -> Check fails { gaiap.Refus
     own
 }
 
-priv fn Instrument.title(own: Instrument, names: gaiap.Names) -> str { titled([own.unit.text(names), names.text(own.lot).to_owned()]) }
+priv fn Instrument.title(own: Instrument, names: gaiap.Names) -> str { titled([own.unit.text(names), names.said(own.lot).to_owned()]) }
 
 priv fn worth_agrees(doc: Statement) -> Check fails { gaiap.Refused } {
     let own = Check { id: .AssetsEqualClaims }
@@ -251,7 +251,7 @@ priv fn goods_roll(doc: Statement, names: gaiap.Names) -> Check fails { gaiap.Re
     own
 }
 
-pub fn Resource.title(own: Resource, names: gaiap.Names) -> str { titled([names.text(own.item).to_owned(), names.text(own.place).to_owned()]) }
+pub fn Resource.title(own: Resource, names: gaiap.Names) -> str { titled([names.said(own.item).to_owned(), names.said(own.place).to_owned()]) }
 
 priv fn stock_agrees(doc: Statement) -> Check fails { gaiap.Refused } {
     let own = Check { id: .GoodsCostEqualsLines }
@@ -278,10 +278,10 @@ priv fn cuts_agree(doc: Statement, names: gaiap.Names) -> Check fails { gaiap.Re
 }
 
 priv fn Check.nodes<A, O, S>(mut own: Check, section: str, list: List<Branch<A, O>, S>, names: gaiap.Names) fails { gaiap.Refused } {
-    let under: Map<gaiap.Sym, i64> = Map.new()
+    let under: Map<Option<gaiap.Sym>, i64> = Map.new()
     for row in list.rows { under.insert(row.parent, total([under.lookup(row.parent) ?? 0, row.turnover.net])?) }
     for row in list.rows {
-        let part = "$section:${names.text(row.id)}"
+        let part = "$section:${names.said(row.id)}"
         own.same(part, less(row.turnover.revenue, row.turnover.cost)?, row.turnover.net)
         own.same(part, total([line.amount for line in row.lines])?, row.turnover.net)
         if row.id.is_none() || list.rest.is_some() { continue }
@@ -331,7 +331,7 @@ priv fn funds_roll(doc: Statement, names: gaiap.Names) -> Check fails { gaiap.Re
     if doc.funds.rest is .Some(rest) { own.rolls("", rest.sums.turned())? }
     own.same("restricted", total([part.closing for part in doc.funds.all({ row => row.turn })])?, doc.liquidity.credits.restricted)
     for row in doc.custody.rows {
-        let at = gaiap.ledger.Dims { place: row.place, item: row.item, lot: row.lot, party: row.party }
+        let at = gaiap.ledger.Dims { place: row.place, item: .Some(row.item), lot: row.lot, party: row.party }
         own.rolls(dims(at, names), Turned { opening: row.opening, into: row.received, out: row.returned, closing: row.closing })?
     }
     own
@@ -358,9 +358,9 @@ priv fn holders_agree(doc: Statement, names: gaiap.Names) -> Check fails { gaiap
 priv fn hours_agree(doc: Statement, names: gaiap.Names) -> Check fails { gaiap.Refused } {
     let own = Check { id: .HoursAddUp }
     for row in doc.hours.rows {
-        let title = titled([names.text(row.place).to_owned(), names.text(row.ship).to_owned()])
+        let title = titled([names.said(row.place).to_owned(), names.said(row.ship).to_owned()])
         own.recorded(title, row.spent)?
-        if !row.ship.is_none() { own.same(title, less(row.spent.owned ?? 0, row.spent.recorded)?, row.spent.not_recorded ?? 0) }
+        if row.ship.is_some() { own.same(title, less(row.spent.owned ?? 0, row.spent.recorded)?, row.spent.not_recorded ?? 0) }
     }
     if doc.hours.rest is .Some(rest) { own.recorded("", rest.sums)? }
     own
@@ -399,7 +399,7 @@ priv fn above_zero(doc: Statement, names: gaiap.Names) -> Check {
         if row.detail.rest is .Some(rest) { own.most("", 0, rest.sums.closing) }
     }
     for row in doc.instruments {
-        for part in row.detail.rows { own.most(names.text(part.party).to_owned(), 0, part.turn.closing) }
+        for part in row.detail.rows { own.most(names.said(part.party).to_owned(), 0, part.turn.closing) }
         if row.detail.rest is .Some(rest) { own.most("", 0, rest.sums.closing) }
     }
     for row in doc.resources.rows {

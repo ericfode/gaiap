@@ -13,7 +13,7 @@ priv fn until(ends: gaiap.value.Ends) -> str {
     }
 }
 
-priv fn Yard.ships(own: Yard, g: Ground, kind: gaiap.Sym, ms: i64) -> i64 {
+priv fn Yard.ships(own: Yard, g: Ground, kind: Option<gaiap.Sym>, ms: i64) -> i64 {
     let each = if g.jobs.kind(kind) is .Some(row) { row.each } else { own.whole }
     let up = gaiap.value.wide(ms.to_u64()).grown(own.whole.to_u64()).grown(2)
     let down = gaiap.value.wide(each.to_u64()).grown(own.turn.to_u64())
@@ -21,9 +21,9 @@ priv fn Yard.ships(own: Yard, g: Ground, kind: gaiap.Sym, ms: i64) -> i64 {
     std.num.max(up.heaped(down).down(over.to_u64()).down(2).amount() ?? std.i64.MAX, 1)
 }
 
-priv fn Yard.posts(own: Yard, kind: gaiap.Sym) -> Vec<Post> {
+priv fn Yard.posts(own: Yard, kind: Option<gaiap.Sym>) -> Vec<Post> {
     let out: Vec<Post> = [Post { kind, job: .None }]
-    for job in own.stops { out.push(Post { kind, job: .Some(job) }) }
+    for job in own.stops { out.push(Post { kind, job }) }
     out
 }
 
@@ -67,7 +67,8 @@ priv fn Yard.crewed(own: Yard, g: Ground, move lever: Lever, need: [Demand], mut
             drawn.insert(post, used + count)
             left -= count
             lever.uses.push(Used { key: .Ships(post), count })
-            if post.job is .Some(job) {
+            if post.job.is_some() {
+                let job = post.job
                 lever.says.push(" Take ${some(kind, count)} from ${g.f.titled(job)} once you stop it.")
                 joins(mut lever.after, "stop ${g.f.text(job)}")
                 crew.from.push(Loan { job, ships: count })
@@ -153,14 +154,14 @@ priv fn Ground.nearest(own: Ground, row: Proof) -> Option<i64> {
     best
 }
 
-priv fn Proof.spot(own: Proof) -> gaiap.Spot { gaiap.Spot { item: own.item ?? gaiap.NONE, place: own.place ?? gaiap.NONE } }
+priv fn Proof.spot(own: Proof) -> gaiap.Spot { gaiap.Spot { item: own.item, place: own.place } }
 
 priv fn Facts.goods(own: Facts, spot: gaiap.Spot, count: i64) -> str { "${some(own.text(spot.item), count)} ${at(own.text(spot.place))}" }
 
 priv fn Yard.moved(mut own: Yard, g: Ground, it: Lever, need: Demand, errand: Errand) fails { gaiap.Refused } {
     let kind = need.kind
     let pick: Option<u64> = .None
-    let least: (i64, gaiap.Sym) = (0, gaiap.NONE)
+    let least: (i64, Option<gaiap.Sym>) = (0, .None)
     for at in 0..g.jobs.works.len() {
         let work = g.jobs.works[at]
         let .Some(above) = work.above() else { continue }
@@ -180,7 +181,7 @@ priv fn Yard.moved(mut own: Yard, g: Ground, it: Lever, need: Demand, errand: Er
     let ms = hours_of(proof).lookup(kind) ?? 0
     let gone = std.num.min(ms, own.pace(work.ms))
     let earned = scaled(work.result + work.lost, gone, work.ms)
-    proof.push(Proof { what: .Job, item: .Some(work.id), amount: -earned })
+    proof.push(Proof { what: .Job, item: work.id, amount: -earned })
     let given: Map<gaiap.Spot, i64> = Map.new()
     for row in work.gave { gaiap.gather(mut given, row.parcel.spot, row.parcel.units) }
     let goods: Vec<str> = []
@@ -201,7 +202,7 @@ priv fn Yard.moved(mut own: Yard, g: Ground, it: Lever, need: Demand, errand: Er
     let who = if names.len().to_i64() == count && names.len() <= NAMES { listed(names) } else { some(g.f.text(kind), count) }
     let says = "take $who off ${work.title} for ${long(ms / count)}${if count > 1 { " each" } else { "" }}, which ${if earned < 0 { "lost" } else { "earned" }} ${size(earned)} there, and ${errand.says(g.f.known(it.item), fits)}"
     let crew: Vec<Crew> = [Crew { kind, ships: count, from: [Loan { job: work.id, ships: count }] }]
-    let lever = Lever { kind: .Move, name: "move ${g.f.text(work.id)} to ${it.kind.name()} ${it.name}", says, job: .Some(work.id), units: fits, proof, once: .Some(0), crew, uses, first: std.num.max(first, 0), ..it.clone() }.timed()
+    let lever = Lever { kind: .Move, name: "move ${g.f.text(work.id)} to ${it.kind.name()} ${it.name}", says, job: work.id, units: fits, proof, once: .Some(0), crew, uses, first: std.num.max(first, 0), ..it.clone() }.timed()
     lever.says.push(".${bought_for(g.f, lever)}")
     if !goods.is_empty() && goods.len() <= NAMES { lever.says.push(" Also buy the ${listed(goods)} that $who no longer bring${if count == 1 { "s" } else { "" }}.") }
     let ready = finished(g, lever)

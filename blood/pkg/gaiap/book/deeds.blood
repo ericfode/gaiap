@@ -158,6 +158,8 @@ pub fn Deed.is_final(own: Deed) -> bool { own is .Yield(yield) && yield.last }
 
 pub fn Deed.needs_lot(own: Deed) -> bool { own is .Begin(_) | .Amend(_) | .Yield(_) | .Close(_) }
 
+pub fn Deed.lot(own: Deed, at: gaiap.ledger.Dims) -> gaiap.Sym fails { gaiap.Refused } { at.lot ?? fail gaiap.refuse("A ${own.name()} event names its lot in at") }
+
 pub fn Deed.sound(own: Deed) fails { gaiap.Refused } {
     match own {
         .Pay(sums) => gaiap.require(all_cash(sums.from) && !all_cash(sums.to), "A payment takes cash and gives it for something else")?,

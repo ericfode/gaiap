@@ -45,10 +45,10 @@ pub struct Told {
 }
 
 @derive(gaiap.wire.Write)
-pub struct Item { pub line: str, pub item: gaiap.Sym = gaiap.NONE, pub place: gaiap.Sym = gaiap.NONE, pub units: Option<i64> = .None, pub amount: i64 }
+pub struct Item { pub line: str, pub item: Option<gaiap.Sym> = .None, pub place: Option<gaiap.Sym> = .None, pub units: Option<i64> = .None, pub amount: i64 }
 
 @derive(Copy, gaiap.wire.Write)
-pub struct Unpriced { pub item: gaiap.Sym, pub place: gaiap.Sym, pub side: gaiap.policy.Side, pub amount: i64 }
+pub struct Unpriced { pub item: Option<gaiap.Sym>, pub place: Option<gaiap.Sym>, pub side: gaiap.policy.Side, pub amount: i64 }
 
 @derive(gaiap.wire.Write)
 pub struct PutIn {
@@ -82,7 +82,7 @@ pub struct Trust { pub books: gaiap.policy.Books, pub gaps: i64, pub share: Opti
 
 @derive(Copy, gaiap.wire.Write)
 pub struct Circle {
-    pub item: gaiap.Sym,
+    pub item: Option<gaiap.Sym>,
     pub made: i64,
     pub used: i64,
     pub ratio: i64,
@@ -105,8 +105,8 @@ pub struct Aim {
 
 @derive(Copy, gaiap.wire.Write)
 pub struct Bought {
-    pub lot: gaiap.Sym,
-    pub item: gaiap.Sym,
+    pub lot: Option<gaiap.Sym>,
+    pub item: Option<gaiap.Sym>,
     @gaiap.wire.Write(key: "atMs") pub at: Option<u64>,
     pub price: i64,
     pub replaces: i64,

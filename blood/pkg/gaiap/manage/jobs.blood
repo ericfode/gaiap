@@ -27,14 +27,14 @@ pub enum Reason {
 pub struct Parcel { @gaiap.wire.Write(flat: true) pub spot: gaiap.Spot, pub units: i64, pub held: i64, pub cost: i64, pub price: i64, pub source: Basis }
 
 @derive(Copy)
-pub struct Given { pub other: gaiap.Sym, pub parcel: Parcel }
+pub struct Given { pub other: Option<gaiap.Sym>, pub parcel: Parcel }
 
 @derive(gaiap.wire.Write)
 pub struct Goal { pub metric: str, pub goal: Option<i64>, pub reached: Option<i64>, pub each: Option<i64> = .None }
 
 pub struct Aimed { pub measure: gaiap.policy.Measure, pub plan: i64, pub actual: Option<i64>, pub quantity: Option<i64>, pub by: Option<gaiap.policy.Measure> }
 
-pub struct Flight { pub id: gaiap.Sym, pub ship: gaiap.Sym, pub ms: i64, pub result: i64, pub steps: Vec<Step> }
+pub struct Flight { pub id: Option<gaiap.Sym>, pub ship: Option<gaiap.Sym>, pub ms: i64, pub result: i64, pub steps: Vec<Step> }
 
 @derive(Copy, gaiap.Plus, gaiap.wire.Write)
 pub struct Flown { pub ships: i64 = 0, @gaiap.wire.Write(key: "hoursMs") pub ms: i64 = 0 }
@@ -42,12 +42,12 @@ pub struct Flown { pub ships: i64 = 0, @gaiap.wire.Write(key: "hoursMs") pub ms:
 const DEEPEST: u64 = 8
 
 pub struct Work {
-    pub id: gaiap.Sym,
+    pub id: Option<gaiap.Sym>,
     pub title: str,
-    pub parent: gaiap.Sym,
+    pub parent: Option<gaiap.Sym>,
     pub aim: Option<gaiap.policy.Aim>,
     pub own: Job,
-    pub ships: Map<gaiap.Sym, Flown>,
+    pub ships: Map<Option<gaiap.Sym>, Flown>,
     pub ms: i64,
     pub received: i64,
     pub spent: i64,
@@ -64,7 +64,7 @@ pub struct Work {
 }
 
 @derive(Copy)
-pub struct Kind { pub kind: gaiap.Sym, pub ships: i64, pub ms: i64, pub of: i64, pub each: i64, pub result: i64 }
+pub struct Kind { pub kind: Option<gaiap.Sym>, pub ships: i64, pub ms: i64, pub of: i64, pub each: i64, pub result: i64 }
 
 @derive(Copy)
 pub struct Blind { pub lump: Lump, pub all: i64 }
@@ -88,7 +88,7 @@ struct Rest { flight: u64, lump: Lump }
 pub fn jobs_read(f: Facts, prices: gaiap.value.Prices, crafts: [gaiap.value.Craft]) -> Jobs fails { gaiap.Refused } {
     let blind: Map<gaiap.Spot, Blind> = Map.new()
     let rows = shares(f, prices, crafts, mut blind)?
-    let ids: Set<gaiap.Sym> = Set.new()
+    let ids: Set<Option<gaiap.Sym>> = Set.new()
     for purpose in f.p().purposes { let _ = ids.insert(f.find(purpose.id)) }
     for (id, _) in f.jobs.entries() { let _ = ids.insert(id) }
     for (hand, _) in rows.entries() {
@@ -96,10 +96,10 @@ pub fn jobs_read(f: Facts, prices: gaiap.value.Prices, crafts: [gaiap.value.Craf
         let _ = ids.insert(hand.to)
     }
     for trip in f.trips { let _ = ids.insert(trip.job) }
-    let names: Vec<gaiap.Sym> = [id for id in ids.items()]
+    let names: Vec<Option<gaiap.Sym>> = [id for id in ids.items()]
     names.sort()
     let works = [begin(f, id) for id in names]
-    let index: Map<gaiap.Sym, u64> = Map.new()
+    let index: Map<Option<gaiap.Sym>, u64> = Map.new()
     for at in 0..names.len() { index.insert(names[at], at) }
     for (hand, row) in rows.entries() {
         let gain = row.price - row.lump.cost
@@ -152,7 +152,7 @@ pub fn Jobs.pace(own: Jobs, f: Facts) -> Map<str, i64> {
     out
 }
 
-pub fn Jobs.kind(own: Jobs, kind: gaiap.Sym) -> Option<Kind> {
+pub fn Jobs.kind(own: Jobs, kind: Option<gaiap.Sym>) -> Option<Kind> {
     for row in own.kinds { if row.kind == kind { return .Some(row) } }
     .None
 }
@@ -163,7 +163,7 @@ priv fn priced(rows: [Given]) -> i64 {
     all
 }
 
-priv fn given(hand: Hand, other: gaiap.Sym, row: Priced) -> Given {
+priv fn given(hand: Hand, other: Option<gaiap.Sym>, row: Priced) -> Given {
     Given { other, parcel: Parcel { spot: gaiap.Spot { item: hand.item, place: hand.place }, units: row.lump.units, held: row.held, cost: row.lump.cost, price: row.price, source: row.source } }
 }
 
@@ -218,9 +218,9 @@ priv fn unsettled(f: Facts, holds: Map<Holding, i64>, move rows: Map<Hand, Price
 
 pub fn Parcel.parted(own: Parcel) -> Lump fails { gaiap.Refused } { Lump { units: own.units - own.held, cost: own.price - part(own.cost, own.units, own.held)? } }
 
-priv fn begin(f: Facts, id: gaiap.Sym) -> Work {
+priv fn begin(f: Facts, id: Option<gaiap.Sym>) -> Work {
     let job = f.jobs.lookup(id) ?? Job {}
-    let ships: Map<gaiap.Sym, Flown> = Map.new()
+    let ships: Map<Option<gaiap.Sym>, Flown> = Map.new()
     let ms: i64 = 0
     for (name, time) in job.hours.entries() {
         let .Some(ship) = f.ships.lookup(name) else { continue }
@@ -228,7 +228,7 @@ priv fn begin(f: Facts, id: gaiap.Sym) -> Work {
         ms += time
     }
     let titled = if id == f.shared { "Shared by all jobs" } else { title(f.text(id)) }
-    let parent = gaiap.NONE
+    let parent: Option<gaiap.Sym> = .None
     let aim: Option<gaiap.policy.Aim> = .None
     if f.purpose(id) is .Some(row) {
         titled = row.title.text.clone()
@@ -239,10 +239,10 @@ priv fn begin(f: Facts, id: gaiap.Sym) -> Work {
 }
 
 priv fn usual(f: Facts, mut works: Vec<Work>) -> Vec<Kind> fails { gaiap.Refused } {
-    let shifts: Map<gaiap.Sym, Shift> = Map.new()
+    let shifts: Map<Option<gaiap.Sym>, Shift> = Map.new()
     for work in 0..works.len() {
         if works[work].ms <= 0 { continue }
-        let kinds: Vec<gaiap.Sym> = []
+        let kinds: Vec<Option<gaiap.Sym>> = []
         let times: Vec<i64> = []
         for (kind, row) in works[work].ships.entries() {
             kinds.push(kind)
@@ -383,11 +383,11 @@ pub fn judged(own: Signs) -> (Verdict, Reason)
     (.Earns, if above < 0 { .BelowUsual } else { .AboveUsual })
 }
 
-priv fn Flight.add(mut own: Flight, place: gaiap.Sym, what: gaiap.Sym, how: How, amount: i64, after: u64) {
+priv fn Flight.add(mut own: Flight, place: Option<gaiap.Sym>, what: Option<gaiap.Sym>, how: How, amount: i64, after: u64) {
     if amount != 0 { own.steps.push(Step { place, what, how, amount, after }) }
 }
 
-priv fn flights(f: Facts, id: gaiap.Sym, rows: Map<Hand, Priced>) -> Vec<Flight> fails { gaiap.Refused } {
+priv fn flights(f: Facts, id: Option<gaiap.Sym>, rows: Map<Hand, Priced>) -> Vec<Flight> fails { gaiap.Refused } {
     let trips: Vec<Trip> = [trip.clone() for trip in f.trips if trip.job == id && trip.ended]
     let out = [Flight { id: trip.id, ship: trip.ship, ms: trip.ms, result: trip.result, steps: trip.steps.clone() } for trip in trips]
     if trips.is_empty() { return out }
@@ -436,7 +436,7 @@ priv fn flights(f: Facts, id: gaiap.Sym, rows: Map<Hand, Priced>) -> Vec<Flight>
         let kept = flight.result
         for step in flight.steps { kept -= step.amount }
         let after = flight.ms.to_u64()
-        flight.add(gaiap.NONE, goods, .Kept, kept, after)
+        flight.add(.None, goods, .Kept, kept, after)
     }
     out
 }

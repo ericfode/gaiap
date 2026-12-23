@@ -2,12 +2,12 @@ namespace gaiap.book
 
 pub fn Books.install(mut b: Books, a: Act, thing: Thing, to: Option<Named>) -> Pool fails { gaiap.Refused, Waits } {
     let id = a.asset(thing)?
-    let side = if to is .Some(named) { named.hold.place } else { gaiap.NONE }
-    let place = thing.at.place.or(side).or(a.at.place)
+    let side = to.and_then({ move named => named.hold.place })
+    let place = gaiap.either(thing.at.place, gaiap.either(side, a.at.place))
     if b.is_open(id) { fail gaiap.refuse("${b.text(id)} is here already") }
-    if thing.at.item.is_none() { fail gaiap.refuse("Say in item what ${b.text(id)} is") }
-    b.put(id, Lot { shell: .Plant, at: gaiap.ledger.Dims { place, item: thing.at.item }, since: a.now })
-    b.store(Hold { place, lot: id }, thing.at.item)?
+    let item = thing.at.item ?? fail gaiap.refuse("Say in item what ${b.text(id)} is")
+    b.put(id, Lot { shell: .Plant, at: gaiap.ledger.Dims { place, item: .Some(item) }, since: a.now })
+    b.store(Hold { place, lot: .Some(id) }, item)?
 }
 
 pub fn Books.strip(mut b: Books, a: Act, id: gaiap.Sym) -> Vec<(Pool, Load)> fails { gaiap.Refused, Waits } {
@@ -23,13 +23,13 @@ priv fn Books.asset(mut b: Books, id: gaiap.Sym) -> Lot fails { gaiap.Refused, W
     lot
 }
 
-pub fn Books.berth(mut b: Books, a: Act, id: gaiap.Sym, place: gaiap.Sym) fails { gaiap.Refused, Waits } {
+pub fn Books.berth(mut b: Books, a: Act, id: gaiap.Sym, place: Option<gaiap.Sym>) fails { gaiap.Refused, Waits } {
     let lot = b.asset(id)?
     if lot.at.place == place { return }
     let pools = b.inside(id)?
     b.put(id, Lot { at: gaiap.ledger.Dims { place, ..lot.at }, ..lot })
     for from in pools {
-        let to = b.store(Hold { place, lot: id }, from.item)?
+        let to = b.store(Hold { place, lot: .Some(id) }, from.item)?
         b.carry(a, from, to, b.has(from.units))?
     }
 }
@@ -60,15 +60,15 @@ pub fn Books.lose(mut b: Books, a: Act, d: Lose) fails { gaiap.Refused, Waits } 
     for thing in d.things.all() {
         if !thing.is_asset() {
             let hold = b.there(a, thing.at, d.from)?
-            if b.is_guest(hold) {
-                b.hand_back(a, thing, hold.lot)?
+            if b.guest(hold) is .Some(id) {
+                b.hand_back(a, thing, id)?
                 continue
             }
         }
         let own = a.fill(thing.at)
         let item = if thing.is_asset() { b.live(a.asset(thing)?)?.at.item } else { thing.at.item }
         for (pool, load) in b.lift(a, thing, d.from)? {
-            let at = gaiap.ledger.Dims { item, place: own.place.or(pool.at.place), ..own }
+            let at = gaiap.ledger.Dims { item, place: gaiap.either(own.place, pool.at.place), ..own }
             b.leave(a, pool, load, b.money(account, at)?, gaiap.ledger.Code.OutLost.plain(), at)?
         }
     }
@@ -78,7 +78,7 @@ pub fn Books.lose(mut b: Books, a: Act, d: Lose) fails { gaiap.Refused, Waits } 
 pub fn Books.impair(mut b: Books, a: Act, d: Impair) fails { gaiap.Refused, Waits } {
     let account = gaiap.ledger.Account { code: .ExpenseImpairment, detail: d.cause }
     for cut in d.things.all() {
-        let from = if cut.thing.is_asset() { b.pot(Pot { id: a.asset(cut.thing)?, word: .None })? } else { b.pool(b.there(a, cut.thing.at, .None)?, cut.thing.at.item)?.cost }
+        let from = if cut.thing.is_asset() { b.pot(Pot { id: a.asset(cut.thing)?, word: .None })? } else { b.pool(b.there(a, cut.thing.at, .None)?, cut.thing.item()?)?.cost }
         let to = b.money(account, gaiap.ledger.Dims { item: b.dims(from).item, ..a.fill(cut.thing.at) })?
         b.lessen(a, from, to, cut.amount)?
     }

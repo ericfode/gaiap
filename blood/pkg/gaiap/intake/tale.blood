@@ -10,7 +10,7 @@ pub struct Doubt { pub what: str, pub fact: u64, pub spot: Spot, pub unit: gaiap
 pub struct Passing { pub spot: Spot, pub unit: gaiap.Sym, pub from: i64, pub to: i64 }
 
 @derive(Copy, Eq, Hash)
-struct Subject { party: gaiap.Sym, unit: gaiap.Sym, word: Word }
+struct Subject { party: Option<gaiap.Sym>, unit: Option<gaiap.Sym>, word: Word }
 
 @derive(Copy, Eq, Ord, Hash)
 pub struct Slot { pub spot: Spot, pub unit: gaiap.Sym }
@@ -22,13 +22,13 @@ pub struct Tale {
     pub facts: Facts,
     pub flows: Vec<Vec<Flow>>,
     pub rests: Vec<Vec<u64>>,
-    pub named: Vec<gaiap.Sym> = [],
+    pub named: Vec<Option<gaiap.Sym>> = [],
     pub lost: Vec<bool> = [],
-    pub deals: Vec<gaiap.Sym> = [gaiap.NONE],
+    pub deals: Vec<Option<gaiap.Sym>> = [.None],
     pub passing: Vec<Passing> = [],
     pub doubts: Vec<Doubt> = [],
     priv numbers: Map<Subject, u64> = Map.new(),
-    priv by: Map<gaiap.Sym, Vec<u64>> = Map.new(),
+    priv by: Map<Option<gaiap.Sym>, Vec<u64>> = Map.new(),
 }
 
 pub fn Tale.read(rows: Rows, move facts: Facts, mut d: Desk) -> Tale fails { gaiap.Refused } {
@@ -46,17 +46,17 @@ pub fn Tale.read(rows: Rows, move facts: Facts, mut d: Desk) -> Tale fails { gai
     tale
 }
 
-pub fn Tale.class(own: Tale, pilot: gaiap.Sym, from: u64) -> gaiap.Sym {
-    let .Some(all) = own.by.get_view(pilot) else { return gaiap.NONE }
+pub fn Tale.class(own: Tale, pilot: Option<gaiap.Sym>, from: u64) -> Option<gaiap.Sym> {
+    let .Some(all) = own.by.get_view(pilot) else { return .None }
     for at in all.view_of() {
         if at < from { continue }
         let class = own.facts.all[at].class
-        if !class.is_none() { return class }
+        if class.is_some() { return class }
     }
-    gaiap.NONE
+    .None
 }
 
-pub fn Tale.deal(mut own: Tale, party: gaiap.Sym, unit: gaiap.Sym, word: Word) -> u64 {
+pub fn Tale.deal(mut own: Tale, party: Option<gaiap.Sym>, unit: Option<gaiap.Sym>, word: Word) -> u64 {
     own.deals.push(party)
     let at = own.numbers.ensure(Subject { party, unit, word }, own.deals.len() - 1)
     own.numbers.values_view()[at]

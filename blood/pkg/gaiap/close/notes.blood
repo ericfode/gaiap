@@ -9,7 +9,7 @@ pub struct Note { pub about: Remark, pub text: gaiap.wire.Prose, pub amount: Opt
 struct Notes { rows: Vec<Note> = [] }
 
 @derive(Copy)
-struct Bought { buyer: gaiap.Sym, amount: i64 }
+struct Bought { buyer: Option<gaiap.Sym>, amount: i64 }
 
 priv fn wording(about: Remark) -> str {
     match about {
@@ -29,7 +29,8 @@ priv fn wording(about: Remark) -> str {
 
 pub fn notes(f: Frame, now: View, past: Option<Past>, table: Table) -> Vec<Note> {
     let notes = Notes {}
-    let ours: Vec<gaiap.Sym> = [f.find(party.id) for party in f.p.parties if party.kind.is_inside()]
+    let ours: Vec<gaiap.Sym> = []
+    for party in f.p.parties { if party.kind.is_inside() { ours.append_move(some(f.find(party.id))) } }
     notes.add(f, .Group, .None, few(f, ours))
     notes.add(f, .Cost, .None, [])
     notes.moves(f, .Estimates, { at, m => now.visible(at) && m.basis == .Estimated })
@@ -41,10 +42,10 @@ pub fn notes(f: Frame, now: View, past: Option<Past>, table: Table) -> Vec<Note>
     let lots: Vec<gaiap.Sym> = []
     let pledged: Vec<gaiap.Sym> = []
     for own in table.claims.open {
-        if own.kind == .PledgedByUs { pledged.push(own.at.lot) }
+        if own.kind == .PledgedByUs { pledged.append_move(some(own.at.lot)) }
         if (own.kind != .PromisedToPay && own.kind != .PromisedToDeliver) || own.unit != .Credits { continue }
         promised += own.amount
-        lots.push(own.at.lot)
+        lots.append_move(some(own.at.lot))
     }
     notes.sum(f, .Promises, promised, lots)
     if !pledged.is_empty() { notes.add(f, .Security, .None, pledged) }
@@ -78,7 +79,7 @@ priv fn Notes.moves(mut own: Notes, f: Frame, about: Remark, keep: (u64, gaiap.l
 }
 
 priv fn Notes.dealings(mut own: Notes, f: Frame, now: View) {
-    let sums: std.BTreeMap<gaiap.Sym, i64> = std.BTreeMap.new()
+    let sums: std.BTreeMap<Option<gaiap.Sym>, i64> = std.BTreeMap.new()
     for cell in 0..f.cells() {
         if f.element(cell) != .Revenue || now.turnover(cell) == 0 { continue }
         let buyer = f.at(cell).party
@@ -91,7 +92,7 @@ priv fn Notes.dealings(mut own: Notes, f: Frame, now: View) {
     for (buyer, amount) in sums.entries_cloned() {
         all += amount
         if f.kind(buyer) == .Related {
-            close.push(buyer)
+            close.append_move(some(buyer))
             near += amount
         }
         if buyer.is_none() { continue }
@@ -100,5 +101,5 @@ priv fn Notes.dealings(mut own: Notes, f: Frame, now: View) {
     }
     if !close.is_empty() { own.add(f, .Related, .Some(near), few(f, close)) }
     let .Some(best) = first else { return }
-    if 2 * best.amount > all { own.add(f, .Buyers, .Some(best.amount), [best.buyer]) }
+    if 2 * best.amount > all { own.add(f, .Buyers, .Some(best.amount), some(best.buyer)) }
 }

@@ -8,7 +8,7 @@ const LEADS: u64 = 25
 pub struct Offered { pub spot: gaiap.Spot, pub price: i64 }
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Post { pub kind: gaiap.Sym, pub job: Option<gaiap.Sym> }
+pub struct Post { pub kind: Option<gaiap.Sym>, pub job: Option<gaiap.Sym> }
 
 @derive(Eq, Ord, Hash)
 pub enum Key { Ask(gaiap.Spot), Bid(Offered), Craft(str), Credits, Ships(Post), Way(str) }
@@ -32,10 +32,10 @@ pub struct Proof {
 }
 
 @derive(Copy, gaiap.wire.Write)
-pub struct Loan { pub job: gaiap.Sym, pub ships: i64 }
+pub struct Loan { pub job: Option<gaiap.Sym>, pub ships: i64 }
 
 @derive(gaiap.wire.Write)
-pub struct Crew { pub kind: gaiap.Sym, pub ships: i64, pub idle: i64 = 0, pub from: Vec<Loan> = [], pub buy: i64 = 0 }
+pub struct Crew { pub kind: Option<gaiap.Sym>, pub ships: i64, pub idle: i64 = 0, pub from: Vec<Loan> = [], pub buy: i64 = 0 }
 
 @derive(gaiap.wire.Write)
 pub struct Shared { pub lever: str, pub what: Common }

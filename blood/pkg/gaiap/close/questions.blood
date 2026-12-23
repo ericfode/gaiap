@@ -29,11 +29,11 @@ pub struct Question {
     pub worth: Option<i64> = .Some(0),
     @gaiap.wire.Write(omit: true) pub amount: Option<i64> = .None,
     @gaiap.wire.Write(omit: true) pub unit: Option<Measured> = .None,
-    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub item: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub purpose: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub party: gaiap.Sym = gaiap.NONE,
+    @gaiap.wire.Write(omit: true) pub place: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub item: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub lot: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub purpose: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub party: Option<gaiap.Sym> = .None,
     @gaiap.wire.Write(key: "sinceMs") pub since: Option<u64> = .None,
     @gaiap.wire.Write(key: "seenMs", omit: true) pub seen: Option<u64> = .None,
     pub count: i64 = 0,
@@ -51,14 +51,14 @@ pub struct Unanswered { @gaiap.wire.Write(omit: true) pub worth: Option<i64>, pu
 struct Urgency { unknown: bool, worth: i64, kind: Topic, at: gaiap.ledger.Dims }
 
 @derive(Copy, Eq, Ord)
-struct Moved { less: i64, actor: gaiap.Sym }
+struct Moved { less: i64, actor: Option<gaiap.Sym> }
 
-struct Asked { rows: Vec<Question> = [], index: Map<gaiap.Sym, u64> = Map.new() }
+struct Asked { rows: Vec<Question> = [], index: Map<Option<gaiap.Sym>, u64> = Map.new() }
 
 @derive(Copy, Eq, Ord, Hash)
 struct Hole { shelf: Shelf, missing: bool }
 
-struct Movers { sums: Map<gaiap.Sym, i64> = Map.new() }
+struct Movers { sums: Map<Option<gaiap.Sym>, i64> = Map.new() }
 
 priv fn ask(kind: Topic) -> str {
     match kind {
@@ -102,20 +102,22 @@ pub fn askings(f: Frame, questions: [Question]) -> List<Asking, Unanswered> {
 pub fn Asking.sums(own: Asking) -> Unanswered { Unanswered { worth: own.question.worth, count: own.question.count } }
 
 priv fn Question.rank(own: Question) -> Urgency {
-    let at = gaiap.ledger.Dims { place: own.place, item: own.item, lot: own.lot, purpose: own.purpose, actor: gaiap.NONE, party: own.party }
+    let at = gaiap.ledger.Dims { place: own.place, item: own.item, lot: own.lot, purpose: own.purpose, actor: .None, party: own.party }
     Urgency { unknown: own.worth.is_none(), worth: -(own.worth ?? 0), kind: own.kind, at }
 }
 
-priv fn some(name: gaiap.Sym) -> Vec<gaiap.Sym> { if name.is_none() { [] } else { [name] } }
+priv fn Question.first(own: Question) -> Option<gaiap.Sym> { if own.whom.is_empty() { .None } else { .Some(own.whom[0]) } }
 
-priv fn Movers.add(mut own: Movers, actor: gaiap.Sym, amount: i64) { own.sums.insert(actor, (own.sums.lookup(actor) ?? 0) + amount) }
+priv fn some(name: Option<gaiap.Sym>) -> Vec<gaiap.Sym> { if name is .Some(known) { [known] } else { [] } }
 
-priv fn Movers.whom(own: Movers, f: Frame, place: gaiap.Sym) -> Vec<gaiap.Sym> {
-    let keeper = f.keeper(place) ?? gaiap.NONE
+priv fn Movers.add(mut own: Movers, actor: Option<gaiap.Sym>, amount: i64) { own.sums.insert(actor, (own.sums.lookup(actor) ?? 0) + amount) }
+
+priv fn Movers.whom(own: Movers, f: Frame, place: Option<gaiap.Sym>) -> Vec<gaiap.Sym> {
+    let keeper = f.keeper(place)
     let others: Vec<Moved> = [Moved { less: -sum.1, actor: sum.0 } for sum in own.sums.entries() if sum.0 != keeper]
     others.sort()
     let out = some(keeper)
-    for other in others { if out.len() < MOST_ASKED { out.push(other.actor) } }
+    for other in others { if out.len() < MOST_ASKED && other.actor is .Some(actor) { out.push(actor) } }
     out
 }
 
@@ -139,7 +141,7 @@ priv fn holes(f: Frame, now: View, table: Table) -> Vec<Question> {
                 amount: .Some(0),
                 unit: .Some(if shelf.item.is_none() { .Credits } else { .Units }),
                 place: shelf.place,
-                item: shelf.item ?? gaiap.NONE,
+                item: shelf.item,
                 lot: shelf.lot,
                 since,
             })
@@ -176,8 +178,8 @@ priv fn both(a: Option<i64>, b: Option<i64>) -> Option<i64> {
 }
 
 priv fn uncounted(f: Frame, now: View, counts: Counts) -> Vec<Question> {
-    let index: Map<gaiap.Sym, u64> = Map.new()
-    let places: Vec<gaiap.Sym> = []
+    let index: Map<Option<gaiap.Sym>, u64> = Map.new()
+    let places: Vec<Option<gaiap.Sym>> = []
     let spots: Vec<Vec<u64>> = []
     for at in 0..counts.spots.len() {
         let place = counts.spots[at].shelf.place
@@ -207,10 +209,10 @@ priv fn uncounted(f: Frame, now: View, counts: Counts) -> Vec<Question> {
         for at in spots[i] {
             let spot = counts.spots[at]
             worth += spot.cost
-            names.push(if spot.thing { spot.shelf.lot } else { spot.shelf.item ?? credits })
+            names.append_move(some(if spot.thing { spot.shelf.lot } else if spot.shelf.item.is_some() { spot.shelf.item } else { credits }))
             since = earliest(since, spot.last())
         }
-        out.push(Question { kind: .Uncounted, worth: .Some(worth), place: places[i], since, count: names.len().to_i64(), names, whom: movers[i].whom(f, places[i]) })
+        out.push(Question { kind: .Uncounted, worth: .Some(worth), place: places[i], since, count: spots[i].len().to_i64(), names, whom: movers[i].whom(f, places[i]) })
     }
     out
 }
@@ -228,7 +230,7 @@ priv fn unpriced(goods: Goods) -> Vec<Question> {
         let row = out.row(pile.item, Question { kind: .Unpriced, worth: .None, amount: .Some(0), unit: .Some(.Units), item: pile.item })
         out.rows[row].amount = both(out.rows[row].amount, .Some(pile.unpriced))
         out.rows[row].count += 1
-        out.rows[row].names.push(pile.place)
+        out.rows[row].names.append_move(some(pile.place))
     }
     out.rows
 }
@@ -246,7 +248,7 @@ priv fn late(f: Frame, own: Claim) -> Option<Question> {
         worth: if credits { .Some(own.late) } else { .None },
         amount: .Some(own.late),
         unit: .Some(if credits { .Credits } else { .Units }),
-        item: if own.unit is .Item(item) { item } else { gaiap.NONE },
+        item: if own.unit is .Item(_) { own.unit.about() } else { .None },
         lot: own.at.lot,
         purpose: own.at.purpose,
         party: own.at.party,
@@ -283,10 +285,10 @@ priv fn unseen(f: Frame, own: Hours) -> Option<Question> {
 
 priv fn silent(f: Frame, own: Outcome) -> Option<Question> {
     if own.state != .Unknown { return .None }
-    let .Some(purpose) = f.p.purpose(f.text(own.purpose)) else { return .None }
+    let .Some(purpose) = f.p.purpose(f.said(own.purpose)) else { return .None }
     let begun = purpose.revisions.is_empty()
     let whom: Vec<gaiap.Sym> = []
-    if f.p.in_force(f.text(own.purpose), f.p.period.to, f.p.period.known) is .Some(rule) {
+    if f.p.in_force(f.said(own.purpose), f.p.period.to, f.p.period.known) is .Some(rule) {
         if rule.status == .Active { begun = true }
         whom = some(f.find(rule.officer))
     }
@@ -325,7 +327,7 @@ priv fn Asked.tell(mut own: Asked, f: Frame, kind: Topic, at: u64, sum: i64) {
     own.rows[row].names.push(f.id(at))
 }
 
-priv fn Asked.row(mut own: Asked, name: gaiap.Sym, move fresh: Question) -> u64 {
+priv fn Asked.row(mut own: Asked, name: Option<gaiap.Sym>, move fresh: Question) -> u64 {
     if own.index.lookup(name) is .Some(at) { return at }
     own.index.insert(name, own.rows.len())
     own.rows.push(fresh)
@@ -333,6 +335,6 @@ priv fn Asked.row(mut own: Asked, name: gaiap.Sym, move fresh: Question) -> u64 
 }
 
 priv fn Asked.done(move own: Asked) -> Vec<Question> {
-    own.rows.sort_by_key({ row => if row.whom.is_empty() { gaiap.NONE } else { row.whom[0] } })
+    own.rows.sort_by_key({ row => row.first() })
     own.rows
 }

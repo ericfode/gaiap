@@ -150,8 +150,8 @@ priv fn sales(j: gaiap.ledger.Journal, policy: gaiap.policy.Policy) -> std.BTree
                 let goods = cell.account == gaiap.ledger.Code.OutSold.plain()
                 if !goods && cell.account != gaiap.ledger.Code.RevenueGoods.plain() { continue }
                 let at = cell.at.or(entry.at)
-                if at.party.is_none() || policy.inside(j.text(at.party)) { continue }
-                let good = Good { item: if goods { item(j, cell) } else { j.text(at.item).to_owned() }, place: j.text(at.place).to_owned() }
+                if at.party.is_none() || policy.inside(j.said(at.party)) { continue }
+                let good = Good { item: if goods { item(j, cell) } else { j.said(at.item).to_owned() }, place: j.said(at.place).to_owned() }
                 if goods { tell(mut out, good, 0, -amount)? } else { tell(mut out, good, amount, 0)? }
             }
         }

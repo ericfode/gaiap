@@ -5,21 +5,21 @@ pub enum Basis { Observed, Agreed, Allocated, Estimated, Asserted, Unexplained }
 
 @derive(Copy, Eq, Ord, Hash, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Dims {
-    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub item: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub purpose: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub actor: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub party: gaiap.Sym = gaiap.NONE,
+    @gaiap.wire.Write(omit: true) pub place: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub item: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub lot: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub purpose: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub actor: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub party: Option<gaiap.Sym> = .None,
 }
 
-pub const NOWHERE: Dims = Dims { place: gaiap.NONE, item: gaiap.NONE, lot: gaiap.NONE, purpose: gaiap.NONE, actor: gaiap.NONE, party: gaiap.NONE }
+pub const NOWHERE: Dims = Dims { place: .None, item: .None, lot: .None, purpose: .None, actor: .None, party: .None }
 
 @derive(Copy, Eq, Ord, Hash)
 pub struct Cell { pub unit: Unit, pub account: Account, pub at: Dims }
 
 @derive(Copy, Eq)
-pub struct Move { pub amount: i64, pub from: u32, pub to: u32, pub basis: Basis, pub clears: gaiap.Sym }
+pub struct Move { pub amount: i64, pub from: u32, pub to: u32, pub basis: Basis, pub clears: Option<gaiap.Sym> }
 
 @derive(Eq)
 pub struct Entry {
@@ -29,7 +29,7 @@ pub struct Entry {
     pub observed: Option<u64>,
     pub admitted: Option<u64>,
     pub revision: u64,
-    pub corrects: gaiap.Sym,
+    pub corrects: Option<gaiap.Sym>,
     pub evidence: Vec<gaiap.Sym>,
     pub at: Dims,
     pub moves: Vec<Move>,
@@ -49,12 +49,12 @@ pub struct Journal {
 
 pub fn Dims.or(own: Dims, other: Dims) -> Dims {
     Dims {
-        place: own.place.or(other.place),
-        item: own.item.or(other.item),
-        lot: own.lot.or(other.lot),
-        purpose: own.purpose.or(other.purpose),
-        actor: own.actor.or(other.actor),
-        party: own.party.or(other.party),
+        place: gaiap.either(own.place, other.place),
+        item: gaiap.either(own.item, other.item),
+        lot: gaiap.either(own.lot, other.lot),
+        purpose: gaiap.either(own.purpose, other.purpose),
+        actor: gaiap.either(own.actor, other.actor),
+        party: gaiap.either(own.party, other.party),
     }
 }
 
@@ -110,7 +110,11 @@ pub fn Journal.account(own: Journal, cell: u32) -> str { own.cell_at(cell).accou
 
 pub fn Journal.text(own: Journal, sym: gaiap.Sym) -> view str { own.names.text(sym) }
 
+pub fn Journal.said(own: Journal, sym: Option<gaiap.Sym>) -> view str { own.names.said(sym) }
+
 pub fn Journal.number(own: Journal, id: gaiap.Sym) -> Option<u64> { own.numbers.lookup(id) }
+
+pub fn Journal.earlier(own: Journal, entry: Entry) -> Option<u64> { own.number(entry.corrects?) }
 
 pub fn Journal.find(own: Journal, id: gaiap.Sym) -> Option<view Entry> {
     let .Some(at) = own.number(id) else { return .None }

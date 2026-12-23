@@ -49,8 +49,10 @@ impl gaiap.wire.Read for Event {
         let kind = gaiap.wire.part<str>(row, "kind", mut names)?
         let data = gaiap.wire.inner(row, "data")?
         let (deed, aside) = try { told(data, kind, mut names)? } catch { bad => fail bad.under(.Field(kind)) }
-        deed.sound() catch { gaiap.Refused { why } => fail gaiap.wire.Bad { why } }
-        if deed.needs_lot() && head.at.lot.is_none() { fail gaiap.wire.Bad { why: "A $kind event names its lot in at" } }
+        try {
+            deed.sound()?
+            if deed.needs_lot() { let _ = deed.lot(head.at)? }
+        } catch { gaiap.Refused { why } => fail gaiap.wire.Bad { why } }
         Event { head, deed, aside }
     }
 }

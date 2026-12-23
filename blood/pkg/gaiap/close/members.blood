@@ -2,7 +2,7 @@ namespace gaiap.close
 
 @derive(gaiap.wire.Read, gaiap.wire.Write)
 pub struct Member {
-    @gaiap.wire.Write(omit: true) pub member: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub member: Option<gaiap.Sym>,
     @gaiap.wire.Write(flat: true) pub credits: Dealings,
     pub holds: Option<i64>,
     pub worked: i64,
@@ -32,7 +32,7 @@ priv fn deal(f: Frame, now: View, cell: u64) -> Option<Dealings> {
 }
 
 pub fn members(f: Frame, now: View, places: Cut) -> List<Member, Shared> {
-    let own: Map<gaiap.Sym, Seen> = Map.new()
+    let own: Map<Option<gaiap.Sym>, Seen> = Map.new()
     for party in f.p.parties {
         let name = f.find(party.id)
         if party.kind == .Member { own.insert(name, Seen { holds: places.kept_by(f, name) }) }

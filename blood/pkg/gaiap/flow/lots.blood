@@ -3,7 +3,7 @@ namespace gaiap.flow
 fn Facts.lots(own: Facts) -> Vec<Lot> {
     let s = own.s
     let routes = routes(s)
-    let at: Map<gaiap.Sym, u64> = Map.new()
+    let at: Map<Option<gaiap.Sym>, u64> = Map.new()
     let out: Vec<Lot> = []
     for (id, work) in s.works.entries() {
         if work.run.ended is .Some(ended) { if ended <= s.p.period.from { continue } }
@@ -31,7 +31,7 @@ fn Facts.lots(own: Facts) -> Vec<Lot> {
         let .Some(lot) = at.lookup(batch.lot) else { continue }
         out[lot].result += batch.received - batch.went.sold.cost - batch.went.used.cost - batch.went.lost.cost
         out[lot].holds += batch.went.held.cost
-        if !batch.item.is_none() { out[lot].gave.push(Gave { item: batch.item, place: batch.place, out: batch.out, received: batch.received, went: batch.went }) }
+        if batch.item.is_some() { out[lot].gave.push(Gave { item: batch.item, place: batch.place, out: batch.out, received: batch.received, went: batch.went }) }
     }
     for lot in mut out {
         lot.received.sort_by_key({ one => (one.named, one.place) })
@@ -45,7 +45,7 @@ fn Facts.lots(own: Facts) -> Vec<Lot> {
 }
 
 @derive(Copy, Eq, Hash)
-struct Flank { unit: gaiap.ledger.Unit, out: bool, named: Named, job: gaiap.Sym }
+struct Flank { unit: gaiap.ledger.Unit, out: bool, named: Named, job: Option<gaiap.Sym> }
 
 priv fn joined<K: std.Eq + std.Hash>(mut own: Map<K, Sum>, move key: K, sum: Sum) {
     let at = own.ensure(key, Sum {})
@@ -57,23 +57,23 @@ fn Facts.arrows(own: Facts) -> Vec<Moved> {
     let s = own.s
     let sides: Map<Flank, Sum> = Map.new()
     for (key, sum) in own.went.arrows.entries() { joined(mut sides, Flank { unit: key.unit, out: key.out, named: key.named, job: key.job }, sum) }
-    let opening = Named { name: s.find("opening"), what: gaiap.NONE }
-    let kept = Named { name: s.find("kept"), what: gaiap.NONE }
-    joined(mut sides, Flank { unit: .Credits, out: false, named: opening, job: gaiap.NONE }, Sum { amount: own.went.opening })
-    joined(mut sides, Flank { unit: .Credits, out: true, named: kept, job: gaiap.NONE }, Sum { amount: own.went.closing })
+    let opening = Named { name: s.find("opening"), what: .None }
+    let kept = Named { name: s.find("kept"), what: .None }
+    joined(mut sides, Flank { unit: .Credits, out: false, named: opening, job: .None }, Sum { amount: own.went.opening })
+    joined(mut sides, Flank { unit: .Credits, out: true, named: kept, job: .None }, Sum { amount: own.went.closing })
     for (key, sum) in own.labels.books.entries() {
         if !key.unit.is_item() { continue }
         let role = s.role(key.code)
         joined(mut sides, Flank { unit: key.unit, out: role.element == .Out, named: Named { name: role.line, what: key.what }, job: key.job }, sum)
     }
-    let overdrawn = Named { name: s.find("overdrawn"), what: gaiap.NONE }
+    let overdrawn = Named { name: s.find("overdrawn"), what: .None }
     for (key, sum) in own.labels.over.entries() { joined(mut sides, Flank { unit: key.unit, out: key.out, named: overdrawn, job: key.job }, sum) }
     for source in own.labels.origins {
-        if source.origin.unit.is_item() { joined(mut sides, Flank { unit: source.origin.unit, out: false, named: opening, job: gaiap.NONE }, Sum { amount: source.opening }) }
+        if source.origin.unit.is_item() { joined(mut sides, Flank { unit: source.origin.unit, out: false, named: opening, job: .None }, Sum { amount: source.opening }) }
     }
     for (key, sum) in own.labels.ends.entries() {
         let unit = own.labels.origins[key.origin.to_u64()].origin.unit
-        if key.way.end == .Held && unit.is_item() { joined(mut sides, Flank { unit, out: true, named: kept, job: gaiap.NONE }, Sum { amount: sum.amount }) }
+        if key.way.end == .Held && unit.is_item() { joined(mut sides, Flank { unit, out: true, named: kept, job: .None }, Sum { amount: sum.amount }) }
     }
     let rows: Map<Path, Sum> = Map.new()
     for (key, sum) in sides.entries() {

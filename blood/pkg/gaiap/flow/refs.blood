@@ -10,10 +10,10 @@ pub struct Refs { sizes: Vec<Ref> = [] }
 pub struct Sum { pub amount: i64 = 0, pub refs: Refs = Refs {} }
 
 @derive(gaiap.wire.Write)
-pub struct Seen { pub count: u64 = 0, pub entries: Vec<gaiap.Sym> = [] }
+pub struct Seen { pub count: u64 = 0, pub entries: Vec<Option<gaiap.Sym>> = [] }
 
 @derive(Copy)
-pub struct Sized { pub name: gaiap.Sym, pub size: i64 }
+pub struct Sized { pub name: Option<gaiap.Sym>, pub size: i64 }
 
 pub fn Refs.note(mut own: Refs, rank: u64, amount: i64) {
     if amount == 0 { return }
@@ -36,7 +36,7 @@ pub fn Refs.note(mut own: Refs, rank: u64, amount: i64) {
 pub fn Refs.first(own: Refs) -> u64 { if own.sizes.is_empty() { 0 } else { own.sizes[0].rank } }
 
 pub fn Refs.seen(own: Refs, s: Scope) -> Seen {
-    let rows: Vec<Sized> = [Sized { name: s.id(one.rank), size: one.size } for one in own.sizes]
+    let rows: Vec<Sized> = [Sized { name: .Some(s.id(one.rank)), size: one.size } for one in own.sizes]
     largest(rows)
 }
 
@@ -51,7 +51,7 @@ pub fn Sum.join(mut own: Sum, other: Sum) {
 }
 
 pub fn seen(rows: [Sized]) -> Seen {
-    let places: Map<gaiap.Sym, u64> = Map.new()
+    let places: Map<Option<gaiap.Sym>, u64> = Map.new()
     let out: Vec<Sized> = []
     for row in rows {
         let at = places.lookup(row.name) ?? out.len()
@@ -64,7 +64,7 @@ pub fn seen(rows: [Sized]) -> Seen {
     largest(out)
 }
 
-pub fn one(name: gaiap.Sym) -> Seen { if name.is_none() { Seen {} } else { Seen { count: 1, entries: [name] } } }
+pub fn one(name: Option<gaiap.Sym>) -> Seen { if name.is_none() { Seen {} } else { Seen { count: 1, entries: [name] } } }
 
 priv fn largest(rows: [Sized]) -> Seen {
     let order: Vec<u64> = [at for at in 0..rows.len()]

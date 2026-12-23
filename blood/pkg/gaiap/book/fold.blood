@@ -294,7 +294,7 @@ priv fn Done.reads(own: Done, stale: Set<Fact>) -> bool { !stale.is_empty() && o
 
 priv fn Done.wakes(own: Done, wait: Wait) -> bool {
     match wait {
-        .Goods { cell, lot } => own.steps.any({ step => step.to == cell }) || own.turns_to(lot),
+        .Goods { cell, lot } => own.steps.any({ step => step.to == cell }) || lot.map_or(false, { move lot => own.turns_to(lot) }),
         .Lot(lot) => own.turns_to(lot),
         .Any => true,
     }
@@ -317,11 +317,11 @@ priv fn Books.told_as(mut b: Books, a: Act, deed: Deed) fails { gaiap.Refused, W
         .Move(d) => b.shift_goods(a, d)?,
         .Sell(d) => b.sell(a, d)?,
         .Earn(d) => b.earn(a, d)?,
-        .Begin(d) => b.begin(a, d)?,
-        .Amend(d) => b.amend(a, d)?,
+        .Begin(d) => b.begin(a, deed.lot(a.at)?, d)?,
+        .Amend(d) => b.amend(a, deed.lot(a.at)?, d)?,
         .Use(d) => b.consume(a, d)?,
-        .Yield(d) => b.finish(a, d)?,
-        .Close(d) => b.close(a, d)?,
+        .Yield(d) => b.finish(a, deed.lot(a.at)?, d)?,
+        .Close(d) => b.close(a, deed.lot(a.at)?, d)?,
         .Spend(d) => b.spend(a, d)?,
         .Pay(d) | .Collect(d) | .Apply(d) => b.settle(a, d)?,
         .Lose(d) => b.lose(a, d)?,

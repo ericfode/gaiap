@@ -7,8 +7,8 @@ struct Side {
     gift: bool,
     deal: u64,
     gets: bool,
-    who: gaiap.Sym,
-    named: gaiap.Sym,
+    who: Option<gaiap.Sym>,
+    named: Option<gaiap.Sym>,
     goods: std.BTreeMap<gaiap.Sym, i64> = std.BTreeMap.new(),
     cash: i64 = 0,
     flows: Vec<Flow> = [],
@@ -17,10 +17,10 @@ struct Side {
 @derive(Copy, Eq, Hash)
 struct Lent { gift: bool, unit: gaiap.Sym, amount: i64 }
 
-pub fn cross(mut tale: Tale, d: Desk, faction: gaiap.Sym) {
+pub fn cross(mut tale: Tale, d: Desk, faction: Option<gaiap.Sym>) {
     let sides: Vec<Side> = []
     for at in 0..tale.flows.len() { gather(mut tale, d, at, faction, mut sides) }
-    let named: Set<gaiap.Sym> = Set.new()
+    let named: Set<Option<gaiap.Sym>> = Set.new()
     for side in sides { let _ = named.insert(side.named) }
     for sure in [true, false] {
         let open: Map<Lent, Vec<u64>> = Map.new()
@@ -50,7 +50,7 @@ pub fn cross(mut tale: Tale, d: Desk, faction: gaiap.Sym) {
     for side in sides { tale.flows[side.at].append_copy(side.flows) }
 }
 
-priv fn Side.is_among_us(own: Side, d: Desk, named: Set<gaiap.Sym>) -> bool {
+priv fn Side.is_among_us(own: Side, d: Desk, named: Set<Option<gaiap.Sym>>) -> bool {
     own.gift || own.named == d.treasury || d.is_ours(own.named) || own.named.is_none() && named.contains(own.who)
 }
 
@@ -58,7 +58,7 @@ priv fn Side.is_open(own: Side, now: Side, facts: Facts) -> bool { !own.flows.is
 
 priv fn is_between(flow: Flow) -> bool { flow.from.kind == .Between || flow.to.kind == .Between }
 
-priv fn gather(mut tale: Tale, d: Desk, at: u64, faction: gaiap.Sym, mut sides: Vec<Side>) {
+priv fn gather(mut tale: Tale, d: Desk, at: u64, faction: Option<gaiap.Sym>, mut sides: Vec<Side>) {
     let first = sides.len()
     let pilot = tale.facts.all[at].pilot
     for flow in pick(mut tale.flows[at], { flow => is_between(flow) || flow.is_trade() }) {

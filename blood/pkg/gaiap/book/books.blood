@@ -30,7 +30,7 @@ pub enum Fact {
     Lot(gaiap.Sym),
     Item(gaiap.Sym),
     Unit(gaiap.ledger.Unit),
-    Aside { place: gaiap.Sym, unit: gaiap.ledger.Unit },
+    Aside { place: Option<gaiap.Sym>, unit: gaiap.ledger.Unit },
 }
 
 @derive(Copy)
@@ -40,7 +40,7 @@ pub struct Pool { pub item: gaiap.Sym, pub at: gaiap.ledger.Dims, pub units: u32
 pub struct Load { pub units: i64, pub blank: i64, pub cost: i64 }
 
 @derive(Copy, Eq)
-pub enum Wait { Goods { cell: u32, lot: gaiap.Sym }, Lot(gaiap.Sym), Any }
+pub enum Wait { Goods { cell: u32, lot: Option<gaiap.Sym> }, Lot(gaiap.Sym), Any }
 
 pub struct Waits { pub on: Wait, pub why: Option<str> }
 
@@ -85,13 +85,11 @@ pub fn Act.fill(a: Act, own: gaiap.ledger.Dims) -> gaiap.ledger.Dims { own.or(a.
 
 pub fn Act.held(a: Act, own: gaiap.ledger.Dims, side: Option<Named>) -> Hold {
     if own.place.is_none() && own.lot.is_none() { return if side is .Some(named) { named.hold } else { Hold { place: a.at.place } } }
-    Hold { place: own.place.or(a.at.place), lot: own.lot }
+    Hold { place: gaiap.either(own.place, a.at.place), lot: own.lot }
 }
 
 pub fn Act.asset(a: Act, thing: Thing) -> gaiap.Sym fails { gaiap.Refused } {
-    let id = a.fill(thing.at).lot
-    gaiap.require(!id.is_none(), "A ship or a machine has a lot of its own")?
-    id
+    a.fill(thing.at).lot ?? fail gaiap.refuse("A ship or a machine has a lot of its own")
 }
 
 pub fn Books.redo(mut b: Books, steps: [Step], turns: [Turn]) -> bool {
@@ -144,8 +142,7 @@ pub fn Books.set(mut b: Books, cell: u32, now: i64, basis: gaiap.ledger.Basis) f
 pub fn Books.cell(mut b: Books, unit: gaiap.ledger.Unit, account: gaiap.ledger.Account, at: gaiap.ledger.Dims) -> u32 fails { gaiap.Refused } {
     let cell = b.j.cell(unit, account, at)?
     while b.sums.len() < b.j.cells.len() {
-        let lot = b.j.cells[b.sums.len()].at.lot
-        if !lot.is_none() { b.held.push_entry(lot, b.sums.len().to_u32()) }
+        if b.j.cells[b.sums.len()].at.lot is .Some(lot) { b.held.push_entry(lot, b.sums.len().to_u32()) }
         b.sums.push(0)
     }
     cell
@@ -158,6 +155,8 @@ pub fn Books.credits(mut b: Books, code: gaiap.ledger.Code, at: gaiap.ledger.Dim
 pub fn Books.counter(mut b: Books, account: gaiap.ledger.Account, at: gaiap.ledger.Dims) -> u32 fails { gaiap.Refused } { b.cell(.Count, account, at)? }
 
 pub fn Books.text(b: Books, sym: gaiap.Sym) -> view str { b.j.text(sym) }
+
+pub fn Books.said(b: Books, sym: Option<gaiap.Sym>) -> view str { b.j.names.said(sym) }
 
 pub fn Books.code(b: Books, cell: u32) -> gaiap.ledger.Code { b.j.code(cell) }
 
@@ -182,6 +181,8 @@ pub fn Books.lot(mut b: Books, id: gaiap.Sym) -> Option<Lot> {
     b.lots.lookup(id)
 }
 
+pub fn Books.lot_in(mut b: Books, id: Option<gaiap.Sym>) -> Option<Lot> { b.lot(id?) }
+
 pub fn Books.put(mut b: Books, id: gaiap.Sym, new: Lot) {
     b.turns.push(Turn { id, old: b.lot(id), new })
     b.keep(id, .Some(new))
@@ -192,19 +193,18 @@ priv fn Books.keep(mut b: Books, id: gaiap.Sym, lot: Option<Lot>) {
     if lot is .Some(now) && now.state == .Open && now.shell == .Unresolved { let _ = b.asked.insert(id) } else { let _ = b.asked.remove(id) }
 }
 
-pub fn Books.asked_at(mut b: Books, place: gaiap.Sym, unit: gaiap.ledger.Unit) -> Vec<gaiap.Sym> {
+pub fn Books.asked_at(mut b: Books, place: Option<gaiap.Sym>, unit: gaiap.ledger.Unit) -> Vec<gaiap.Sym> {
     b.facts.push(.Aside { place, unit })
     [id for id in b.asked.items_view() if b.keeps(id, place, unit)]
 }
 
-priv fn Books.keeps(b: Books, id: gaiap.Sym, place: gaiap.Sym, unit: gaiap.ledger.Unit) -> bool {
+priv fn Books.keeps(b: Books, id: gaiap.Sym, place: Option<gaiap.Sym>, unit: gaiap.ledger.Unit) -> bool {
     let .Some(cells) = b.held.get_view(id) else { return false }
     cells.view_of().any({ cell => b.sums[cell.to_u64()] != 0 && b.dims(cell).place == place && b.j.cell_at(cell).unit == unit && b.code(cell) is .HeldReserved | .AssetRestricted })
 }
 
 priv fn Books.fact(b: Books, cell: u32) -> Fact {
-    let lot = b.dims(cell).lot
-    if lot.is_none() { .Cell(cell) } else { .Lot(lot) }
+    if b.dims(cell).lot is .Some(lot) { .Lot(lot) } else { .Cell(cell) }
 }
 
 pub fn Books.noted(mut b: Books) -> Vec<Fact> {
@@ -217,7 +217,7 @@ pub fn Books.noted(mut b: Books) -> Vec<Fact> {
 pub fn Books.told(b: Books, cell: u32, mut stale: Set<Fact>) {
     let c = b.j.cell_at(cell)
     stale.insert(b.fact(cell))
-    let _ = stale.insert(if !c.at.lot.is_none() { .Aside { place: c.at.place, unit: c.unit } } else if c.at.item.is_none() { .Unit(c.unit) } else { .Item(c.at.item) })
+    let _ = stale.insert(if c.at.lot.is_some() { .Aside { place: c.at.place, unit: c.unit } } else if c.at.item is .Some(item) { .Item(item) } else { .Unit(c.unit) })
 }
 
 pub fn Books.turned(b: Books, id: gaiap.Sym, mut stale: Set<Fact>) {
@@ -239,44 +239,45 @@ pub fn Books.is_open(mut b: Books, id: gaiap.Sym) -> bool { b.lot(id) is .Some(l
 
 pub fn Books.there(mut b: Books, a: Act, own: gaiap.ledger.Dims, side: Option<Named>) -> Hold fails { gaiap.Refused } {
     let hold = a.held(own, side)
-    if side.is_some() || !own.place.is_none() || !own.lot.is_none() { return hold }
-    if b.of(a.at.lot, { account => account.code.is_held() }).any({ cell => b.j.cell_at(cell).unit == .Item(own.item) }) {
-        fail gaiap.refuse("Say where the ${b.text(own.item)} is. ${b.text(a.at.lot)} holds some too")
+    if side.is_some() || own.place.is_some() || own.lot.is_some() { return hold }
+    let (.Some(id), .Some(item)) = (a.at.lot, own.item) else { return hold }
+    if b.of(id, { account => account.code.is_held() }).any({ cell => b.j.cell_at(cell).unit == .Item(item) }) {
+        fail gaiap.refuse("Say where the ${b.text(item)} is. ${b.text(id)} holds some too")
     }
     hold
 }
 
-pub fn Books.is_guest(mut b: Books, hold: Hold) -> bool { b.lot(hold.lot) is .Some(lot) && lot.shell == .Custody }
+pub fn Books.guest(mut b: Books, hold: Hold) -> Option<gaiap.Sym> { if b.lot(hold.lot?)?.shell == .Custody { hold.lot } else { .None } }
 
 pub fn Books.pool(mut b: Books, hold: Hold, item: gaiap.Sym) -> Pool fails { gaiap.Refused, Waits } {
-    b.loose(hold.lot, item)?
+    b.loose(hold.lot, .Some(item))?
     b.store(hold, item)?
 }
 
-pub fn Books.loose(mut b: Books, id: gaiap.Sym, item: gaiap.Sym) fails { gaiap.Refused } {
-    if b.is_hull(id, item) { fail gaiap.refuse("${b.text(id)} is the ${b.text(item)} itself. Name it in plant") }
+pub fn Books.loose(mut b: Books, id: Option<gaiap.Sym>, item: Option<gaiap.Sym>) fails { gaiap.Refused } {
+    if b.is_hull(id, item) { fail gaiap.refuse("${b.said(id)} is the ${b.said(item)} itself. Name it in plant") }
 }
 
-pub fn Books.is_hull(mut b: Books, id: gaiap.Sym, item: gaiap.Sym) -> bool { !item.is_none() && b.lot(id) is .Some(lot) && lot.at.item == item }
+pub fn Books.is_hull(mut b: Books, id: Option<gaiap.Sym>, item: Option<gaiap.Sym>) -> bool { item.is_some() && b.lot_in(id) is .Some(lot) && lot.at.item == item }
 
-pub fn Books.spot(mut b: Books, hold: Hold) -> gaiap.Sym { if b.lot(hold.lot) is .Some(lot) && lot.shell != .Unresolved { lot.at.place } else { hold.place } }
+pub fn Books.spot(mut b: Books, hold: Hold) -> Option<gaiap.Sym> { if b.lot_in(hold.lot) is .Some(lot) && lot.shell != .Unresolved { lot.at.place } else { hold.place } }
 
 pub fn Books.store(mut b: Books, hold: Hold, item: gaiap.Sym) -> Pool fails { gaiap.Refused, Waits } {
     let (state, cost) = b.shelf(hold, item)?
-    let at = gaiap.ledger.Dims { place: b.spot(hold), item, lot: hold.lot }
+    let at = gaiap.ledger.Dims { place: b.spot(hold), item: .Some(item), lot: hold.lot }
     let pool = Pool { item, at, units: b.cell(.Item(item), state.plain(), at)?, blank: b.cell(.Unpriced(item), state.plain(), at)?, cost: b.credits(cost, at)? }
     if hold.lot.is_none() && b.shelved.insert(pool.units) { b.shelves.push_entry(item, pool) }
     pool
 }
 
 priv fn Books.shelf(mut b: Books, hold: Hold, item: gaiap.Sym) -> (gaiap.ledger.Code, gaiap.ledger.Code) fails { gaiap.Refused, Waits } {
-    if hold.lot.is_none() {
+    let .Some(id) = hold.lot else {
         if hold.place.is_none() { fail gaiap.refuse("Say where the ${b.text(item)} is") }
         return (.HeldFree, .AssetStock)
     }
-    let lot = b.live(hold.lot)?
-    let .Some(held) = lot.shell.held() else { fail gaiap.refuse("${b.text(hold.lot)} holds no goods") }
-    if lot.shell == .Custody { fail gaiap.refuse("The goods in ${b.text(hold.lot)} belong to others") }
+    let lot = b.live(id)?
+    let .Some(held) = lot.shell.held() else { fail gaiap.refuse("${b.text(id)} holds no goods") }
+    if lot.shell == .Custody { fail gaiap.refuse("The goods in ${b.text(id)} belong to others") }
     (held, if lot.shell == .Plant { .AssetPlant } else { .AssetStock })
 }
 
@@ -284,7 +285,7 @@ pub fn Books.inside(mut b: Books, id: gaiap.Sym) -> Vec<Pool> fails { gaiap.Refu
     let out: Vec<Pool> = []
     for cell in b.of(id, { account => account.code.is_held() }) {
         let c = b.j.cell_at(cell)
-        if c.unit is .Item(item) { out.push(b.store(Hold { place: c.at.place, lot: id }, item)?) }
+        if c.unit is .Item(item) { out.push(b.store(Hold { place: c.at.place, lot: .Some(id) }, item)?) }
     }
     out
 }
@@ -301,7 +302,7 @@ pub fn Books.of(mut b: Books, id: gaiap.Sym, wanted: (gaiap.ledger.Account) -> b
 
 priv fn Books.sorting(b: Books, cell: u32) -> str {
     let at = b.dims(cell)
-    "${b.j.account(cell)} ${b.j.unit(cell)} ${b.text(at.place)} ${b.text(at.item)} ${b.text(at.purpose)} ${b.text(at.actor)} ${b.text(at.party)}"
+    "${b.j.account(cell)} ${b.j.unit(cell)} ${b.said(at.place)} ${b.said(at.item)} ${b.said(at.purpose)} ${b.said(at.actor)} ${b.said(at.party)}"
 }
 
 pub fn Books.pots(mut b: Books, id: gaiap.Sym) -> Vec<u32> {

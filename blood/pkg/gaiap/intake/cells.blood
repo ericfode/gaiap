@@ -7,7 +7,7 @@ pub struct Whole { pub n: i64 }
 pub struct Centi { pub n: i64 }
 
 @derive(Copy, Eq)
-pub struct Name { pub sym: gaiap.Sym }
+pub struct Name { pub sym: Option<gaiap.Sym> }
 
 @derive(Eq)
 pub struct Text { pub text: str }
@@ -45,7 +45,7 @@ pub fn either<T>(move one: Option<T>, move other: Option<T>) -> Option<T> { if o
 
 pub fn plain(name: view str) -> str { if gaiap.is_name(name) { name.to_owned() } else { gaiap.ledger.spelled(name) } }
 
-pub fn known(name: Option<Name>) -> gaiap.Sym { if name is .Some(name) { name.sym } else { gaiap.NONE } }
+pub fn known(name: Option<Name>) -> Option<gaiap.Sym> { if name is .Some(name) { name.sym } else { .None } }
 
 impl gaiap.wire.Read for Whole {
     fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Whole fails { gaiap.wire.Bad } {
@@ -62,7 +62,10 @@ impl gaiap.wire.Read for Centi {
 }
 
 impl gaiap.wire.Read for Name {
-    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Name fails { gaiap.wire.Bad } { Name { sym: names.intern(plain(said(row)?)) } }
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Name fails { gaiap.wire.Bad } {
+        let text = plain(said(row)?)
+        Name { sym: if text.is_empty() { .None } else { .Some(names.intern(text)) } }
+    }
 }
 
 impl gaiap.wire.Read for Text {

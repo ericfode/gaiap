@@ -53,14 +53,14 @@ struct Streams {
 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Came { source: gaiap.Sym, item: gaiap.Sym, job: gaiap.Sym, amount: i64, count: i64 }
+struct Came { source: Option<gaiap.Sym>, item: Option<gaiap.Sym>, job: Option<gaiap.Sym>, amount: i64, count: i64 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Left { job: gaiap.Sym, @gaiap.wire.Write(key: "use") goes: gaiap.Sym, item: gaiap.Sym, amount: i64, count: i64 }
+struct Left { job: Option<gaiap.Sym>, @gaiap.wire.Write(key: "use") goes: Option<gaiap.Sym>, item: Option<gaiap.Sym>, amount: i64, count: i64 }
 
 @derive(gaiap.wire.Write)
 struct Course {
-    item: gaiap.Sym,
+    item: Option<gaiap.Sym>,
     start: i64,
     @gaiap.wire.Write(key: "in") inward: gaiap.wire.Table<Gained, Units>,
     between: gaiap.wire.Table<Between, Lump>,
@@ -69,13 +69,13 @@ struct Course {
 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Gained { source: gaiap.Sym, job: gaiap.Sym, units: i64 }
+struct Gained { source: Option<gaiap.Sym>, job: Option<gaiap.Sym>, units: i64 }
 
 @derive(Copy, gaiap.wire.Write)
-struct Usage { @gaiap.wire.Write(key: "use") goes: gaiap.Sym, job: gaiap.Sym, units: i64 }
+struct Usage { @gaiap.wire.Write(key: "use") goes: Option<gaiap.Sym>, job: Option<gaiap.Sym>, units: i64 }
 
 @derive(Copy, Eq, Ord, Hash, gaiap.wire.Write)
-struct Pass { from: gaiap.Sym, to: gaiap.Sym }
+struct Pass { from: Option<gaiap.Sym>, to: Option<gaiap.Sym> }
 
 @derive(Copy, gaiap.wire.Write)
 struct Between { @gaiap.wire.Write(flat: true) pass: Pass, @gaiap.wire.Write(flat: true) lump: Lump }
@@ -122,7 +122,7 @@ fn outcome(f: Facts, shelves: Shelves) -> Outcome {
     }
 }
 
-pub fn moves(f: Facts, good: gaiap.Sym, inward: bool) -> Vec<Arrow> {
+pub fn moves(f: Facts, good: Option<gaiap.Sym>, inward: bool) -> Vec<Arrow> {
     let out: Vec<Arrow> = []
     for row in f.arrows {
         if row.good != good || row.inward != inward { continue }
@@ -135,14 +135,14 @@ pub fn moves(f: Facts, good: gaiap.Sym, inward: bool) -> Vec<Arrow> {
 
 pub fn moved_all(f: Facts, inward: bool) -> i64 {
     let all: i64 = 0
-    for row in moves(f, gaiap.NONE, inward) { all += row.amount }
+    for row in moves(f, .None, inward) { all += row.amount }
     all
 }
 
 fn went(f: Facts, rows: u64) -> Went {
     let most = std.num.min(rows, ARROWS)
-    let came = [Came { source: row.word, item: row.item, job: row.job, amount: row.amount, count: row.count } for row in moves(f, gaiap.NONE, true)]
-    let left = [Left { goes: row.word, item: row.item, job: row.job, amount: row.amount, count: row.count } for row in moves(f, gaiap.NONE, false)]
+    let came = [Came { source: row.word, item: row.item, job: row.job, amount: row.amount, count: row.count } for row in moves(f, .None, true)]
+    let left = [Left { goes: row.word, item: row.item, job: row.job, amount: row.amount, count: row.count } for row in moves(f, .None, false)]
     Went {
         credits: Streams {
             inward: top(came, most, { row => row.amount }, { row => (row.job, row.source, row.item) }, { row => gaiap.wire.Amount { amount: row.amount } }),
@@ -152,8 +152,8 @@ fn went(f: Facts, rows: u64) -> Went {
     }
 }
 
-priv fn biggest(f: Facts) -> Vec<gaiap.Sym> {
-    let sums: Map<gaiap.Sym, i64> = Map.new()
+priv fn biggest(f: Facts) -> Vec<Option<gaiap.Sym>> {
+    let sums: Map<Option<gaiap.Sym>, i64> = Map.new()
     for (hand, lump) in f.hands.entries() { gaiap.gather(mut sums, hand.item, lump.cost) }
     for (spot, shelf) in f.shelves.entries() { gaiap.gather(mut sums, spot.item, shelf.cost) }
     for (item, cost) in f.gone.entries() { gaiap.gather(mut sums, item, cost) }
@@ -163,13 +163,13 @@ priv fn biggest(f: Facts) -> Vec<gaiap.Sym> {
     [row.0 for row in rows]
 }
 
-priv fn standing(f: Facts, item: gaiap.Sym, word: str) -> i64 {
+priv fn standing(f: Facts, item: Option<gaiap.Sym>, word: str) -> i64 {
     let all: i64 = 0
     for row in f.arrows { if row.good == item && f.text(row.word) == word { all += if row.inward == (word == "opening") { row.amount } else { -row.amount } } }
     all
 }
 
-priv fn course(f: Facts, item: gaiap.Sym, most: u64) -> Course {
+priv fn course(f: Facts, item: Option<gaiap.Sym>, most: u64) -> Course {
     let passes: Map<Pass, Lump> = Map.new()
     for (hand, lump) in f.hands.entries() { if hand.item == item { gaiap.gather(mut passes, Pass { from: hand.from, to: hand.to }, lump) } }
     let gained = [Gained { source: row.word, job: row.job, units: row.amount } for row in moves(f, item, true)]

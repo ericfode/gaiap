@@ -3,8 +3,8 @@ namespace gaiap.close
 pub struct Goods { pub piles: Vec<Pile>, pub costs: Vec<i64>, of: Vec<Option<u64>> }
 
 pub struct Pile {
-    pub item: gaiap.Sym,
-    pub place: gaiap.Sym,
+    pub item: Option<gaiap.Sym>,
+    pub place: Option<gaiap.Sym>,
     pub opening: i64 = 0,
     pub moved: i64 = 0,
     pub closing: i64 = 0,
@@ -19,8 +19,8 @@ pub struct Pile {
 
 @derive(gaiap.wire.Read, gaiap.wire.Write)
 pub struct Resource {
-    @gaiap.wire.Write(omit: true) pub item: gaiap.Sym,
-    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub item: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub place: Option<gaiap.Sym>,
     pub opening: i64,
     @gaiap.wire.Write(key: "in") pub into: Map<gaiap.ledger.Line, i64>,
     pub out: Map<gaiap.ledger.Line, i64>,
@@ -51,10 +51,10 @@ pub struct Cost {
 pub struct Average { pub cost: i64, pub units: i64 }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Spotted { item: gaiap.Sym, place: gaiap.Sym }
+struct Spotted { item: Option<gaiap.Sym>, place: Option<gaiap.Sym> }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Pool { used: bool, item: gaiap.Sym, place: gaiap.Sym, lot: gaiap.Sym }
+struct Pool { used: bool, item: Option<gaiap.Sym>, place: Option<gaiap.Sym>, lot: Option<gaiap.Sym> }
 
 struct Pooled { cost: i64 = 0, cells: Vec<u64> = [] }
 
@@ -65,18 +65,15 @@ pub fn worth(f: Frame, cell: u64) -> bool { f.line(cell) is .Stock | .Plant }
 
 priv fn held(f: Frame, cell: u64) -> bool { f.element(cell) == .Held && f.unit(cell).is_item() }
 
-priv fn subject(f: Frame, cell: u64) -> Option<gaiap.Sym> {
-    match f.element(cell) {
-        .Held | .In | .Out => .Some(f.about(cell)),
-        _ => if worth(f, cell) { .Some(f.at(cell).item) } else { .None },
-    }
-}
+priv fn is_goods(f: Frame, cell: u64) -> bool { f.element(cell) is .Held | .In | .Out || worth(f, cell) }
+
+priv fn subject(f: Frame, cell: u64) -> Option<gaiap.Sym> { if worth(f, cell) { f.at(cell).item } else { f.about(cell) } }
 
 pub fn goods(f: Frame, now: View) -> Goods {
     let places: std.BTreeMap<Spotted, Vec<u64>> = std.BTreeMap.new()
     for cell in 0..f.cells() {
-        let .Some(item) = subject(f, cell) else { continue }
-        let key = Spotted { item, place: f.at(cell).place }
+        if !is_goods(f, cell) { continue }
+        let key = Spotted { item: subject(f, cell), place: f.at(cell).place }
         let cells = places.remove(key) ?? []
         cells.push(cell)
         places.insert(key, cells)
@@ -127,8 +124,7 @@ priv fn Goods.shift(mut own: Goods, f: Frame, m: gaiap.ledger.Move) {
 }
 
 priv fn Goods.item_of(own: Goods, of: Option<u64>) -> Option<gaiap.Sym> {
-    let .Some(of) = of else { return .None }
-    .Some(own.piles[of].item)
+    own.piles[of?].item
 }
 
 pub fn Goods.resources(own: Goods, f: Frame, past: Option<Past>, counts: Counts) -> List<Resource, Costs> {
@@ -139,7 +135,7 @@ pub fn Goods.resources(own: Goods, f: Frame, past: Option<Past>, counts: Counts)
         let prior: Option<Twice<Stood>> = if priors is .Some(priors) { .Some(Twice { then: priors.then[at], now: priors.now[at] }) } else { .None }
         let was = if prior is .Some(prior) { !prior.then.is_quiet() || !prior.now.is_quiet() } else { false }
         if pile.is_quiet() && !was { continue }
-        let spot = counts.find(Shelf { item: .Some(pile.item), place: pile.place, lot: gaiap.NONE })
+        let spot = counts.find(Shelf { item: pile.item, place: pile.place, lot: .None })
         rows.push(Resource {
             item: pile.item,
             place: pile.place,
@@ -179,7 +175,7 @@ priv fn Stood.is_quiet(own: Stood) -> bool { own.closing == 0 && own.cost == 0 }
 pub fn Goods.average(own: Goods, item: gaiap.Sym) -> Average {
     let out = Average { cost: 0, units: 0 }
     for pile in own.piles {
-        if pile.item != item { continue }
+        if pile.item != .Some(item) { continue }
         out.units += pile.known
         out.cost += pile.cost.opening + pile.cost.added
     }

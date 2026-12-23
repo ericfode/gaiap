@@ -68,7 +68,7 @@ pub fn counters(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Vec<Public> 
         let _ = seen.insert(fact.counter)
         let time = fact.at ?? p.period.to
         if time <= p.period.from || time > p.period.to { continue }
-        gaiap.gather(mut sums, Reason { counter: fact.counter, why: fact.why, pilot: gaiap.NONE }, fact.amount)
+        gaiap.gather(mut sums, Reason { counter: fact.counter, why: fact.why, pilot: .None }, fact.amount)
     }
     [
         Public {
@@ -81,6 +81,6 @@ pub fn counters(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Vec<Public> 
 }
 
 priv fn shown(sums: Map<Reason, i64>, counter: Counter, why: Option<Why>) -> i64 {
-    let sum = sums.lookup(Reason { counter, why, pilot: gaiap.NONE }) ?? 0
+    let sum = sums.lookup(Reason { counter, why, pilot: .None }) ?? 0
     if counter != .TimePlayed { sum } else if sum < 0 { -((999 - sum) / 1000) } else { sum / 1000 }
 }

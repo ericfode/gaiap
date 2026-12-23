@@ -2,8 +2,8 @@ namespace gaiap.book
 
 @derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Hold {
-    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym = gaiap.NONE,
-    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym = gaiap.NONE,
+    @gaiap.wire.Write(omit: true) pub place: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub lot: Option<gaiap.Sym> = .None,
 }
 
 @derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
@@ -149,6 +149,10 @@ pub struct Terms {
 
 pub fn Thing.seen(own: Thing) -> Seen { Seen { at: own.at, units: .Some(own.count()) } }
 
+pub fn Thing.item(own: Thing) -> gaiap.Sym fails { gaiap.Refused } { own.at.item ?? fail gaiap.refuse(NAMELESS) }
+
+pub fn Seen.item(own: Seen) -> gaiap.Sym fails { gaiap.Refused } { own.at.item ?? fail gaiap.refuse(NAMELESS) }
+
 pub fn Thing.is_asset(own: Thing) -> bool { own.units.is_none() }
 
 pub fn Thing.count(own: Thing) -> i64 { own.units ?? 1 }
@@ -178,7 +182,7 @@ priv fn both<T: Copy>(goods: Vec<T>, plant: Vec<T>) -> Vec<T> {
 }
 
 pub fn Thing.is_goods(own: Thing) fails { gaiap.Refused } {
-    gaiap.require(!own.at.item.is_none(), "Goods need an item")?
+    let _ = own.item()?
     gaiap.require((own.units ?? 0) > 0, "Goods need at least one unit")?
 }
 
@@ -188,11 +192,12 @@ priv fn above(amount: Option<i64>, why: str) fails { gaiap.Refused } { gaiap.req
 
 priv fn either(amount: Option<i64>, weight: Option<i64>) fails { gaiap.Refused } { gaiap.require(amount.is_none() || weight.is_none(), "Say an amount or a weight, not both")? }
 
+const NAMELESS: str = "Goods need an item"
 const MONEY_ABOVE: str = "Money needs an amount above zero"
 const MEASURE_ABOVE: str = "A measure is a number above zero"
 
 impl gaiap.wire.Sound for Named {
-    fn sound(own: Named) fails { gaiap.Refused } { gaiap.require(!own.hold.place.is_none() || !own.hold.lot.is_none(), "Name a place or a lot")? }
+    fn sound(own: Named) fails { gaiap.Refused } { gaiap.require(own.hold.place.is_some() || own.hold.lot.is_some(), "Name a place or a lot")? }
 }
 
 impl gaiap.wire.Sound for Things {
@@ -237,7 +242,7 @@ impl gaiap.wire.Sound for Offer { fn sound(own: Offer) fails { gaiap.Refused } {
 
 impl gaiap.wire.Sound for Made { fn sound(own: Made) fails { gaiap.Refused } { above(.Some(own.units), "Goods need at least one unit")? } }
 
-impl gaiap.wire.Sound for Seen { fn sound(own: Seen) fails { gaiap.Refused } { gaiap.require(!own.at.item.is_none(), "Goods need an item")? } }
+impl gaiap.wire.Sound for Seen { fn sound(own: Seen) fails { gaiap.Refused } { let _ = own.item()? } }
 
 impl gaiap.wire.Sound for Till { fn sound(own: Till) fails { gaiap.Refused } { above(.Some(own.amount), MONEY_ABOVE)? } }
 

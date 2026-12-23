@@ -34,7 +34,7 @@ pub fn frame(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, re
     let order = [InTime { effective: j.entries[at].effective, admitted: j.entries[at].admitted, id: j.entries[at].id, at } for at in 0..j.entries.len()]
     order.sort()
     let kinds: Map<gaiap.Sym, gaiap.policy.Relation> = Map.new()
-    for party in p.parties { kinds.insert(j.names.find(party.id) ?? gaiap.NONE, party.kind) }
+    for party in p.parties { if j.names.find(party.id) is .Some(id) { kinds.insert(id, party.kind) } }
     Frame { refs, sorted: [one.at for one in sorted], order: [one.at for one in order], kinds, j, p }
 }
 
@@ -80,17 +80,17 @@ pub fn Frame.cells(own: Frame) -> u64 { own.j.cells.len() }
 
 pub fn Frame.at(own: Frame, cell: u64) -> gaiap.ledger.Dims { own.j.cells[cell].at }
 
-pub fn Frame.actor(own: Frame, at: u64) -> gaiap.Sym { own.entry(at).at.actor }
+pub fn Frame.actor(own: Frame, at: u64) -> Option<gaiap.Sym> { own.entry(at).at.actor }
 
 pub fn Frame.unit(own: Frame, cell: u64) -> gaiap.ledger.Unit { own.j.cells[cell].unit }
 
-pub fn Frame.about(own: Frame, cell: u64) -> gaiap.Sym { own.unit(cell).about() ?? gaiap.NONE }
+pub fn Frame.about(own: Frame, cell: u64) -> Option<gaiap.Sym> { own.unit(cell).about() }
 
 pub fn Frame.in_credits(own: Frame, cell: u64) -> bool { own.unit(cell) == .Credits }
 
 pub fn Frame.account(own: Frame, cell: u64) -> gaiap.ledger.Account { own.j.cells[cell].account }
 
-pub fn Frame.detail(own: Frame, cell: u64) -> view str { own.text(own.account(cell).detail ?? gaiap.NONE) }
+pub fn Frame.detail(own: Frame, cell: u64) -> view str { own.said(own.account(cell).detail) }
 
 pub fn Frame.element(own: Frame, cell: u64) -> gaiap.ledger.Element { own.code(cell).element() }
 
@@ -106,16 +106,18 @@ pub fn Frame.heading(own: Frame, cell: u64) -> Heading { Heading { element: own.
 
 pub fn Frame.text(own: Frame, sym: gaiap.Sym) -> view str { own.j.names.text(sym) }
 
-pub fn Frame.find(own: Frame, text: str) -> gaiap.Sym { own.j.names.find(text) ?? gaiap.NONE }
+pub fn Frame.said(own: Frame, sym: Option<gaiap.Sym>) -> view str { own.j.names.said(sym) }
+
+pub fn Frame.find(own: Frame, text: str) -> Option<gaiap.Sym> { own.j.names.find(text) }
 
 pub fn Frame.item(own: Frame, cell: u64) -> Option<gaiap.Sym> { if own.unit(cell) is .Item(item) { .Some(item) } else { .None } }
 
 pub fn Frame.own(own: Frame, cell: u64) -> bool { own.line(cell) is .Cash | .Restricted }
 
-pub fn Frame.kind(own: Frame, party: gaiap.Sym) -> gaiap.policy.Relation { own.kinds.lookup(party) ?? .Unknown }
+pub fn Frame.kind(own: Frame, party: Option<gaiap.Sym>) -> gaiap.policy.Relation { if party is .Some(known) { own.kinds.lookup(known) ?? .Unknown } else { .Unknown } }
 
-pub fn Frame.keeper(own: Frame, place: gaiap.Sym) -> Option<gaiap.Sym> {
-    let .Some(name) = own.j.names.find(last(own.text(place))) else { return .None }
+pub fn Frame.keeper(own: Frame, place: Option<gaiap.Sym>) -> Option<gaiap.Sym> {
+    let .Some(name) = own.j.names.find(last(own.said(place))) else { return .None }
     if own.kinds.contains(name) { .Some(name) } else { .None }
 }
 

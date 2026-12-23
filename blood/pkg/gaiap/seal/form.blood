@@ -22,14 +22,14 @@ pub fn Form.of(j: gaiap.ledger.Journal, entry: gaiap.ledger.Entry) -> Form {
     slots.push(j.text(entry.kind).to_owned())
     for time in [entry.effective, entry.observed, entry.admitted] { slots.push(shown(time)) }
     slots.push("${entry.revision}")
-    slots.push(j.text(entry.corrects).to_owned())
+    slots.push(j.said(entry.corrects).to_owned())
     push_dims(mut slots, j, entry.at)
     for m in entry.moves {
         let (from, to) = (j.cell_at(m.from), j.cell_at(m.to))
         slots.push(from.unit.text(j.names))
         slots.push("${m.amount}")
         slots.push(m.basis.name())
-        slots.push(j.text(m.clears).to_owned())
+        slots.push(j.said(m.clears).to_owned())
         for cell in [from, to] {
             slots.push(cell.account.text(j.names))
             push_dims(mut slots, j, cell.at)
@@ -44,7 +44,7 @@ pub fn Form.of(j: gaiap.ledger.Journal, entry: gaiap.ledger.Entry) -> Form {
 fn shown<T: std.Show>(value: Option<T>) -> str { if value is .Some(value) { "$value" } else { "" } }
 
 priv fn push_dims(mut slots: Vec<str>, j: gaiap.ledger.Journal, at: gaiap.ledger.Dims) {
-    for sym in gaiap.ledger.syms(at) { slots.push(j.text(sym).to_owned()) }
+    for sym in gaiap.ledger.syms(at) { slots.push(j.said(sym).to_owned()) }
 }
 
 pub fn Form.at(own: Form, slot: Slot) -> view str { own.slots[slot.place(own.moves)] }

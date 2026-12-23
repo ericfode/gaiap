@@ -133,7 +133,7 @@ pub fn cell_name(j: gaiap.ledger.Journal, at: u32) -> str {
     let out = j.account(at)
     for sym in gaiap.ledger.syms(cell.at) {
         out.push("|")
-        out.push(j.text(sym))
+        out.push(j.said(sym))
     }
     out
 }

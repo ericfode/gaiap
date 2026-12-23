@@ -38,11 +38,11 @@ struct Shift { unit: gaiap.ledger.Unit, amount: i64, from: Pocket, to: Pocket }
 @derive(Copy, gaiap.wire.Write)
 struct Pocket {
     account: gaiap.ledger.Account,
-    place: gaiap.Sym,
-    item: gaiap.Sym,
-    lot: gaiap.Sym,
-    purpose: gaiap.Sym,
-    party: gaiap.Sym,
+    place: Option<gaiap.Sym>,
+    item: Option<gaiap.Sym>,
+    lot: Option<gaiap.Sym>,
+    purpose: Option<gaiap.Sym>,
+    party: Option<gaiap.Sym>,
 }
 
 @derive(gaiap.wire.Write)
@@ -61,7 +61,7 @@ struct Stepped {
     unit: gaiap.ledger.Unit,
     amount: i64,
     of: i64,
-    job: gaiap.Sym,
+    job: Option<gaiap.Sym>,
     from: Flows,
     to: Flows,
 }
@@ -85,10 +85,10 @@ struct Mine { asked: i64 = 0, all: i64 = 0 }
 struct Began { rank: u64, origin: u32 }
 
 @derive(Copy, Eq, Hash, gaiap.wire.Write)
-struct Flows { @gaiap.wire.Write(flat: true) named: Named, place: gaiap.Sym, lot: gaiap.Sym }
+struct Flows { @gaiap.wire.Write(flat: true) named: Named, place: Option<gaiap.Sym>, lot: Option<gaiap.Sym> }
 
 @derive(Copy, Eq, Hash)
-struct Told { rank: u64, unit: gaiap.ledger.Unit, job: gaiap.Sym, from: Flows, to: Flows }
+struct Told { rank: u64, unit: gaiap.ledger.Unit, job: Option<gaiap.Sym>, from: Flows, to: Flows }
 
 @derive(Copy)
 struct Leg { told: Told, amount: i64 = 0, of: i64 = 0 }
@@ -138,7 +138,7 @@ fn Question.ask(own: Question, f: Facts) -> Ask fails { gaiap.Refused } {
     match own {
         Question { trace: .Some(id), origin: .None, end: .None, purpose: .None } => .Entry(f.s.rank(id)?),
         Question { trace: .None, origin: .Some(key), end: .None, purpose: .None } => .From(f.origin_named(key)?),
-        Question { trace: .None, origin: .None, end: .Some(end), purpose } => .To(end_named(end)?, if purpose is .Some(id) { .Some(f.job_named(id)?) } else { .None }),
+        Question { trace: .None, origin: .None, end: .Some(end), purpose } => .To(end_named(end)?, if purpose is .Some(id) { f.job_named(id)? } else { .None }),
         _ => fail gaiap.refuse("Ask one question at a time\n$USAGE"),
     }
 }
@@ -152,7 +152,7 @@ priv fn Facts.origin_named(own: Facts, key: str) -> u32 fails { gaiap.Refused } 
     fail gaiap.refuse("No origin $key. The report lists every key under origins")
 }
 
-priv fn Facts.job_named(own: Facts, id: str) -> gaiap.Sym fails { gaiap.Refused } {
+priv fn Facts.job_named(own: Facts, id: str) -> Option<gaiap.Sym> fails { gaiap.Refused } {
     let job = own.s.find(id)
     if job.is_none() { fail gaiap.refuse("The books never name the purpose $id") }
     job
@@ -258,7 +258,7 @@ priv fn Trail.look_ahead(mut own: Trail, f: Facts, rank: u64) fails { gaiap.Refu
 priv fn wants(f: Facts, ask: Ask, end: End, colour: u32) -> bool {
     let .To(asked, job) = ask else { return false }
     if asked != end { return false }
-    if job is .Some(job) { f.labels.label(colour).owner == job } else { true }
+    job.is_none() || f.labels.label(colour).owner == job
 }
 
 priv fn Trail.look_back(mut own: Trail, f: Facts, ask: Ask) fails { gaiap.Refused } {
@@ -308,7 +308,7 @@ priv fn Trail.look_back(mut own: Trail, f: Facts, ask: Ask) fails { gaiap.Refuse
 priv fn Trail.gather(mut own: Trail, f: Facts, end: End, job: Option<gaiap.Sym>) {
     for (key, sum) in f.labels.ends.entries() {
         if key.way.end != end { continue }
-        if job is .Some(job) { if key.way.job != job { continue } }
+        if job.is_some() && key.way.job != job { continue }
         joined(mut own.ends, key.way, sum)
     }
 }
@@ -390,9 +390,9 @@ priv fn told_of(f: Facts, step: Step) -> Told {
     Told { rank: step.rank, unit: f.s.side(m.to).unit, job: f.s.job(entry, m), from: side_of(f, step.from, how(f.s, step)), to: side_of(f, step.to, f.s.find("returned")) }
 }
 
-priv fn side_of(f: Facts, tank: u32, outside: gaiap.Sym) -> Flows {
-    if tank == NO { return Flows { named: Named { name: outside, what: gaiap.NONE }, place: gaiap.NONE, lot: gaiap.NONE } }
-    let way = way(f.s, f.t, tank, gaiap.NONE)
+priv fn side_of(f: Facts, tank: u32, outside: Option<gaiap.Sym>) -> Flows {
+    if tank == NO { return Flows { named: Named { name: outside, what: .None }, place: .None, lot: .None } }
+    let way = way(f.s, f.t, tank, .None)
     Flows { named: Named { name: way.name, what: way.what }, place: f.t.key(tank).place, lot: f.t.key(tank).lot }
 }
 
