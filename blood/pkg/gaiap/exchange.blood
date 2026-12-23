@@ -1,0 +1,280 @@
+namespace gaiap
+
+pub struct Leg {
+    pub unit: str,
+    pub line: i64,
+    pub account: str,
+    pub delta: i64,
+    pub basis: str,
+    clears: Option<str>,
+}
+
+pub struct Entry {
+    pub id: str,
+    pub effective: Option<i64>,
+    pub observed: Option<i64>,
+    pub admitted: Option<i64>,
+    revision: i64,
+    pub corrects: Option<str>,
+    evidenced: bool,
+    pub legs: Vec<Leg>,
+}
+
+pub struct Journal {
+    pub entity: str,
+    pub source: str,
+    pub epoch: str,
+    pub rows: Vec<Entry>,
+    pub index: Map<str, u64>,
+    repeats: i64,
+}
+
+pub fn alias(v: Value) -> str fails { Refused } {
+    let text = v.text()?
+    require(!text.is_empty() && text.len() <= 192 && is_spelled(text, ":_./-"), "Invalid public identifier")?
+    text
+}
+
+fn reference(v: Value) -> Option<str> fails { Refused } {
+    if v.is_null() { .None } else { .Some(alias(v)?) }
+}
+
+pub fn decimal(v: Value) -> i64 fails { Refused } {
+    let text = v.text()?
+    let .Some(value) = (try std.num.parse_i64(text)).ok() else { fail refuse("Expected signed 64-bit decimal string") }
+    require("$value" == text, "Noncanonical decimal string")?
+    value
+}
+
+fn clock(v: Value) -> Option<i64> fails { Refused } {
+    if v.is_null() { return .None }
+    let time = decimal(v)?
+    require(time >= 0, "Negative clock")?
+    .Some(time)
+}
+
+fn before(a: Option<i64>, b: Option<i64>) -> bool {
+    match (a, b) { (.Some(x), .Some(y)) => x <= y, _ => true }
+}
+
+fn read_leg(input: Value) -> Leg fails { Refused } {
+    input.only(["unit", "line", "account", "delta", "basis", "clears"])?
+    let delta = decimal(input.at("delta")?)?
+    require(delta != 0, "Zero posting")?
+    require(delta != std.i64.MIN, "Posting out of range")?
+    Leg { unit: alias(input.at("unit")?)?, line: input.at("line")?.nat()?,
+        account: alias(input.at("account")?)?, delta, basis: alias(input.at("basis")?)?,
+        clears: reference(input.at("clears")?)? }
+}
+
+fn read_entry(input: Value, move id: str) -> Entry fails { Refused } {
+    input.only(["format", "entity", "source", "epoch", "id", "effectiveMs", "observedMs",
+        "admittedMs", "revision", "corrects", "evidence", "legs"])?
+    require(input.at("format")?.text()? == "gaiap-ledger/1", "Unknown ledger version")?
+    let effective = clock(input.at("effectiveMs")?)?
+    let observed = clock(input.at("observedMs")?)?
+    let admitted = clock(input.at("admittedMs")?)?
+    require(before(effective, observed) && before(observed, admitted) && before(effective, admitted),
+        "Impossible event clocks")?
+    let revision = input.at("revision")?.nat()?
+    let corrects = reference(input.at("corrects")?)?
+    require(revision > 0 && (revision == 1) == corrects.is_none(), "Invalid revision link")?
+    let evidence: Vec<str> = []
+    for raw in input.at("evidence")?.list()? {
+        let key = alias(raw)?
+        require(!evidence.contains(key), "Repeated evidence reference")?
+        evidence.push(key)
+    }
+    let totals: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    let lines: std.BTreeMap<str, bool> = std.BTreeMap.new()
+    let legs: Vec<Leg> = []
+    for raw in input.at("legs")?.list()? {
+        let item = read_leg(raw)?
+        let key = "${item.unit}:${item.line}"
+        require(lines.replace(key, true).is_none(), "Duplicate line within unit")?
+        let total = totals.get_cloned(item.unit) ?? 0
+        totals.insert(item.unit.clone(), plus(total, item.delta)?)
+        legs.push(item)
+    }
+    require(!legs.is_empty() && are_zero(totals), "Entry must balance per unit")?
+    Entry { id, effective, observed, admitted, revision, corrects, evidenced: !evidence.is_empty(), legs }
+}
+
+pub fn stream(text: str) -> Vec<Value> fails { Refused } {
+    let rows: Vec<Value> = []
+    let lines = text.lines()
+    for i in 0..lines.len() {
+        require(!lines[i].is_empty(), "Blank ledger line")?
+        rows.push(parse(lines[i]) catch { Refused { why } => fail refuse("Line ${i + 1}: $why") })
+    }
+    rows
+}
+
+pub fn Journal.load(data: [Value]) -> Journal fails { Refused } {
+    require(!data.is_empty(), "Empty ledger")?
+    let entity = alias(data[0].at("entity")?)?
+    let source = alias(data[0].at("source")?)?
+    let epoch = alias(data[0].at("epoch")?)?
+    let rows: Vec<Entry> = []
+    let index: Map<str, u64> = Map.new()
+    let original: Map<str, u64> = Map.new()
+    for pos in 0..data.len() {
+        let raw = data[pos]
+        require(raw.at("entity")?.text()? == entity && raw.at("source")?.text()? == source && raw.at("epoch")?.text()? == epoch, "Mixed journal scope")?
+        let id = alias(raw.at("id")?)?
+        if original.lookup(id) is .Some(prev) {
+            require(data[prev].same(raw), "Conflicting event identity")?
+            continue
+        }
+        original.insert(id.clone(), pos)
+        index.insert(id.clone(), rows.len())
+        rows.push(read_entry(raw, id.clone()) catch { Refused { why } => fail refuse("$id: $why") })
+    }
+    let repeats = (data.len() - rows.len()).to_i64()
+    let journal = Journal { entity, source, epoch, repeats, rows, index }
+    journal.turnover()?
+    journal.links()?
+    journal
+}
+
+pub fn Journal.find(me: Journal, id: str) -> view Entry from { me } fails { Refused } {
+    let pos = present(me.index.lookup(id), "Missing entry $id")?
+    me.rows[pos]
+}
+
+fn are_zero(totals: std.BTreeMap<str, i64>) -> bool {
+    for (_, sum) in totals.entries_cloned() {
+        if sum != 0 { return false }
+    }
+    true
+}
+
+fn Journal.turnover(me: Journal) fails { Refused } {
+    let turned: Map<str, i64> = Map.new()
+    for row in me.rows {
+        for leg in row.legs {
+            if leg.delta > 0 { turned.insert(leg.unit.clone(), plus(turned.lookup(leg.unit) ?? 0, leg.delta)?) }
+        }
+    }
+}
+
+fn Journal.links(me: Journal) fails { Refused } {
+    let revised: Set<str> = Set.new()
+    let cleared: Map<str, i64> = Map.new()
+    for row in me.rows {
+        if row.corrects is .Some(id) {
+            let previous = me.find(id)?
+            require(previous.revision + 1 == row.revision && previous.effective == row.effective && before(previous.admitted, row.admitted), "Correction order or period mismatch")?
+            require(revised.insert(id.clone()), "Forked correction")?
+        }
+        me.clear(row, mut cleared)?
+    }
+}
+
+fn Journal.clear(me: Journal, row: Entry, mut cleared: Map<str, i64>) fails { Refused } {
+    let matched: Set<str> = Set.new()
+    let referenced: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    for item in row.legs {
+        let .Some(key) = item.clears else { continue }
+        let original = me.cleared_leg(row, item, key)?
+        referenced.insert(key.clone(), (referenced.get_cloned(key) ?? 0) + item.delta)
+        if item.account != original.account { continue }
+        require((item.delta > 0) != (original.delta > 0), "Wrong clearing direction")?
+        let used = plus(cleared.lookup(key) ?? 0, item.delta.abs())?
+        require(used <= original.delta.abs(), "Over-cleared amount")?
+        cleared.insert(key.clone(), used)
+        let _ = matched.insert(key.clone())
+    }
+    for (key, sum) in referenced.entries_cloned() {
+        require(sum == 0 && matched.contains(key), "Clearing lacks a matched offset")?
+    }
+}
+
+fn Journal.cleared_leg(me: Journal, row: Entry, item: Leg, key: str) -> Leg fails { Refused } {
+    let (event, line) = split_last(key, ':')?
+    let root = me.find(event)?
+    require(root.id != row.id && before(root.effective, row.effective) && before(root.admitted, row.admitted), "Clearing precedes original")?
+    let original = root.leg_named(item.unit, line)?
+    require(original.clears.is_none() && original.account == "equity:unidentified" && item.unit == "cr", "Clearing needs an unidentified credit leg")?
+    require(item.account != "asset:cash", "Reclassification moves cash twice")?
+    original
+}
+
+fn Entry.leg_named(me: Entry, unit: str, line: str) -> Leg fails { Refused } {
+    for leg in me.legs {
+        if "${leg.line}" == line && leg.unit == unit { return leg.clone() }
+    }
+    fail refuse("Missing clearing leg")
+}
+
+fn split_last(text: str, mark: u8) -> (str, str) fails { Refused } {
+    let at = text.len()
+    while at > 0 {
+        at -= 1
+        if text.byte(at) == mark { return ("${text[0..at]}", "${text[at + 1..text.len()]}") }
+    }
+    fail refuse("Malformed clearing reference")
+}
+
+pub fn Journal.summary(me: Journal, cutoff: Option<(i64, i64)>) -> Value fails { Refused } {
+    let totals: std.BTreeMap<(str, str, str), i64> = std.BTreeMap.new()
+    let residuals: std.BTreeMap<str, i64> = std.BTreeMap.new()
+    let missing_times: i64 = 0
+    let missing_evidence: i64 = 0
+    let included: i64 = 0
+    for row in me.rows {
+        if cutoff is .Some((economic, knowledge)) {
+            let effective = present(row.effective, "Unknown economic cutoff")?
+            let admitted = present(row.admitted, "Unknown admission cutoff")?
+            if effective > economic || admitted > knowledge { continue }
+        }
+        if row.observed.is_none() || row.effective.is_none() || row.admitted.is_none() { missing_times += 1 }
+        if !row.evidenced { missing_evidence += 1 }
+        included += 1
+        for item in row.legs {
+            let key = (item.unit.clone(), item.account.clone(), item.basis.clone())
+            let balance = (totals.get_cloned(key) ?? 0) + item.delta
+            totals.insert(key, balance)
+            if item.unit == "cr" && item.account == "equity:unidentified" {
+                let root = item.clears.clone() ?? "${row.id}:${item.line}"
+                let left = (residuals.get_cloned(root) ?? 0) - item.delta
+                residuals.insert(root, left)
+            }
+        }
+    }
+    let trial: Vec<Value> = []
+    for (key, amount) in totals.entries_cloned() {
+        trial.push(obj([("unit", word(key.0)), ("account", word(key.1)), ("basis", word(key.2)),
+            ("delta", word("$amount"))]))
+    }
+    let incoming: i64 = 0
+    let outgoing: i64 = 0
+    let count: i64 = 0
+    for (_, amount) in residuals.entries_cloned() {
+        if amount == 0 { continue }
+        count += 1
+        if amount > 0 { incoming += amount } else { outgoing -= amount }
+    }
+    obj([("entity", word(me.entity)), ("source", word(me.source)), ("epoch", word(me.epoch)),
+        ("entries", num(included)), ("duplicates", num(me.repeats)), ("missingClocks", num(missing_times)),
+        ("entriesWithoutReferences", num(missing_evidence)), ("openItems", num(count)),
+        ("unidentifiedIn", word("$incoming")), ("unidentifiedOut", word("$outgoing")),
+        ("movements", .List(trial)), ("status", word("provisional"))])
+}
+
+pub fn evaluate_exchange(x: Value) -> Value fails { Refused } {
+    x.only(["entries", "cutoff"])?
+    let book = Journal.load(x.at("entries")?.list()?)?
+    let cutoff: Option<(i64, i64)> = match x.get("cutoff") {
+        .None => .None,
+        .Some(v) => {
+            v.only(["economicMs", "knowledgeMs"])?
+            .Some((v.at("economicMs")?.nat()?, v.at("knowledgeMs")?.nat()?))
+        }
+    }
+    book.summary(cutoff)?
+}
+
+pub fn Entry.verified_fields(me: Entry) -> bool {
+    me.evidenced && me.observed.is_some() && me.corrects.is_none() && me.legs.all { leg => leg.clears.is_none() }
+}

@@ -1,0 +1,80 @@
+namespace gaiap
+
+struct Post {
+    unit: str,
+    account: str,
+    delta: i64,
+    basis: str,
+}
+
+struct Tx {
+    id: str,
+    at: i64,
+    admitted: i64,
+    work: Option<str>,
+    revision: Option<i64>,
+    site: Option<str>,
+    pilot: Option<str>,
+    legs: Vec<Post>,
+}
+
+fn optional_id(x: Value, key: str) -> Option<str> fails { Refused } {
+    if x.at(key)?.is_null() { .None } else { .Some(id(x, key)?) }
+}
+
+fn Tx.new(row: Value, key: str, at: i64, admitted: i64) -> Tx fails { Refused } {
+    let work = optional_id(row, "work")?
+    let value = row.at("revision")?
+    let revision: Option<i64> = if value.is_null() { .None } else { .Some(value.nat()?) }
+    require(work.is_none() == revision.is_none() && (revision ?? 1) != 0, "Unpaired work and revision")?
+    Tx { id: key.clone(), at, admitted, work, revision, site: optional_id(row, "site")?,
+        pilot: optional_id(row, "pilot")?, legs: [] }
+}
+
+fn Tx.work_id(me: Tx) -> str fails { Refused } {
+    present(me.work.clone(), "Assign the event to work")?
+}
+
+fn Tx.post(mut me: Tx, unit: str, account: str, delta: i64, basis: str) fails { Refused } {
+    if delta == 0 { return }
+    require(delta >= -std.i64.MAX, "Posting out of range")?
+    me.legs.push(Post {unit: unit.clone(), account: account.clone(), delta, basis: basis.clone()})
+}
+
+fn Tx.cr(mut me: Tx, account: str, delta: i64) fails { Refused } {
+    let cash = account == "asset:treasury" || account.starts_with("asset:wallet:")
+    me.post("cr", account, delta, if cash {"cash_realized"} else {"accrual"})?
+}
+
+fn Tx.pair(mut me: Tx, unit: str, debit: str, credit: str, qty: i64, basis: str) fails { Refused } {
+    require(qty >= 0 && debit != credit, "Invalid quantity or same account")?
+    me.post(unit, debit, qty, basis)?
+    me.post(unit, credit, -qty, basis)?
+}
+
+fn Tx.cost(mut me: Tx, debit: str, credit: str, qty: i64) fails { Refused } {
+    require(qty >= 0 && debit != credit, "Invalid amount or same account")?
+    me.cr(debit, qty)?
+    me.cr(credit, -qty)?
+}
+
+
+fn Tx.debits(me: Tx) -> i64 fails { Refused } {
+    let total: i64 = 0
+    for leg in me.legs {
+        if leg.delta > 0 { total = plus(total, leg.delta)? }
+    }
+    total
+}
+
+fn Tx.is_at(me: Tx, site: str) -> bool { if me.site is .Some(found) { found == site } else { false } }
+
+fn is_text(found: Option<str>, wanted: str) -> bool { if found is .Some(text) { text == wanted } else { false } }
+
+fn same_text(a: Option<str>, b: Option<str>) -> bool { if a is .Some(text) { is_text(b, text) } else { b.is_none() } }
+
+fn priced(units: i64, price: i64) -> i64 fails { Refused } {
+    let value = times(units, price)?
+    require(value <= LARGEST_TOTAL, "Amounts exceed the range of one request")?
+    value
+}

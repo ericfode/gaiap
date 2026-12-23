@@ -1,0 +1,105 @@
+namespace gaiap
+
+struct Orders {
+    orders: std.BTreeMap<str, Listing>,
+}
+
+struct Listing {
+    work: str,
+    place: str,
+    site: str,
+    item: str,
+    buy: bool,
+    limit: i64,
+    remaining: i64,
+    filled: i64,
+    canceled: i64,
+    fees: i64,
+    gross: i64,
+}
+
+fn Orders.new() -> Orders { Orders { orders: std.BTreeMap.new() } }
+
+fn Orders.apply(mut me: Orders, kind: str, x: Value, mut tx: Tx, mut stores: Stores) fails { Refused } {
+    let key = id(x, "order")?
+    let work = tx.work_id()?
+    let site = present(tx.site.clone(), "Missing order venue")?
+    let cash = "asset:escrow:$key"
+    let goods = "escrow.$key"
+    let commitment = "commitment:order:$key"
+    let contra = "contra:order:$key"
+    if kind == "placeOrder" {
+        x.only(["order", "side", "place", "item", "units", "limit"])?
+        let place = id(x, "place")?
+        let item = id(x, "item")?
+        let side = x.at("side")?.text()?
+        let buy = side == "buy"
+        let limit = amount(x, "limit")?
+        let units = amount(x, "units")?
+        require(!me.orders.contains(key) && !place.starts_with("escrow.") && key.len() <= 40 && (buy || side == "sell") && units > 0 && limit > 0, "Invalid or duplicate order")?
+        if buy {
+            let held = priced(units, limit)?
+            tx.pair("cr", cash, "asset:treasury", held, "internal_transfer")?
+            tx.pair("memo:cr", commitment, contra, held, "commitment")?
+        } else {
+            stores.transfer(mut tx, place, goods, item, units)?
+        }
+        me.orders.insert(key, Listing {work, site, place, item, buy, limit, remaining: units,
+            filled: 0, canceled: 0, fees: 0, gross: 0})
+        return
+    }
+    let order = present(me.orders.get_cloned(key), "Unknown market order")?
+    require(order.remaining > 0 && order.work == work && order.site == site,
+        "Order closed or different work or venue")?
+    if kind == "cancelOrder" {
+        x.only(["order"])?
+        if order.buy {
+            let refund = order.limit * order.remaining
+            tx.pair("cr", "asset:treasury", cash, refund, "internal_transfer")?
+            tx.pair("memo:cr", contra, commitment, refund, "commitment")?
+        } else {
+            stores.transfer(mut tx, goods, order.place, order.item, order.remaining)?
+        }
+        order.canceled = order.remaining
+        order.remaining = 0
+        me.orders.insert(key, order)
+        return
+    }
+    x.only(["order", "units", "price", "fee"])?
+    let qty = amount(x, "units")?
+    let price = amount(x, "price")?
+    let fee = amount(x, "fee")?
+    require(qty > 0 && qty <= order.remaining && price > 0, "Invalid market fill")?
+    let gross = priced(qty, price)?
+    if order.buy {
+        require(price <= order.limit, "Buy above limit")?
+        let held = qty*order.limit
+        stores.receive(mut tx, order.place, order.item, qty, gross+fee, cash)?
+        tx.pair("cr", "asset:treasury", cash, held-gross, "internal_transfer")?
+        tx.pair("cr", cash, "asset:treasury", fee, "internal_transfer")?
+        tx.pair("memo:cr", contra, commitment, held, "commitment")?
+    } else {
+        require(price >= order.limit, "Sale below limit")?
+        let fill = obj([("place", word(goods)), ("item", word(order.item)), ("units", num(qty)),
+            ("gross", num(gross)), ("fee", num(fee))])
+        stores.apply("sellStock", fill, mut tx)?
+    }
+    order.remaining -= qty
+    order.filled += qty
+    order.fees += fee
+    order.gross += gross
+    me.orders.insert(key, order)
+}
+
+fn Orders.summary(me: Orders) -> Value {
+    let rows: Vec<Value> = []
+    for (key, order) in me.orders.entries_cloned() {
+        rows.push(obj([("order", word(key)), ("work", word(order.work)), ("item", word(order.item)),
+            ("site", word(order.site)), ("place", word(order.place)),
+            ("side", word(if order.buy { "buy" } else { "sell" })), ("limit", num(order.limit)),
+            ("remaining", num(order.remaining)), ("filled", num(order.filled)), ("canceled", num(order.canceled)),
+            ("cashHeld", num(if order.buy { order.limit * order.remaining } else { 0 })),
+            ("gross", num(order.gross)), ("fees", num(order.fees))]))
+    }
+    .List(rows)
+}
