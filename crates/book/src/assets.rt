@@ -91,7 +91,7 @@ pub fn lose(b: &mut Books, e: &Event) -> R<()> {
     let d = &e.deed;
     let account = format!("expense:loss:{}", b.text(d.word));
     for g in &d.things {
-        let hold = b.held(g.own, d.from);
+        let hold = b.there(g.own, g.item, d.from)?;
         if !g.asset && b.guest(hold) {
             entrust(b, g, hold.lot, false)?;
             continue;
@@ -116,7 +116,8 @@ pub fn impair(b: &mut Books, e: &Event) -> R<()> {
     let account = if d.word.is_none() { "expense:impairment".to_string() } else { format!("expense:impairment:{}", b.text(d.word)) };
     for g in &d.things {
         let own = b.fill(g.own);
-        let from = if g.asset { pot(b, own.lot, NONE)? } else { b.pool(b.held(g.own, None), g.item)?.cost };
+        let hold = b.there(g.own, g.item, None)?;
+        let from = if g.asset { pot(b, hold.lot, NONE)? } else { b.pool(hold, g.item)?.cost };
         let to = b.money(&account, Dims { item: b.dims(from).item, ..own })?;
         write(b, from, to, g.amount.unwrap_or(0))?;
     }

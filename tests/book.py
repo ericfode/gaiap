@@ -473,17 +473,18 @@ SELDOM = {
         ("void", {}, {}, {"corrects": "seen", "revision": 2, **LATER})],
     "somebody counts the goods of others": [
         ("begin", {"as": "custody", "goods": [good("medicine", 3), good("tea", 4)]}, {**AURORA, "lot": "crates-1", "party": "empire"}),
-        *[("count", {"goods": [good(item, units, lot="crates-1")]}) for item, units in (("medicine", 5), ("tea", 1), ("medicine", None))]],
+        *[("count", {"goods": [good(item, units, lot="crates-1")]}) for item, units in (("medicine", 5), ("tea", 1), ("medicine", None))],
+        ("move", {"goods": [good("medicine", 5)], "from": {"lot": "crates-1"}, "to": AURORA}), ("close", {}, {"lot": "crates-1"})],
     "a count of a lot settles no command, and a count of the shelf the oldest first": [
         begin("job-1", "job", goods=ore(4)), (*begin("order-2", "unresolved", goods=ore(2), cash=[till(5), till(7, "wallet:pilot-1")]), {"t": 30_000}), (*begin("order-1", "unresolved", goods=ore(3)), {"t": 20_000}),
         ("begin", {"as": "reserve", "cash": [till(9)]}, {"lot": "reserve-1"}, {"t": 30_000}),
-        ("count", {"goods": ore(5, lot="job-1"), "cash": [{"lot": "reserve-1", "amount": "8"}]}, FOUNDRY, {"t": 40_000}), ("count", {"goods": ore(2, lot="order-1")}, FOUNDRY),
+        ("count", {"goods": ore(5, lot="job-1"), "cash": [{"lot": "reserve-1", "place": "treasury", "amount": "8"}]}, FOUNDRY, {"t": 40_000}), ("count", {"goods": ore(2, lot="order-1")}, FOUNDRY),
         ("count", {"goods": ore(None)}, FOUNDRY), ("count", {"goods": ore(4), "cash": [till(99_98)]}, FOUNDRY), ("count", {"cash": [{"lot": "reserve-1", "amount": "8"}]}),
         ("close", {"cash": [till()]}, {"lot": "reserve-1"}), ("count", {"cash": [{"lot": "reserve-1", "amount": "0"}]})],
     "a command that never happened gives everything back": [
         begin("order-1", "unresolved", goods=ore(2), cash=[till(5)]), ("close", {}, {"lot": "order-1"})],
     "each way to tell a gap": [
-        ("gap", {"how": "found", "goods": ore(2), "plant": [asset("hauler-2", item="hauler")], "cash": [till(5)]}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(12), "cash": [till(100_05)]}, FOUNDRY),
+        ("gap", {"how": "found", "goods": ore(2), "plant": [asset("hauler-2", item="hauler")], "cash": [till(5), till(7, "wallet:pilot-1")]}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(12), "cash": [till(100_05)]}, FOUNDRY),
         *[("gap", {"how": how, "plant": [asset("hauler-1")]}) for how in ("missing", "missing", "found", "missing")],
         ("gap", {"how": "given-up", "goods": ore(None), "cash": [till(None)]}, FOUNDRY), ("gap", {"how": "given-up", "plant": [asset("hauler-1")]})],
     "what an order misses is given up, first the goods and then the credits": [
@@ -501,25 +502,43 @@ SELDOM = {
         (*spend(60_00, *FEE), NOON), (*spend(50_00, *FEE), {"t": 20_000, "known": 80_000}), ("collect", {"from": [line("support", 30_00)], "to": [cash()]}, {}, {"t": 10_000, **LATER})],
     "a second payment of the moment came out of the same till": [
         (*spend(100_05, *FEE), NOON), ("spend", {"by": [cash(5, "wallet:pilot-1")], "into": FEE}, {}, {**NOON, "id": "other"}), (*spend(5, *FEE), {"corrects": "other", "revision": 2, **LATER})],
+    "goods turn up in the hold of a missing ship": [
+        ("gap", {"how": "missing", "plant": [asset("hauler-1")]}), ("gap", {"how": "found", "goods": ore(2, **SHIP)})],
+    "an order keeps goods of another station, and somebody counts them there": [
+        ("move", {"goods": ore(6), "from": FOUNDRY, "to": AURORA}), begin("order-1", "unresolved", goods=ore(4, **AURORA)), ("count", {"goods": ore(3, **{**ORDER, **AURORA})})],
+    "a gift from the insurer settles no claim": [
+        begin("claim-1", "claim", claimed="500"), ("collect", {"from": [line("support", 1_00)], "to": [cash()]}, {"lot": "claim-1"})],
+    "a debt without a lot was paid and never was one": [
+        ("spend", {"by": [line("payable", 5_00)], "into": FEE}, {"party": "yard"}, {"id": "owed"}), ("pay", {"from": [cash(5_00)], "to": [line("payable")]}, {"party": "yard"}),
+        ("void", {}, {}, {"corrects": "owed", "revision": 2, **LATER})],
     "too much was paid for a debt without a lot, and what is missing is given up": [
         ("spend", {"by": [line("payable", 5_00)], "into": FEE}, {"party": "yard"}), ("pay", {"from": [cash(7_00)], "to": [line("payable")]}, {"party": "yard"}),
         ("gap", {"how": "given-up", "cash": [{"amount": None}]}), ("spend", {"by": [line("payable", 1_00)], "into": FEE}, {"party": "yard"}, {"t": 5_000, **LATER})],
     "a gift does not fit while another one stands in its way": [
         contributed(HUGE), contributed(HUGE - 1), (*contributed(1), {"t": 5_000, "id": "more", "known": 80_000}), ("void", {}, {}, {"corrects": "more", "revision": 2, **LATER})],
-    "what was missing in an order and given up had been in a job": [
+    "what was missing in an order and given up had been on a trip": [
         (*begin("order-1", "reserve", goods=ore(4)), {"id": "order"}), ("gap", {"how": "missing", "goods": ore(3, **ORDER)}), ("gap", {"how": "given-up", "goods": ore(None, **ORDER)}),
-        (*begin("order-1", "job", goods=ore(4)), {"corrects": "order", "revision": 2, **LATER})],
+        (*begin("order-1", "run", goods=ore(4)), {"corrects": "order", "revision": 2, **LATER})],
     "two gaps of one moment are given up in the order in which they were told": [
         *[("gap", {"how": "missing", "goods": ore(units)}, FOUNDRY, NOON) for units in (2, 3)], ("gap", {"how": "given-up", "goods": ore(None)}, FOUNDRY, {"t": 60_000})],
-    "a debt to two parties falls due with one of them": [
-        bill("rent"), bill("rent", "bank"), ("amend", {"dueMs": "50000"}, {"lot": "rent", "party": "yard"})],
+    "a debt to two parties falls due, and one of them is paid": [
+        bill("rent"), bill("rent", "bank"), *[("amend", {"dueMs": "50000"}, {"lot": "rent", "party": party}) for party in ("yard", "bank")],
+        ("pay", {"from": [cash(5_00)], "to": [line("payable", lot="rent")]}, {"party": "yard"})],
+    "a contract keeps its date, and a cost the name of its bill, after they are paid": [
+        begin("contract-1", "contract", dueMs="50000"), *[("spend", {"by": [line("payable", 5_00)], "into": FEE}, {"lot": name, "party": "yard"}) for name in ("contract-1", "rent")],
+        *[("pay", {"from": [cash(5_00)], "to": [line("payable", lot=name)]}, {"party": "yard"}) for name in ("contract-1", "rent")]],
+    "a job was under way when the books began": [
+        (*begin("job-1", "job"), {"t": 0}), ("open", {"into": [into("job-1", "fee", 5_00)]}, {}, {"t": 0})],
+    "fuel comes off the shelf for a trip that carries ore, a ship and an open command": [
+        ("open", {"goods": [good("fuel", 9, 9_00)]}, FOUNDRY), begin("trip-1", "run", goods=ore(4)), begin("order-1", "unresolved", goods=ore(3)),
+        *[("use", {"goods": [good("fuel", 2)], "into": FEE}, {**FOUNDRY, "lot": name}) for name in ("trip-1", "order-1", "hauler-1")]],
     "a licence that runs longer passes evenly until its new end": [
         RIGHT, *[("amend", {word: str(now)}, {"lot": "licence-1"}, {"t": time}) for word, now, time in (("dueMs", 50_000, 12_000), ("committed", 5, 14_000))],
         ("spend", {"by": [line("right", lot="licence-1")], "into": FEE}, {}, {"t": 30_000})],
     "fuel without a price leaves what the trip brings without one": [
         ("open", {"goods": [good("fuel", 4)]}, FOUNDRY), TRIP, ("use", {"goods": [good("fuel", 3)], "into": [into("trip-1", "fuel")]}, FOUNDRY),
         ("yield", {"goods": ore(7), "to": AURORA, "final": True}, {"lot": "trip-1"})],
-    "a trip that cost nothing brings nothing": [TRIP, ("yield", {"final": True}, {"lot": "trip-1"})],
+    "a trip that cost nothing brings nothing, and nothing is left in it": [TRIP, ("yield", {"final": True}, {"lot": "trip-1"}), ("count", {"goods": ore(0, lot="trip-1")})],
     "a trip says of each good where it lands": [
         TRIP, spend(5, into("trip-1")), ("yield", {"goods": [*ore(2, **AURORA), *ore(3, **SHIP)], "final": True}, {"lot": "trip-1"})],
     "what a building site leaves over lies where it stands": [
@@ -534,7 +553,13 @@ SELDOM = {
     "plates share by units what the ore beside them did not cost": [
         ("buy", {"goods": [*ore(5, amount=10_00), good("plate", 1), good("plate", 3, **AURORA)], "by": [cash(18_00)]}, FOUNDRY)],
     "a refund goes into the till that paid, and ore is swapped for ore": [
-        ("spend", {"by": [cash(100)], "back": [cash(10)], "into": FEE}), ("buy", {"goods": ore(5), "give": ore(4)}, FOUNDRY)],
+        ("spend", {"by": [cash(100)], "back": [cash(10)], "into": FEE}), ("buy", {"goods": ore(5), "by": [cash(100)], "back": [cash(10, "wallet:pilot-1")]}, FOUNDRY),
+        ("buy", {"goods": ore(5), "give": ore(4)}, FOUNDRY)],
+    "ore pays for a part of the plates, and credits for the rest": [("buy", {"goods": [good("plate", 2, 20_00)], "give": ore(4), "by": [cash()]}, FOUNDRY)],
+    "a sale under a contract lowers what it promised": [
+        begin("contract-1", "contract", promised="900"), ("sell", {"goods": ore(2, amount=5_00, **FOUNDRY), "by": [cash()]}, {"lot": "contract-1", **VEGA})],
+    "a ship with a module flies to another station and is sold for less than it cost": [
+        ("move", {"goods": ore(2), "from": FOUNDRY, "to": SHIP}), ("move", {"plant": [asset("hauler-1")], "to": AURORA}), ("sell", {"plant": [asset("hauler-1", 60_00)], "by": [cash()]}, VEGA)],
 }
 
 

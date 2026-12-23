@@ -586,6 +586,7 @@ The program stops at the first event that it cannot book and says which one and 
 | `Place moon is not in the policy` | A typing error would open a second shelf. The same for a purpose |
 | `trip-9 has not begun` | Something goes into or out of a lot that nobody began. The same after its end |
 | `hauler-9 is no ship or machine of these books. The lot of a time line is the ship` | Hours need a ship that the books know |
+| `Say where the ore is. job-1 holds some too` | The event is about `job-1`, and nobody says whether this ore lies in it or on the shelf |
 | `trip-1 has collected cost. Say in into where it goes` | A lot cannot end while it holds a cost, goods or credits |
 | `The books work out this cost. Leave the amount out` | An `amount` on goods that you use, move or make |
 | `Say in weight how to share 4000` | Different things for one amount |

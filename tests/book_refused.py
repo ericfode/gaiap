@@ -131,6 +131,7 @@ EVENTS = [
     ("e2: Neither side says how much", ("spend", {"by": [cash()], "into": FEE})),
     ("e2: Neither side says how much", ("spend", {"by": [line("payable", lot="rent"), cash()], "into": FEE})),
     ("e3: Neither side says how much", begin("licence-1", "right", cash=[till(5)]), ("spend", {"by": [line("right", lot="licence-1")], "into": FEE})),
+    *[("e3: Neither side says how much", RIGHT, ("spend", {"by": by, "into": FEE}, {"lot": "licence-1"}, {"t": 15_000})) for by in ([cash()], [line("right"), cash()])],
     ("e2: One side comes to 4000, the other to 4200", ("spend", {"by": [cash(4200)], "into": [line("fee", 4000)]})),
     ("e2: One side comes to 0, the other to 5", ("buy", {"goods": ore(amount=5)}, FOUNDRY)),
     *[("e3: One side comes to 5, the other to 0", TRIP, (kind, {**data, "into": [line("waste", 5)]}, {"lot": "trip-1"})) for kind, data in (("yield", {"final": True}), ("close", {}))],
@@ -153,7 +154,9 @@ EVENTS = [
     ("e3: ask-1 collects no cost", OFFER, spend(5, into("ask-1"))),
     ("e4: trip-1 collected cost of no stated kind. Say in into where it goes", TRIP, spend(5, into("trip-1")), ("close", {"into": [line("kind")]}, {"lot": "trip-1"})),
     ("e2: Only a claim or a debt falls due", ("collect", {"from": [line("support", 5, lot="gift", dueMs="50000")], "to": [cash()]})),
-    ("e3: Say in from whether the ore comes out of job-1", JOB, ("use", {"goods": ore(), "into": FUEL}, {**FOUNDRY, "lot": "job-1"})),
+    *[("e3: Say where the ore is. job-1 holds some too", JOB, (kind, data, {**FOUNDRY, "lot": "job-1"})) for kind, data in (
+        ("use", {"goods": ore(), "into": FUEL}), ("move", {"goods": ore(), "to": AURORA}), ("lose", {"cause": "raid", "goods": ore()}), ("impair", {"goods": ore(amount=5)}),
+        ("count", {"goods": ore(4)}), ("gap", {"how": "missing", "goods": ore()}), ("gap", {"how": "given-up", "goods": ore(None)}))],
     ("e2: Name the ore you give once", ("buy", {"goods": [good("plate", 1)], "give": ore() * 2}, FOUNDRY)),
     ("e2: More comes back than was given. Tell it as a sale and a purchase", ("buy", {"goods": [good("plate", 1)], "give": ore(), "back": [cash(101)]}, FOUNDRY)),
     ("e2: Charges need the goods they were paid for", ("buy", {"charges": [line("fee", 5)], "by": [cash(5)]}, FOUNDRY)),
