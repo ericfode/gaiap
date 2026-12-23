@@ -426,7 +426,8 @@ class Aboard(unittest.TestCase):
     def test_a_hold_counts_where_the_ship_lies_and_its_deals_where_they_were_made(self):
         hold, trade = {"place": "hold:hauler-1"}, {"purpose": "trade", "actor": "pilot-1"}
         events = [
-            event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": [good("water", 3, 30 * CR, place="store:aurora")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+            event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": [good("water", 3, 30 * CR, place="store:aurora"), good("scanner", 1, 20 * CR, place="foundry")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+            event("fit", 1, "move", {"goods": [good("scanner", 1)], "from": {"place": "foundry"}, "to": {"lot": pilot.SHIP}}), event("look", 1, "count", {"goods": [good(item, 1, lot=pilot.SHIP) for item in ("hauler", "scanner")]}),
             event("buy", 2, "buy", {"by": [cash(100 * CR)], "goods": [good("water", 10, **hold)]}, place="borealis", party="vega", **trade),
             event("sale", 9, "sell", {"goods": [good("water", 4, **hold)], "by": [cash(60 * CR)]}, place="aurora", party="kestrel", **trade),
             event("tidy", 20, "move", {"goods": [good("water", 2, place="store:aurora")], "to": {"place": "aurora"}}, place="aurora", **trade),
@@ -439,7 +440,7 @@ class Aboard(unittest.TestCase):
         self.assertEqual({line["place"]: [line[name] for name in ("units", "cost", "gets", "brings", "from", "lastsMs", "usedBy")] for line in own["stock"]["rows"]},
                          {"foundry": ["5", "5000", None, None, [], str(210 * HOUR), "trade"], "aurora": ["3", "3000", None, "3600", ["sold"], None, None]})
         self.assertEqual([[lever[name] for name in ("name", "adds", "units")] for lever in own["levers"]["rows"]], [["make water borealis", "9000", "10"], ["sell water aurora", "3600", "3"]])
-        self.assertEqual([line["says"] for line in own["ask"]["rows"]], ["Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.",
+        self.assertEqual([line["says"] for line in own["ask"]["rows"]], ["Nobody counted hauler-1 at Foundry. The books say 720.00.", "Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.",
                          "1 water worth 10.00 is missing in the hold of hauler-1, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?"])
 
 
