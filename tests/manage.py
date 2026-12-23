@@ -29,7 +29,7 @@ HOME = tempfile.TemporaryDirectory()
 DESK = Desk(sys.argv.pop(1), HOME.name)
 run, told, booked, page, brief = DESK.run, DESK.told, DESK.booked, DESK.page, DESK.brief
 CR, DAY, WEEKS = 100, 24 * HOUR, (1, 2, 3, 4)
-NEVER = r"null|None|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted (?:[^.]* )?([\w-]+),[^.]* \2(?![\w-])"
+NEVER = r"null|None (?!of)|[Oo]nly 0\.00|say 0\.00|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted (?:[^.]* )?([\w-]+),[^.]* \2(?![\w-])"
 
 PLATES = """
 received      1200   2400   2400   2400
@@ -453,9 +453,10 @@ class Pages(unittest.TestCase):
         folder = Path(tempfile.mkdtemp(dir=HOME.name))
         subprocess.run([sys.executable, EXAMPLES / "wheel" / "make.py", folder], check=True)
         cls.books |= {path.stem: (path, loaded(path.with_suffix(".policy.json"))) for path in sorted(folder.glob("*.ndjson"))}
-        events, policy = cls.books["loan"]
-        start, end = (int(policy["period"][name]) - 2 * 7 * DAY for name in ("fromMs", "toMs"))
-        cls.books["loan-2"] = (events, {**policy, "period": {"fromMs": str(start), "toMs": str(end), "knownByMs": policy["period"]["knownByMs"]}})
+        for story in ("loan", "old-stock"):
+            events, policy = cls.books[story]
+            start, end = (int(policy["period"][name]) - 2 * 7 * DAY for name in ("fromMs", "toMs"))
+            cls.books[f"{story}-2"] = (events, {**policy, "period": {"fromMs": str(start), "toMs": str(end), "knownByMs": policy["period"]["knownByMs"]}})
 
     def test_every_page_adds_up_and_fits(self):
         for name, (events, policy) in self.books.items():
@@ -520,7 +521,7 @@ class Pages(unittest.TestCase):
 class Factions(unittest.TestCase):
     def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
         noticed = dict.fromkeys(("cost", "books", "lost", "craft"), 0)
-        for seed in (*range(120), 6412, 25786, 47897):
+        for seed in (*range(120), 6412, 25786, 31156):
             with self.subTest(seed=seed):
                 world = World(seed)
                 own = page(booked(f"random/{seed}", world.events, world.policy()))

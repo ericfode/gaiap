@@ -70,7 +70,7 @@ fn says(facts: &Facts, row: &Question, known: &dyn Fn(&str) -> String) -> String
     match row.kind {
         "found" => format!("{what} {are} {place} that nobody booked{seen}. {last}. Who brought {}?", if are == "is" { "it" } else { "them" }),
         "missing" => format!("{what} {are} missing {place}{seen}. {last}. Who took {}, or which record is missing?", if are == "is" { "it" } else { "them" }),
-        "uncounted" => format!("Nobody counted {} {place}. The books say {worth}.", few(facts, &row.names)),
+        "uncounted" => format!("Nobody counted {} {place}. The books {}.", few(facts, &row.names), if row.worth == Some(0) { "show no cost".to_string() } else { format!("say {worth}") }),
         "unpriced" => format!("Nobody knows what {} cost. Give an estimate and the reason.", goods()),
         "late" => format!("{} owes {what}{due}. Ask for it, or agree on a new day.", capital(&who(row.party))),
         "overdue" => format!("You owe {} {what}{due}. Settle it, or agree on a new day.", who(row.party)),

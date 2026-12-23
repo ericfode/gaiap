@@ -97,7 +97,7 @@ MUTANTS = (
     ("the plan uses a bid twice", "plan", "*free -= count;", "*free -= count / u64::MAX;"),
     ("the plan moves ships before it stops their job", "plan", "if row.buys() == 0 && ready {", "if row.buys() == 0 {"),
     ("the plan stops a job only when that is its turn", "plan", "after.contains(&rows[**other].name)", "after.contains(&rows[**other].says)"),
-    ("the plan takes the levers as they come", "plan", "if gain(&found) > gain(&plan) {", "if plan.is_empty() {"),
+    ("the plan takes the levers as they come", "plan", "if gain(&found) > gain(&plan) {", "if plan.is_empty() && gain(&found) > 0 {"),
     ("the plan does not ask what a credit brings", "plan", "by(&|row| row.first.max(1))", "by(&|_| 1)"),
     ("nobody tries again from the best plan", "plan", "next = led(&best);", "next = led(&best[..0]);"),
     ("two levers do not know that they want the same", "plan", "filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128)", "filter(|(key, row)| row.0 > room.get(*key).copied().unwrap_or(0) as u128 * 4)"),
@@ -136,14 +136,13 @@ MUTANTS = (
     ("the shelf that lasts longest stands first", "idle", "(row.0, row.1)", "(row.0, -row.1)"),
     ("the stock to keep in a store is not in the station", "dock", "home(&mut row.place); *keep", "*keep"),
     ("a way out of a store leads nowhere", "dock", "{ home(&mut goods.place); }", "{ let _ = goods; }"),
+    ("goods that cost nothing are not there", "ask", "if row.worth == Some(0) {", "if row.worth == None {"),
+    ("what nobody counted is told as only 0.00", "brief", 'if row.counted == 0 { "none".to_string() }', 'if row.counted < 0 { "none".to_string() }'),
     ("a turn of 210 minutes is 4 hours", "brief", 'A turn is {}.", exact(', 'A turn is {}.", long('),
     ("a line runs over the edge", "brief", ">= WIDTH { self.lines.push", ">= WIDTH + 20 { self.lines.push"),
     ("a loss is what was earned", "brief", 'result if result < 0 => format!("{} lost {time}.", size(result))', 'result if result < 0 => format!("{} earned {time}.", size(result))'),
 )
-
-
-def run(folder, *words):
-    return subprocess.run(words, cwd=folder, text=True, capture_output=True)
+run = lambda folder, *words: subprocess.run(words, cwd=folder, text=True, capture_output=True)
 
 
 def refused(folder, program, before, name, module, old, new):
