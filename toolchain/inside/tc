@@ -3,5 +3,5 @@ set -euo pipefail
 project=$(git rev-parse --show-toplevel)
 home=$project/build/inside
 mkdir -p "$home"
-case $1 in build | verdict) set -- "$@" --output "$home/gaiap";; esac
+case $1 in build | verdict) set -- "$@" --output "$home/proven";; esac
 exec python3 -I "$project/toolchain/build.py" "$GAIAP_COMPILER" --project "$project" --cache "$GAIAP_PROOFS" --trials "$home/trials" "$@"

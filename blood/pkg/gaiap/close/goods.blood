@@ -3,45 +3,71 @@ namespace gaiap.close
 pub struct Goods { pub piles: Vec<Pile>, pub costs: Vec<i64>, of: Vec<Option<u64>> }
 
 pub struct Pile {
-    pub item: gaiap.ledger.Sym,
-    pub place: gaiap.ledger.Sym,
+    pub item: gaiap.Sym,
+    pub place: gaiap.Sym,
     pub opening: i64 = 0,
     pub moved: i64 = 0,
     pub closing: i64 = 0,
     pub unpriced: i64 = 0,
     pub cost: Cost = Cost {},
     known: i64 = 0,
-    ways: std.BTreeMap<u64, i64> = std.BTreeMap.new(),
-    states: std.BTreeMap<u64, i64> = std.BTreeMap.new(),
+    shifted: i64 = 0,
+    ways: std.BTreeMap<gaiap.ledger.Code, i64> = std.BTreeMap.new(),
+    states: std.BTreeMap<gaiap.ledger.Code, i64> = std.BTreeMap.new(),
     trail: Trail = Trail {},
 }
 
-@derive(Copy)
-pub struct Cost { pub opening: i64 = 0, pub added: i64 = 0, pub released: i64 = 0, pub moved: i64 = 0, pub closing: i64 = 0 }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Resource {
+    @gaiap.wire.Write(omit: true) pub item: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym,
+    pub opening: i64,
+    @gaiap.wire.Write(key: "in") pub into: Map<gaiap.ledger.Line, i64>,
+    pub out: Map<gaiap.ledger.Line, i64>,
+    pub moved: i64,
+    pub closing: i64,
+    pub states: Map<gaiap.ledger.Line, i64>,
+    pub cost: Cost,
+    @gaiap.wire.Write(omit: true) pub unpriced: Option<i64>,
+    pub counted: Option<i64>,
+    pub counted_ms: Option<u64>,
+    pub prior: Option<Twice<Stood>>,
+    @gaiap.wire.Write(flat: true) pub backing: Backing,
+}
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Costs { pub cost: Cost }
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Cost {
+    pub opening: i64 = 0,
+    pub added: i64 = 0,
+    pub released: i64 = 0,
+    @gaiap.wire.Write(omit: true) pub moved: Option<i64> = .None,
+    pub closing: i64 = 0,
+}
 
 @derive(Copy)
 pub struct Average { pub cost: i64, pub units: i64 }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Spotted { item: gaiap.ledger.Sym, place: gaiap.ledger.Sym }
+struct Spotted { item: gaiap.Sym, place: gaiap.Sym }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Pool { used: bool, item: gaiap.ledger.Sym, place: gaiap.ledger.Sym, lot: gaiap.ledger.Sym }
+struct Pool { used: bool, item: gaiap.Sym, place: gaiap.Sym, lot: gaiap.Sym }
 
 struct Pooled { cost: i64 = 0, cells: Vec<u64> = [] }
 
-struct Stood { closing: Vec<i64>, cost: Vec<i64> }
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Stood { pub closing: i64 = 0, pub cost: i64 = 0 }
 
-pub fn worth(f: Frame, cell: u64) -> bool {
-    let line = f.line(cell)
-    line == "stock" || line == "plant"
-}
+pub fn worth(f: Frame, cell: u64) -> bool { f.line(cell) is .Stock | .Plant }
 
-priv fn held(f: Frame, cell: u64) -> bool { f.element(cell) == .Held && f.items[cell] }
+priv fn held(f: Frame, cell: u64) -> bool { f.element(cell) == .Held && f.unit(cell).is_item() }
 
-priv fn subject(f: Frame, cell: u64) -> Option<gaiap.ledger.Sym> {
+priv fn subject(f: Frame, cell: u64) -> Option<gaiap.Sym> {
     match f.element(cell) {
-        .Held | .In | .Out => .Some(f.parts[cell]),
+        .Held | .In | .Out => .Some(f.about(cell)),
         _ => if worth(f, cell) { .Some(f.at(cell).item) } else { .None },
     }
 }
@@ -87,78 +113,70 @@ priv fn Goods.shift(mut own: Goods, f: Frame, m: gaiap.ledger.Move) {
     let takes = worth(f, m.to.to_u64())
     let same = own.item_of(from) == own.item_of(to)
     if from is .Some(from) {
-        if !gives && !takes && f.items[m.from.to_u64()] && to is .Some(to) && from != to {
+        if !gives && !takes && f.unit(m.from.to_u64()).is_item() && to is .Some(to) && from != to {
             own.piles[from].moved -= m.amount
             own.piles[to].moved += m.amount
         }
         if gives {
-            if takes && same { own.piles[from].cost.moved -= m.amount } else { own.piles[from].cost.released += m.amount }
+            if takes && same { own.piles[from].shifted -= m.amount } else { own.piles[from].cost.released += m.amount }
         }
     }
     if takes && to is .Some(to) {
-        if gives && same { own.piles[to].cost.moved += m.amount } else { own.piles[to].cost.added += m.amount }
+        if gives && same { own.piles[to].shifted += m.amount } else { own.piles[to].cost.added += m.amount }
     }
 }
 
-priv fn Goods.item_of(own: Goods, of: Option<u64>) -> Option<gaiap.ledger.Sym> {
+priv fn Goods.item_of(own: Goods, of: Option<u64>) -> Option<gaiap.Sym> {
     let .Some(of) = of else { return .None }
     .Some(own.piles[of].item)
 }
 
-pub fn Goods.show(own: Goods, f: Frame, past: Option<Past>, counts: Counts) -> gaiap.wire.J {
-    let nothing = Stood { closing: [], cost: [] }
-    let then = if past is .Some(past) { own.stood(f, past.then) } else { nothing.clone() }
-    let last = if past is .Some(past) { own.stood(f, past.now) } else { nothing }
-    let rows: Vec<Weighed> = []
+pub fn Goods.resources(own: Goods, f: Frame, past: Option<Past>, counts: Counts) -> List<Resource, Costs> {
+    let priors = twice(past, { view => own.stood(f, view) })
+    let rows: Vec<Resource> = []
     for at in 0..own.piles.len() {
         let pile = own.piles[at]
-        let was = past.is_some() && (then.closing[at] != 0 || then.cost[at] != 0 || last.closing[at] != 0 || last.cost[at] != 0)
+        let prior: Option<Twice<Stood>> = if priors is .Some(priors) { .Some(Twice { then: priors.then[at], now: priors.now[at] }) } else { .None }
+        let was = if prior is .Some(prior) { !prior.then.is_quiet() || !prior.now.is_quiet() } else { false }
         if pile.is_quiet() && !was { continue }
-        let row = gaiap.wire.Row {}
-        row.given("item", f.text(pile.item))
-        row.given("place", f.text(pile.place))
-        pile.show(mut row)
-        let spot = counts.find(Shelf { item: .Some(pile.item), place: pile.place, lot: NONE })
-        if spot is .Some(spot) {
-            row.known("counted", counts.spots[spot].counted)
-            row.clock("countedMs", counts.spots[spot].last())
-        } else {
-            row.add("counted", .Null)
-            row.add("countedMs", .Null)
-        }
-        if past.is_some() {
-            let prior = gaiap.wire.Row {}
-            prior.add("then", then.show(at))
-            prior.add("now", last.show(at))
-            row.add("prior", prior.done())
-        } else {
-            row.add("prior", .Null)
-        }
-        pile.trail.show(f, mut row)
-        let major = pile.cost.opening.abs() + pile.cost.added.abs() + pile.cost.closing.abs()
-        rows.push(Weighed { major, minor: pile.closing.abs(), row: row.done() })
+        let spot = counts.find(Shelf { item: .Some(pile.item), place: pile.place, lot: gaiap.NONE })
+        rows.push(Resource {
+            item: pile.item,
+            place: pile.place,
+            opening: pile.opening,
+            into: pile.ways_of(.In),
+            out: pile.ways_of(.Out),
+            moved: pile.moved,
+            closing: pile.closing,
+            states: by_line(pile.states, .Held),
+            cost: Cost { moved: if pile.shifted != 0 { .Some(pile.shifted) } else { .None }, ..pile.cost },
+            unpriced: if pile.unpriced != 0 { .Some(pile.unpriced) } else { .None },
+            counted: spot.and_then({ move spot => counts.spots[spot].counted }),
+            counted_ms: spot.and_then({ move spot => counts.spots[spot].last() }),
+            prior,
+            backing: pile.trail.backing(f),
+        })
     }
-    heaviest(rows, f.rows, ["cost"])
+    List { rows }
 }
 
-priv fn Goods.stood(own: Goods, f: Frame, view: View) -> Stood {
-    let out = Stood { closing: Vec.filled(own.piles.len(), 0i64), cost: Vec.filled(own.piles.len(), 0i64) }
+pub fn Resource.weight(own: Resource) -> Weight { Weight { major: own.cost.opening.abs() + own.cost.added.abs() + own.cost.closing.abs(), minor: own.closing.abs() } }
+
+pub fn Resource.sums(own: Resource) -> Costs { Costs { cost: own.cost } }
+
+priv fn Goods.stood(own: Goods, f: Frame, view: View) -> Vec<Stood> {
+    let out = [Stood {} for _ in own.piles]
     for cell in 0..f.cells() {
         let .Some(of) = own.of[cell] else { continue }
-        if held(f, cell) { out.closing[of] += view.closing(cell) }
-        if worth(f, cell) { out.cost[of] += view.closing(cell) }
+        if held(f, cell) { out[of].closing += view.closing(cell) }
+        if worth(f, cell) { out[of].cost += view.closing(cell) }
     }
     out
 }
 
-priv fn Stood.show(own: Stood, at: u64) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.sum("closing", own.closing[at])
-    row.sum("cost", own.cost[at])
-    row.done()
-}
+priv fn Stood.is_quiet(own: Stood) -> bool { own.closing == 0 && own.cost == 0 }
 
-pub fn Goods.average(own: Goods, item: gaiap.ledger.Sym) -> Average {
+pub fn Goods.average(own: Goods, item: gaiap.Sym) -> Average {
     let out = Average { cost: 0, units: 0 }
     for pile in own.piles {
         if pile.item != item { continue }
@@ -169,8 +187,8 @@ pub fn Goods.average(own: Goods, item: gaiap.ledger.Sym) -> Average {
 }
 
 priv fn Pile.take(mut own: Pile, f: Frame, now: View, cell: u64) {
-    let class = f.j.classes[cell]
-    let priced = f.items[cell]
+    let code = f.code(cell)
+    let priced = f.unit(cell).is_item()
     let element = f.element(cell)
     let closing = now.closing(cell)
     let came = natural(element, now.turnover(cell))
@@ -185,46 +203,29 @@ priv fn Pile.take(mut own: Pile, f: Frame, now: View, cell: u64) {
         if priced {
             own.opening += now.opening[cell]
             own.closing += closing
-            own.states.insert(class, (own.states.get_cloned(class) ?? 0) + closing)
+            own.states.insert(code, (own.states.get_cloned(code) ?? 0) + closing)
         } else {
             own.unpriced += closing
         }
     } else if priced {
-        own.ways.insert(class, (own.ways.get_cloned(class) ?? 0) + came)
+        own.ways.insert(code, (own.ways.get_cloned(code) ?? 0) + came)
     }
-    if element == .In && f.code(cell) != "in:found" { known = came }
+    if element == .In && code != .InFound { known = came }
     own.known += if priced { known } else { -known }
 }
 
 priv fn Pile.is_quiet(own: Pile) -> bool {
     for way in own.ways.entries_cloned() { if way.1 != 0 { return false } }
     let cost = own.cost
-    own.opening == 0 && own.moved == 0 && own.closing == 0 && own.unpriced == 0 && cost.opening == 0 && cost.added == 0 && cost.released == 0 && cost.moved == 0 && cost.closing == 0
+    own.opening == 0 && own.moved == 0 && own.closing == 0 && own.unpriced == 0 && cost.opening == 0 && cost.added == 0 && cost.released == 0 && own.shifted == 0 && cost.closing == 0
 }
 
-priv fn Pile.show(own: Pile, mut row: gaiap.wire.Row) {
-    row.sum("opening", own.opening)
-    row.add("in", named(own.ways, .In))
-    row.add("out", named(own.ways, .Out))
-    row.sum("moved", own.moved)
-    row.sum("closing", own.closing)
-    row.add("states", named(own.states, .Held))
-    let cost = gaiap.wire.Row {}
-    cost.sum("opening", own.cost.opening)
-    cost.sum("added", own.cost.added)
-    cost.sum("released", own.cost.released)
-    if own.cost.moved != 0 { cost.sum("moved", own.cost.moved) }
-    cost.sum("closing", own.cost.closing)
-    row.add("cost", cost.done())
-    if own.unpriced != 0 { row.sum("unpriced", own.unpriced) }
-}
+priv fn Pile.ways_of(own: Pile, element: gaiap.ledger.Element) -> Map<gaiap.ledger.Line, i64> { by_line(own.ways, element) }
 
-priv fn named(sums: std.BTreeMap<u64, i64>, element: gaiap.ledger.Element) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    for (class, sum) in sums.entries_cloned() {
-        if sum != 0 && gaiap.ledger.CHART[class].element == element { row.sum(gaiap.ledger.CHART[class].line, sum) }
-    }
-    row.done()
+priv fn by_line(sums: std.BTreeMap<gaiap.ledger.Code, i64>, element: gaiap.ledger.Element) -> Map<gaiap.ledger.Line, i64> {
+    let out: Map<gaiap.ledger.Line, i64> = Map.new()
+    for (code, sum) in sums.entries_cloned() { if sum != 0 && code.element() == element { out.insert(code.line(), sum) } }
+    out
 }
 
 priv fn costs(f: Frame, now: View) -> Vec<i64> {
@@ -234,12 +235,12 @@ priv fn costs(f: Frame, now: View) -> Vec<i64> {
         if closing == 0 { continue }
         let at = f.at(cell)
         if worth(f, cell) {
-            let key = Pool { used: f.line(cell) == "plant", item: at.item, place: at.place, lot: at.lot }
+            let key = Pool { used: f.line(cell) == .Plant, item: at.item, place: at.place, lot: at.lot }
             let pool = pools.take_or(key, Pooled {})
             pool.cost += closing
             pools.insert(key, pool)
         } else if held(f, cell) && closing > 0 {
-            let key = Pool { used: f.line(cell) == "in-service", item: f.parts[cell], place: at.place, lot: at.lot }
+            let key = Pool { used: f.line(cell) == .InService, item: f.about(cell), place: at.place, lot: at.lot }
             let pool = pools.take_or(key, Pooled {})
             pool.cells.push(cell)
             pools.insert(key, pool)

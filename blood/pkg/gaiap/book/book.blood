@@ -3,16 +3,10 @@ namespace gaiap.book
 pub fn book(text: str, rules: str) -> gaiap.ledger.Journal fails { gaiap.Refused } { booked(text, gaiap.policy.read(rules)?)? }
 
 pub fn booked(text: str, policy: gaiap.policy.Policy) -> gaiap.ledger.Journal fails { gaiap.Refused } {
-    let desk = Desk.new(text, policy)?
-    let events = desk.events(text)?
-    for e in events {
-        sound(desk.j, e) catch { gaiap.Refused { why } => fail gaiap.refuse("${desk.j.text(e.id)}: $why") }
-    }
-    let group: Set<gaiap.ledger.Sym> = Set.new()
-    for party in policy.parties {
-        if policy.inside(party.id) { group.insert(desk.j.names.intern(party.id)) }
-    }
-    let j = fold(Books.new(desk.j, group), events)?
+    let names = gaiap.Names.new()
+    let events = events(text, policy, mut names)?
+    let group = [names.intern(party.id) for party in policy.parties if policy.inside(party.id)]
+    let j = fold(Books.new(gaiap.ledger.Journal.new(events[0].head.entity, events[0].head.source, events[0].head.epoch, names), gaiap.together(group)), events)?
     gaiap.require(!j.entries.is_empty(), "These events change nothing")?
     gaiap.ledger.links(j)?
     j
@@ -28,7 +22,7 @@ pub fn later(prior: gaiap.ledger.Journal, now: gaiap.ledger.Journal) -> std.byte
         let entry = now.entries[at]
         let fresh = (entry.admitted ?? 0) > known
         let line = std.bytes.Bytes.new()
-        gaiap.ledger.write_entry(mut line, now, entry)
+        now.push_entry(entry, mut line)
         if !fresh {
             if at < prior.entries.len() && lines_up(prior, at, line) { continue }
             fail gaiap.refuse("The prior journal covers $known but tells another story at ${now.text(entry.id)}")
@@ -43,7 +37,7 @@ pub fn later(prior: gaiap.ledger.Journal, now: gaiap.ledger.Journal) -> std.byte
 
 priv fn lines_up(prior: gaiap.ledger.Journal, at: u64, line: std.bytes.Bytes) -> bool {
     let old = std.bytes.Bytes.new()
-    gaiap.ledger.write_entry(mut old, prior, prior.entries[at])
+    prior.push_entry(prior.entries[at], mut old)
     old.view_of() == line.view_of()
 }
 

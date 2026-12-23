@@ -1,22 +1,42 @@
 namespace gaiap.close
 
-pub const ACTS: [str; 5] = ["working", "travelling", "waiting", "idle", "offline"]
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Shift {
+    @gaiap.wire.Write(omit: true) pub ship: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub kind: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym,
+    pub pilots: Vec<gaiap.Sym>,
+    @gaiap.wire.Write(flat: true) pub spent: Spent,
+    @gaiap.wire.Write(omit: true) pub last_ms: Option<u64>,
+    @gaiap.wire.Write(flat: true) pub backing: Backing,
+}
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Spent {
+    @gaiap.wire.Write(flat: true) pub acts: Acts,
+    pub recorded: i64,
+    @gaiap.wire.Write(omit: true) pub owned: Option<i64>,
+    @gaiap.wire.Write(omit: true) pub not_recorded: Option<i64>,
+}
+
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Acts { pub working: i64 = 0, pub travelling: i64 = 0, pub waiting: i64 = 0, pub idle: i64 = 0, pub offline: i64 = 0 }
 
 pub struct Hours {
-    pub ship: gaiap.ledger.Sym = NONE,
-    pub kind: gaiap.ledger.Sym = NONE,
-    pub place: gaiap.ledger.Sym = NONE,
-    pub pilots: std.BTreeSet<gaiap.ledger.Sym> = std.BTreeSet.new(),
+    pub ship: gaiap.Sym = gaiap.NONE,
+    pub kind: gaiap.Sym = gaiap.NONE,
+    pub place: gaiap.Sym = gaiap.NONE,
+    pub pilots: std.BTreeSet<gaiap.Sym> = std.BTreeSet.new(),
     pub owned: i64 = 0,
-    pub acts: Vec<i64> = [0, 0, 0, 0, 0],
+    pub acts: Acts = Acts {},
     pub last: Option<u64> = .None,
-    pub actor: gaiap.ledger.Sym = NONE,
+    pub actor: gaiap.Sym = gaiap.NONE,
     pub here: bool = false,
     pub cost: i64 = 0,
     trail: Trail = Trail {},
 }
 
-struct Ships { rows: Vec<Hours>, index: Map<gaiap.ledger.Sym, u64> }
+struct Ships { rows: Vec<Hours>, index: Map<gaiap.Sym, u64> }
 
 pub fn hours(f: Frame, now: View, costs: [i64]) -> Vec<Hours> fails { gaiap.Refused } {
     let ships = ships(f, now, costs)?
@@ -25,13 +45,14 @@ pub fn hours(f: Frame, now: View, costs: [i64]) -> Vec<Hours> fails { gaiap.Refu
         if !now.during(at) { continue }
         for end in f.ends(at) {
             if f.element(end.cell) != .Time { continue }
-            let .Some(act) = act(f.line(end.cell)) else { continue }
+            let line = f.line(end.cell)
+            if line == .Available { continue }
             let pilot = f.at(end.cell).actor
             if ships.index.lookup(f.at(end.cell).lot) is .Some(ship) {
-                ships.rows[ship].work(at, act, end.delta, pilot, f.refs)
+                ships.rows[ship].work(at, line, end.delta, pilot, f.refs)
             } else {
                 let own = others.row(pilot, Hours {})
-                others.rows[own].work(at, act, end.delta, pilot, f.refs)
+                others.rows[own].work(at, line, end.delta, pilot, f.refs)
             }
         }
     }
@@ -44,12 +65,7 @@ pub fn hours(f: Frame, now: View, costs: [i64]) -> Vec<Hours> fails { gaiap.Refu
     out
 }
 
-priv fn act(line: str) -> Option<u64> {
-    for at in 0..ACTS.len() { if ACTS[at] == line { return .Some(at) } }
-    .None
-}
-
-priv fn Ships.row(mut own: Ships, name: gaiap.ledger.Sym, move fresh: Hours) -> u64 {
+priv fn Ships.row(mut own: Ships, name: gaiap.Sym, move fresh: Hours) -> u64 {
     if own.index.lookup(name) is .Some(at) { return at }
     own.index.insert(name, own.rows.len())
     own.rows.push(fresh)
@@ -58,8 +74,8 @@ priv fn Ships.row(mut own: Ships, name: gaiap.ledger.Sym, move fresh: Hours) -> 
 
 priv fn ships(f: Frame, now: View, costs: [i64]) -> Ships fails { gaiap.Refused } {
     let own = Ships { rows: [], index: Map.new() }
-    let flown: Set<gaiap.ledger.Sym> = Set.new()
-    let served: Vec<bool> = [serves(f, cell) && f.items[cell] for cell in 0..f.cells()]
+    let flown: Set<gaiap.Sym> = Set.new()
+    let served: Vec<bool> = [serves(f, cell) && f.unit(cell).is_item() for cell in 0..f.cells()]
     for at in 0..f.len() {
         if !now.visible(at) { continue }
         let time = f.entry(at).effective
@@ -68,7 +84,7 @@ priv fn ships(f: Frame, now: View, costs: [i64]) -> Ships fails { gaiap.Refused 
             let lot = f.at(end.cell).lot
             if f.element(end.cell) == .Time { let _ = flown.insert(lot) }
             if served[end.cell] {
-                let kind = f.parts[end.cell]
+                let kind = f.about(end.cell)
                 let ship = own.row(lot, Hours { ship: lot, kind })
                 if own.rows[ship].kind == kind { own.rows[ship].stand(f, f.at(end.cell).place, end.delta, left.to_i64())? }
             }
@@ -81,7 +97,7 @@ priv fn ships(f: Frame, now: View, costs: [i64]) -> Ships fails { gaiap.Refused 
         if !serves(f, cell) { continue }
         if own.index.lookup(f.at(cell).lot) is .Some(ship) { own.rows[ship].cost += costs[cell] }
     }
-    let kinds: Set<gaiap.ledger.Sym> = Set.new()
+    let kinds: Set<gaiap.Sym> = Set.new()
     for ship in own.rows { if flown.contains(ship.ship) { let _ = kinds.insert(ship.kind) } }
     let out = Ships { rows: [], index: Map.new() }
     for ship in move own.rows { 
@@ -92,25 +108,27 @@ priv fn ships(f: Frame, now: View, costs: [i64]) -> Ships fails { gaiap.Refused 
     out
 }
 
-pub fn hour_rows(f: Frame, hours: [Hours]) -> gaiap.wire.J {
-    let rows: Vec<Weighed> = []
-    for own in hours { rows.push(Weighed { major: own.recorded().abs(), row: own.show(f) }) }
-    heaviest(rows, f.rows, ["working", "travelling", "waiting", "idle", "offline", "recorded", "owned", "notRecorded"])
-}
+pub fn shifts(f: Frame, hours: [Hours]) -> List<Shift, Spent> { List { rows: [own.shift(f) for own in hours] } }
 
-pub fn Hours.recorded(own: Hours) -> i64 {
-    let sum: i64 = 0
-    for act in own.acts { sum += act }
-    sum
-}
+pub fn Hours.recorded(own: Hours) -> i64 { own.acts.all() }
 
-priv fn Hours.work(mut own: Hours, at: u64, act: u64, delta: i64, pilot: gaiap.ledger.Sym, refs: u64) {
+pub fn Acts.all(own: Acts) -> i64 { own.working + own.travelling + own.waiting + own.idle + own.offline }
+
+pub fn Shift.weight(own: Shift) -> Weight { Weight { major: own.spent.recorded.abs() } }
+
+priv fn Hours.work(mut own: Hours, at: u64, line: gaiap.ledger.Line, delta: i64, pilot: gaiap.Sym, refs: u64) {
     if !pilot.is_none() { let _ = own.pilots.insert(pilot) }
-    own.acts[act] += delta
+    match line {
+        .Working => own.acts.working += delta,
+        .Travelling => own.acts.travelling += delta,
+        .Waiting => own.acts.waiting += delta,
+        .Idle => own.acts.idle += delta,
+        _ => own.acts.offline += delta,
+    }
     own.trail.add(at, delta, refs)
 }
 
-priv fn Hours.stand(mut own: Hours, f: Frame, place: gaiap.ledger.Sym, delta: i64, left: i64) fails { gaiap.Refused } {
+priv fn Hours.stand(mut own: Hours, f: Frame, place: gaiap.Sym, delta: i64, left: i64) fails { gaiap.Refused } {
     let .Some(time) = (try std.i64.checked_mul(delta, left)).ok() else { fail own.endless(f) }
     let .Some(owned) = (try std.i64.checked_add(own.owned, time)).ok() else { fail own.endless(f) }
     own.owned = owned
@@ -120,19 +138,16 @@ priv fn Hours.stand(mut own: Hours, f: Frame, place: gaiap.ledger.Sym, delta: i6
 
 priv fn Hours.endless(own: Hours, f: Frame) -> gaiap.Refused { gaiap.refuse("The hours of ${f.text(own.ship)} are too large a number") }
 
-priv fn Hours.show(own: Hours, f: Frame) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.given("ship", f.text(own.ship))
-    row.given("kind", f.text(own.kind))
-    row.given("place", f.text(own.place))
-    row.add("pilots", f.list(own.pilots.to_vec_cloned()))
-    for act in 0..ACTS.len() { row.sum(ACTS[act], own.acts[act]) }
-    row.sum("recorded", own.recorded())
-    if !own.ship.is_none() {
-        row.sum("owned", own.owned)
-        row.sum("notRecorded", own.owned - own.recorded())
-        row.clock("lastMs", own.last)
+priv fn Hours.shift(own: Hours, f: Frame) -> Shift {
+    let recorded = own.recorded()
+    let owned: Option<i64> = if own.ship.is_none() { .None } else { .Some(own.owned) }
+    Shift {
+        ship: own.ship,
+        kind: own.kind,
+        place: own.place,
+        pilots: own.pilots.to_vec_cloned(),
+        spent: Spent { acts: own.acts, recorded, owned, not_recorded: owned.map({ move owned => owned - recorded }) },
+        last_ms: if own.ship.is_none() { .None } else { own.last },
+        backing: own.trail.backing(f),
     }
-    own.trail.show(f, mut row)
-    row.done()
 }

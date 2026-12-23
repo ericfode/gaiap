@@ -1,0 +1,154 @@
+namespace gaiap.ledger
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-ledger/2", checked: true)
+pub struct Entry.Written {
+    pub entity: str,
+    pub source: str,
+    pub epoch: str,
+    pub id: gaiap.Sym,
+    pub kind: gaiap.Sym,
+    @gaiap.wire.Write(key: "effectiveMs") pub effective: Option<u64>,
+    @gaiap.wire.Write(key: "observedMs") pub observed: Option<u64>,
+    @gaiap.wire.Write(key: "admittedMs") pub admitted: Option<u64>,
+    pub revision: gaiap.wire.Number,
+    @gaiap.wire.Write(lenient: true) pub corrects: Option<gaiap.Sym>,
+    pub evidence: Vec<gaiap.Sym>,
+    @gaiap.wire.Write(lenient: true) pub at: Dims = NOWHERE,
+    pub moves: Vec<Move.Written>,
+}
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
+pub struct Move.Written {
+    pub unit: Unit,
+    pub amount: i64,
+    pub from: End,
+    pub to: End,
+    pub basis: Basis,
+    @gaiap.wire.Write(lenient: true) pub clears: Option<gaiap.Sym>,
+}
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct End { pub account: Account, @gaiap.wire.Write(flat: true) pub at: Dims.Patch }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Dims.Patch {
+    @gaiap.wire.Write(omit: true) pub place: std.FieldPatch<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub item: std.FieldPatch<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub lot: std.FieldPatch<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub purpose: std.FieldPatch<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub actor: std.FieldPatch<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) pub party: std.FieldPatch<gaiap.Sym>,
+}
+
+impl gaiap.wire.Sound for Entry.Written {
+    fn sound(own: Entry.Written) fails { gaiap.Refused } {
+        gaiap.require(before(own.effective, own.observed) && before(own.observed, own.admitted) && before(own.effective, own.admitted), "Impossible clocks")?
+        gaiap.require((own.revision.value == 1) == own.corrects.is_none(), "Invalid revision link")?
+        distinct(own.evidence)?
+    }
+}
+
+pub fn distinct(evidence: [gaiap.Sym]) fails { gaiap.Refused } {
+    for at in 1..evidence.len() { gaiap.require(!evidence[..at].any({ old => old == evidence[at] }), "Repeated evidence reference")? }
+}
+
+pub fn before(a: Option<u64>, b: Option<u64>) -> bool {
+    let .Some(x) = a else { return true }
+    let .Some(y) = b else { return true }
+    x <= y
+}
+
+pub fn Journal.told(own: Journal, entry: Entry) -> Entry.Written {
+    Entry.Written {
+        entity: own.entity.clone(),
+        source: own.source.clone(),
+        epoch: own.epoch.clone(),
+        id: entry.id,
+        kind: entry.kind,
+        effective: entry.effective,
+        observed: entry.observed,
+        admitted: entry.admitted,
+        revision: gaiap.wire.Number { value: entry.revision },
+        corrects: named(entry.corrects),
+        evidence: entry.evidence.clone(),
+        at: entry.at,
+        moves: [own.told_move(m, entry.at) for m in entry.moves],
+    }
+}
+
+priv fn named(sym: gaiap.Sym) -> Option<gaiap.Sym> { if sym.is_none() { .None } else { .Some(sym) } }
+
+priv fn Journal.told_move(own: Journal, m: Move, base: Dims) -> Move.Written {
+    Move.Written { unit: own.cell_at(m.from).unit, amount: m.amount, from: own.told_end(m.from, base), to: own.told_end(m.to, base), basis: m.basis, clears: named(m.clears) }
+}
+
+priv fn Journal.told_end(own: Journal, cell: u32, base: Dims) -> End {
+    let whole = own.cell_at(cell)
+    End { account: whole.account, at: whole.at.patch(base.only(whole.account.code.takes())) }
+}
+
+priv fn Dims.patch(own: Dims, base: Dims) -> Dims.Patch {
+    Dims.Patch {
+        place: changed(own.place, base.place),
+        item: changed(own.item, base.item),
+        lot: changed(own.lot, base.lot),
+        purpose: changed(own.purpose, base.purpose),
+        actor: changed(own.actor, base.actor),
+        party: changed(own.party, base.party),
+    }
+}
+
+priv fn changed(now: gaiap.Sym, base: gaiap.Sym) -> std.FieldPatch<gaiap.Sym> { if now == base { .Unchanged } else if now.is_none() { .Clear } else { .Set(now) } }
+
+priv fn Dims.patched(own: Dims, patch: Dims.Patch) -> Dims {
+    Dims {
+        place: after_patch(own.place, patch.place),
+        item: after_patch(own.item, patch.item),
+        lot: after_patch(own.lot, patch.lot),
+        purpose: after_patch(own.purpose, patch.purpose),
+        actor: after_patch(own.actor, patch.actor),
+        party: after_patch(own.party, patch.party),
+    }
+}
+
+priv fn after_patch(base: gaiap.Sym, patch: std.FieldPatch<gaiap.Sym>) -> gaiap.Sym {
+    match patch {
+        .Unchanged => base,
+        .Clear => gaiap.NONE,
+        .Set(sym) => sym,
+    }
+}
+
+pub fn Journal.entry(mut own: Journal, told: Entry.Written) -> Entry fails { gaiap.Refused } {
+    let moves: Vec<Move> = Vec.with_capacity(told.moves.len())
+    for m in told.moves {
+        let from = own.cell(m.unit, m.from.account, told.at.patched(m.from.at))?
+        let to = own.cell(m.unit, m.to.account, told.at.patched(m.to.at))?
+        moves.push(Move { amount: m.amount, from, to, basis: m.basis, clears: m.clears ?? gaiap.NONE })
+    }
+    Entry {
+        id: told.id,
+        kind: told.kind,
+        effective: told.effective,
+        observed: told.observed,
+        admitted: told.admitted,
+        revision: told.revision.value,
+        corrects: told.corrects ?? gaiap.NONE,
+        evidence: told.evidence.clone(),
+        at: told.at,
+        moves,
+    }
+}
+
+pub fn Journal.push_entry(own: Journal, entry: Entry, mut out: std.bytes.Bytes) { gaiap.wire.Write.write(own.told(entry), own.names, mut out) }
+
+pub fn written(own: Journal) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    for entry in own.entries {
+        own.push_entry(entry, mut out)
+        out.push_byte('\n')
+    }
+    out
+}

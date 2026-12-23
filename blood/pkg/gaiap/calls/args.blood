@@ -1,0 +1,62 @@
+namespace gaiap.calls
+
+@derive(Copy)
+struct Args { row: std.json.DocNode }
+
+fn Args.count(own: Args) -> u64 { own.row.len() - 1 }
+
+fn Args.at(own: Args, at: u64) -> std.json.DocNode from { own } fails { gaiap.Refused } { own.row.at(at + 1) ?? fail gaiap.refuse("Argument ${at + 1} is missing") }
+
+fn Args.int(own: Args, at: u64) -> i64 fails { gaiap.Refused } { gaiap.calls.int(own.at(at)?)? }
+
+fn Args.whole(own: Args, at: u64) -> i64 fails { gaiap.Refused } { gaiap.calls.whole(own.at(at)?)? }
+
+fn Args.count_at(own: Args, at: u64) -> u64 fails { gaiap.Refused } { own.whole(at)?.to_u64() }
+
+fn Args.flag(own: Args, at: u64) -> bool fails { gaiap.Refused } { own.at(at)?.as_bool() ?? fail gaiap.refuse("Expected a boolean") }
+
+fn Args.text(own: Args, at: u64) -> str fails { gaiap.Refused } { own.at(at)?.as_str() ?? fail gaiap.refuse("Expected a string") }
+
+fn Args.ints(own: Args, at: u64) -> Vec<i64> fails { gaiap.Refused } {
+    let row = own.at(at)?
+    [gaiap.calls.int(one)? for one in items(row)?]
+}
+
+fn Args.wholes(own: Args, at: u64) -> Vec<i64> fails { gaiap.Refused } {
+    let row = own.at(at)?
+    [gaiap.calls.whole(one)? for one in items(row)?]
+}
+
+fn Args.places(own: Args, at: u64) -> Vec<u32> fails { gaiap.Refused } {
+    let row = own.at(at)?
+    [gaiap.calls.place(one)? for one in items(row)?]
+}
+
+fn Args.read<T: gaiap.wire.Read>(own: Args, at: u64) -> T fails { gaiap.Refused } {
+    let names = gaiap.Names.new()
+    gaiap.wire.heard<T>(own.at(at)?, mut names)?
+}
+
+fn items(row: std.json.DocNode) -> Vec<std.json.DocNode> from { row } fails { gaiap.Refused } {
+    gaiap.require(row.is_array(), "Expected an array")?
+    [row.at(at) ?? fail gaiap.refuse("Expected an array") for at in 0..row.len()]
+}
+
+fn sized(row: std.json.DocNode, count: u64, said: str) -> Vec<std.json.DocNode> from { row } fails { gaiap.Refused } {
+    gaiap.require(row.is_array() && row.len() == count, said)?
+    items(row)?
+}
+
+fn int(row: std.json.DocNode) -> i64 fails { gaiap.Refused } { row.as_i64() ?? fail gaiap.refuse("Expected an integer") }
+
+fn whole(row: std.json.DocNode) -> i64 fails { gaiap.Refused } {
+    let own = int(row)?
+    gaiap.require(own >= 0, "Below zero")?
+    own
+}
+
+fn place(row: std.json.DocNode) -> u32 fails { gaiap.Refused } {
+    let own = whole(row)?
+    gaiap.require(own <= std.u32.MAX.to_i64(), "$own is no unsigned 32-bit number")?
+    own.to_u32()
+}

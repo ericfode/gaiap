@@ -1,65 +1,33 @@
 namespace gaiap.attest
 
-pub struct Counter { pub name: str, pub unit: str }
+@derive(Copy, std.FromName)
+enum Paid { Fare, Mission, Rescue, Salvage }
 
-const EARNED: u64 = 0
-const EXCHANGE: u64 = 1
-const CRAFTED: u64 = 2
-const MISSIONS: u64 = 3
-const MINED: u64 = 4
-const LOST: u64 = 5
-const TRADES: u64 = 6
-const TIME: u64 = 7
-
-pub const COUNTERS: [Counter; 16] = [
-    Counter { name: "credits_earned", unit: "cr" },
-    Counter { name: "exchange_credits_earned", unit: "cr" },
-    Counter { name: "items_crafted", unit: "item" },
-    Counter { name: "missions_completed", unit: "mission" },
-    Counter { name: "ore_mined", unit: "item" },
-    Counter { name: "ships_lost", unit: "ship" },
-    Counter { name: "trades_completed", unit: "trade" },
-    Counter { name: "time_played", unit: "s" },
-    Counter { name: "damage_dealt", unit: "point" },
-    Counter { name: "distance_traveled", unit: "distance" },
-    Counter { name: "jumps_completed", unit: "jump" },
-    Counter { name: "pirates_destroyed", unit: "ship" },
-    Counter { name: "ships_destroyed", unit: "ship" },
-    Counter { name: "systems_explored", unit: "system" },
-    Counter { name: "times_docked", unit: "docking" },
-    Counter { name: "wormholes_traversed", unit: "passage" },
-]
-
-@derive(Copy, Eq, Ord, Hash)
-pub enum Why { Counts, Undated, Faction, Terms, Service, Refuelled, Resting, Facility, Built, Taken }
-
-const LEFT_OUT: [Why; 9] = [.Undated, .Faction, .Terms, .Service, .Refuelled, .Resting, .Facility, .Built, .Taken]
-const PAID_BY_THE_GAME: [str; 4] = ["fare", "mission", "rescue", "salvage"]
 const TAKEN: [str; 6] = ["boarding", "capture", "given-up", "robbery", "seizure", "theft"]
 
 @derive(Copy)
 pub struct Fact {
-    pub counter: u64,
-    pub why: Why,
-    pub pilot: gaiap.ledger.Sym,
+    pub counter: Counter,
+    pub why: Option<Why>,
+    pub pilot: gaiap.Sym,
     pub at: Option<u64>,
     pub amount: i64,
-    pub entry: gaiap.ledger.Sym,
+    pub entry: gaiap.Sym,
 }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Reason { counter: u64, why: Why, pilot: gaiap.ledger.Sym }
+struct Reason { counter: Counter, why: Option<Why>, pilot: gaiap.Sym }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Receipt { evidence: gaiap.ledger.Sym, at: Option<u64> }
+struct Receipt { evidence: gaiap.Sym, at: Option<u64> }
 
 @derive(Copy)
-struct Ship { pilot: gaiap.ledger.Sym, modules: i64 }
+struct Ship { pilot: gaiap.Sym, modules: i64 }
 
 struct Marks {
-    orders: Set<gaiap.ledger.Sym>,
-    facilities: Set<gaiap.ledger.Sym>,
-    purses: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>,
+    orders: Set<gaiap.Sym>,
+    facilities: Set<gaiap.Sym>,
+    purses: Map<gaiap.Sym, gaiap.Sym>,
     ships: Set<str>,
 }
 
@@ -67,83 +35,30 @@ struct Step {
     entry: u64,
     a: gaiap.ledger.Cell,
     b: gaiap.ledger.Cell,
-    source: str,
-    sink: str,
+    source: gaiap.ledger.Code,
+    sink: gaiap.ledger.Code,
     from: gaiap.ledger.Element,
     to: gaiap.ledger.Element,
-    pilot: gaiap.ledger.Sym,
+    pilot: gaiap.Sym,
     amount: i64,
 }
 
 struct Deal {
     first: u64,
     sums: std.BTreeMap<Reason, i64> = std.BTreeMap.new(),
-    tills: std.BTreeMap<gaiap.ledger.Sym, i64> = std.BTreeMap.new(),
-    lost: std.BTreeMap<gaiap.ledger.Sym, Ship> = std.BTreeMap.new(),
+    tills: std.BTreeMap<gaiap.Sym, i64> = std.BTreeMap.new(),
+    lost: std.BTreeMap<gaiap.Sym, Ship> = std.BTreeMap.new(),
     traded: i64 = 0,
     fuel: i64 = 0,
     carried: bool = false,
     passed: bool = false,
     rests: bool = false,
-    cause: str = "",
-}
-
-pub fn counters(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> gaiap.wire.J {
-    let told = facts(j, p, p.period.known)
-    let sums: Map<Reason, i64> = Map.new()
-    let seen = Vec.filled(COUNTERS.len(), false)
-    for fact in told {
-        seen[fact.counter] = true
-        let time = fact.at ?? p.period.to
-        if time <= p.period.from || time > p.period.to { continue }
-        let key = Reason { counter: fact.counter, why: fact.why, pilot: gaiap.ledger.NONE }
-        sums.insert(key, (sums.lookup(key) ?? 0) + fact.amount)
-    }
-    let rows: Vec<gaiap.wire.J> = []
-    for counter in 0..COUNTERS.len() {
-        if counter >= TIME && !seen[counter] { continue }
-        let left: Vec<gaiap.wire.J> = []
-        for why in LEFT_OUT {
-            let amount = shown(sums, counter, why)
-            if amount == 0 { continue }
-            let part = gaiap.wire.Row {}
-            part.word("why", why.name())
-            part.sum("amount", amount)
-            left.push(part.done())
-        }
-        let row = gaiap.wire.Row {}
-        row.word("counter", COUNTERS[counter].name)
-        row.word("unit", COUNTERS[counter].unit)
-        row.sum("amount", shown(sums, counter, .Counts))
-        row.list("leftOut", left)
-        rows.push(row.done())
-    }
-    .Arr(rows)
-}
-
-priv fn shown(sums: Map<Reason, i64>, counter: u64, why: Why) -> i64 {
-    let sum = sums.lookup(Reason { counter, why, pilot: gaiap.ledger.NONE }) ?? 0
-    if counter != TIME { sum } else if sum < 0 { -((999 - sum) / 1000) } else { sum / 1000 }
-}
-
-pub fn Why.name(own: Why) -> str {
-    match own {
-        .Counts => "counts",
-        .Undated => "undated",
-        .Faction => "faction-order",
-        .Terms => "on-account",
-        .Service => "other-service",
-        .Refuelled => "refuelling",
-        .Resting => "resting-order",
-        .Facility => "by-a-facility",
-        .Built => "asset-built",
-        .Taken => "taken-not-destroyed",
-    }
+    taken: Option<bool> = .None,
 }
 
 pub fn facts(j: gaiap.ledger.Journal, p: gaiap.policy.Policy, known: u64) -> Vec<Fact> {
-    let receipts: Map<Receipt, gaiap.ledger.Sym> = Map.new()
-    let index: std.BTreeMap<gaiap.ledger.Sym, u64> = std.BTreeMap.new()
+    let receipts: Map<Receipt, gaiap.Sym> = Map.new()
+    let index: std.BTreeMap<gaiap.Sym, u64> = std.BTreeMap.new()
     let deals: Vec<Vec<u64>> = []
     for at in 0..j.entries.len() {
         if (j.entries[at].admitted ?? 0) > known { continue }
@@ -174,16 +89,15 @@ priv fn marks(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Marks {
     let out = Marks { orders: Set.new(), facilities: Set.new(), purses: Map.new(), ships: Set.new() }
     for way in p.ways { if way.ship is .Some(ship) { let _ = out.ships.insert(ship.clone()) } }
     for cell in j.cells {
-        let account = j.text(cell.account)
-        if account == "memo:open:ask" || account == "memo:open:bid" { let _ = out.orders.insert(cell.at.lot) }
+        if cell.account.code == .MemoOpen && (cell.account.detail(j.names) == "ask" || cell.account.detail(j.names) == "bid") { let _ = out.orders.insert(cell.at.lot) }
         let place = j.text(cell.at.place)
-        if account != "asset:cash" || !place.starts_with("wallet") { continue }
+        if cell.account != gaiap.ledger.Code.AssetCash.plain() || !place.starts_with("wallet") { continue }
         let owner: u64 = 6
         while owner < place.len() && place.byte(owner) == ':' { owner += 1 }
-        out.purses.insert(cell.at.place, j.names.find(place[owner..]) ?? gaiap.ledger.NONE)
+        out.purses.insert(cell.at.place, j.names.find(place[owner..]) ?? gaiap.NONE)
     }
     for entry in j.entries {
-        for m in entry.moves { if j.text(j.cell_at(m.to).account) == "memo:open:busy" { let _ = out.facilities.insert(entry.at.lot) } }
+        for m in entry.moves { if j.account(m.to) == "memo:open:busy" { let _ = out.facilities.insert(entry.at.lot) } }
     }
     out
 }
@@ -214,8 +128,8 @@ priv fn step(j: gaiap.ledger.Journal, entry: u64, from: u32, to: u32, amount: i6
         entry,
         a,
         b,
-        source: j.class(from).code,
-        sink: j.class(to).code,
+        source: j.code(from),
+        sink: j.code(to),
         from: j.element(from),
         to: j.element(to),
         pilot: a.at.actor.or(b.at.actor).or(j.entries[entry].at.actor),
@@ -224,37 +138,34 @@ priv fn step(j: gaiap.ledger.Journal, entry: u64, from: u32, to: u32, amount: i6
 }
 
 priv fn Deal.step(mut own: Deal, j: gaiap.ledger.Journal, marks: Marks, step: Step) {
-    let unit = j.text(step.a.unit)
-    let name = gaiap.ledger.after(unit).to_owned()
-    if unit.starts_with("item:") {
-        own.goods(j, marks, step, name)
-    } else if unit.starts_with("metric:") {
-        own.reach(step, name)
-    } else if name.is_empty() {
-        own.credits_or_time(j, marks, step)
+    match step.a.unit {
+        .Item(item) => own.goods(j, marks, step, j.text(item).to_owned()),
+        .Metric(metric) => own.reach(step, j.text(metric).to_owned()),
+        .Clock | .Count | .Credits | .MicroUsd | .Ms | .Tokens => own.credits_or_time(j, marks, step),
+        .Debt(_) | .Share(_) | .Unpriced(_) => {}
     }
 }
 
 priv fn Deal.credits_or_time(mut own: Deal, j: gaiap.ledger.Journal, marks: Marks, step: Step) {
     let till = step.b.at.place
-    if step.sink == "asset:cash" {
+    if step.sink == .AssetCash {
         own.tills.insert(till, (own.tills.get_cloned(till) ?? 0) + step.amount)
-        if step.source == "asset:cash" || step.source == "asset:restricted" { own.passed = true }
+        if step.source == .AssetCash || step.source == .AssetRestricted { own.passed = true }
     }
-    if step.to == .Time && step.sink != "time:available" && step.sink != "time:offline" { own.add(TIME, .Counts, step.pilot, step.amount) }
+    if step.to == .Time && step.sink != .TimeAvailable && step.sink != .TimeOffline { own.add(.TimePlayed, .None, step.pilot, step.amount) }
     match step.source {
-        "revenue:goods" => own.earn(marks, true, step.sink, till, step.pilot, step.amount),
-        "revenue:service" => {
-            let service = part(j.text(step.a.account), 2)
-            if !gaiap.wire.among(PAID_BY_THE_GAME, service) {
-                own.add(EARNED, .Service, step.pilot, step.amount)
+        .RevenueGoods => own.earn(marks, true, step.sink, till, step.pilot, step.amount),
+        .RevenueService => {
+            let service = part(step.a.account.detail(j.names), 0)
+            let .Some(paid) = std.FromName.from_name<Paid>(service) else {
+                own.add(.CreditsEarned, .Some(.Service), step.pilot, step.amount)
                 return
             }
             own.earn(marks, false, step.sink, till, step.pilot, step.amount)
-            if service == "mission" || service == "rescue" { own.add(MISSIONS, .Counts, step.pilot, step.amount) }
+            if paid is .Mission | .Rescue { own.add(.MissionsCompleted, .None, step.pilot, step.amount) }
         }
-        "asset:plant" | "revenue:gain" => {
-            if j.text(j.entries[step.entry].kind) == "sell" && step.sink == "asset:cash" { own.earn(marks, false, step.sink, till, step.pilot, step.amount) }
+        .AssetPlant | .RevenueGain => {
+            if j.text(j.entries[step.entry].kind) == "sell" && step.sink == .AssetCash { own.earn(marks, false, step.sink, till, step.pilot, step.amount) }
         }
         _ => {}
     }
@@ -262,80 +173,81 @@ priv fn Deal.credits_or_time(mut own: Deal, j: gaiap.ledger.Journal, marks: Mark
 
 priv fn Deal.goods(mut own: Deal, j: gaiap.ledger.Journal, marks: Marks, step: Step, item: str) {
     let lot = step.a.at.lot.or(j.entries[step.entry].at.lot)
-    let asset = step.source == "held:service" || step.sink == "held:service"
+    let asset = step.source == .HeldService || step.sink == .HeldService
     if marks.orders.contains(lot) { own.rests = true }
     if step.from == .Held && step.to == .Held { own.carried = true }
-    if step.source == "in:mined" {
-        own.add(MINED, .Counts, step.pilot, step.amount)
-    } else if step.source == "in:made" {
-        own.add(CRAFTED, if asset { .Built } else if marks.facilities.contains(lot) { .Facility } else { .Counts }, step.pilot, step.amount)
-    } else if step.source == "in:bought" && !asset {
+    if step.source == .InMined {
+        own.add(.OreMined, .None, step.pilot, step.amount)
+    } else if step.source == .InMade {
+        own.add(.ItemsCrafted, if asset { .Some(.Built) } else if marks.facilities.contains(lot) { .Some(.Facility) } else { .None }, step.pilot, step.amount)
+    } else if step.source == .InBought && !asset {
         own.traded += step.amount
         if item == "fuel" { own.fuel += step.amount }
-    } else if step.sink == "out:sold" && !asset {
+    } else if step.sink == .OutSold && !asset {
         own.traded += step.amount
-    } else if step.source == "held:service" && step.sink == "out:lost" && (marks.ships.contains(item) || j.text(lot).starts_with("ship:")) {
-        if own.cause.is_empty() { own.cause = cause(j, step.entry) }
+    } else if step.source == .HeldService && step.sink == .OutLost && (marks.ships.contains(item) || j.text(lot).starts_with("ship:")) {
+        if own.taken.is_none() { own.taken = taken(j, step.entry) }
         let ship = own.lost.get_cloned(lot) ?? Ship { pilot: step.pilot, modules: 0 }
         ship.modules += step.amount
         own.lost.insert(lot, ship)
     }
 }
 
-priv fn cause(j: gaiap.ledger.Journal, entry: u64) -> str {
+priv fn taken(j: gaiap.ledger.Journal, entry: u64) -> Option<bool> {
     for m in j.entries[entry].moves {
-        for cell in [m.from, m.to] { if j.class(cell).code == "expense:loss" { return part(j.text(j.cell_at(cell).account), 2) } }
+        for cell in [m.from, m.to] { if j.code(cell) == .ExpenseLoss { return .Some(gaiap.wire.among(TAKEN, part(j.cell_at(cell).account.detail(j.names), 0))) } }
     }
-    ""
+    .None
 }
 
 priv fn Deal.reach(mut own: Deal, step: Step, name: str) {
-    if step.sink != "outcome:achieved" { return }
-    for counter in TIME + 1..COUNTERS.len() { if COUNTERS[counter].name == name { own.add(counter, .Counts, step.pilot, step.amount) } }
+    if step.sink != .OutcomeAchieved { return }
+    let .Some(counter) = std.FromName.from_name<Counter>(name) else { return }
+    if counter > .TimePlayed { own.add(counter, .None, step.pilot, step.amount) }
 }
 
-priv fn Deal.add(mut own: Deal, counter: u64, why: Why, pilot: gaiap.ledger.Sym, amount: i64) {
+priv fn Deal.add(mut own: Deal, counter: Counter, why: Option<Why>, pilot: gaiap.Sym, amount: i64) {
     let key = Reason { counter, why, pilot }
     own.sums.insert(key, (own.sums.get_cloned(key) ?? 0) + amount)
 }
 
-priv fn Deal.earn(mut own: Deal, marks: Marks, exchange: bool, paid: str, till: gaiap.ledger.Sym, pilot: gaiap.ledger.Sym, amount: i64) {
+priv fn Deal.earn(mut own: Deal, marks: Marks, exchange: bool, paid: gaiap.ledger.Code, till: gaiap.Sym, pilot: gaiap.Sym, amount: i64) {
     let owner = marks.purses.lookup(till)
-    let why: Why = if paid != "asset:cash" { .Terms } else if owner.is_none() { .Faction } else { .Counts }
-    let whose = (owner ?? gaiap.ledger.NONE).or(pilot)
-    own.add(EARNED, why, whose, amount)
-    if exchange { own.add(EXCHANGE, why, whose, amount) }
+    let why: Option<Why> = if paid != .AssetCash { .Some(.Terms) } else if owner.is_none() { .Some(.Faction) } else { .None }
+    let whose = (owner ?? gaiap.NONE).or(pilot)
+    own.add(.CreditsEarned, why, whose, amount)
+    if exchange { own.add(.ExchangeCreditsEarned, why, whose, amount) }
 }
 
 priv fn Deal.tell(mut own: Deal, j: gaiap.ledger.Journal, marks: Marks, mut out: Vec<Fact>) {
     own.trade(j, marks)
-    for (_, ship) in own.lost.entries_cloned() { own.add(LOST, .Counts, ship.pilot, if ship.modules > 0 { 1 } else { 0 }) }
+    for (_, ship) in own.lost.entries_cloned() { own.add(.ShipsLost, .None, ship.pilot, if ship.modules > 0 { 1 } else { 0 }) }
     let at = j.entries[own.first].effective
-    let taken = gaiap.wire.among(TAKEN, own.cause)
+    let taken = own.taken ?? false
     for (key, sum) in own.sums.entries_cloned() {
         if sum <= 0 { continue }
-        let amount = if key.counter == MISSIONS || key.counter == TRADES { 1 } else { sum }
-        let why: Why = if at.is_none() { .Undated } else if key.counter == LOST && taken { .Taken } else { key.why }
+        let amount = if key.counter == .MissionsCompleted || key.counter == .TradesCompleted { 1 } else { sum }
+        let why: Option<Why> = if at.is_none() { .Some(.Undated) } else if key.counter == .ShipsLost && taken { .Some(.Taken) } else { key.why }
         out.push(Fact { counter: key.counter, why, pilot: key.pilot, at, amount, entry: j.entries[own.first].id })
     }
 }
 
 priv fn Deal.trade(mut own: Deal, j: gaiap.ledger.Journal, marks: Marks) {
     let actor = j.entries[own.first].at.actor
-    let tills: Vec<(gaiap.ledger.Sym, i64)> = [till for till in own.tills.entries_cloned() if till.1 != 0]
+    let tills: Vec<(gaiap.Sym, i64)> = [till for till in own.tills.entries_cloned() if till.1 != 0]
     let among_us = own.traded == 0 && own.carried && own.passed && !tills.is_empty()
-    if among_us { for till in tills { if till.1 > 0 { own.earn(marks, true, "asset:cash", till.0, actor, till.1) } } }
+    if among_us { for till in tills { if till.1 > 0 { own.earn(marks, true, .AssetCash, till.0, actor, till.1) } } }
     if own.traded <= 0 && !among_us { return }
-    let owner: Option<gaiap.ledger.Sym> = .None
+    let owner: Option<gaiap.Sym> = .None
     for till in tills {
         let .Some(purse) = marks.purses.lookup(till.0) else { continue }
         if among_us && !purse.is_none() && purse != actor { continue }
         owner = .Some(purse)
         break
     }
-    let why: Why = if own.rests && !among_us { .Resting }
-        else if owner.is_none() { if tills.is_empty() { .Terms } else { .Faction } }
-        else if own.fuel > 0 && own.fuel == own.traded { .Refuelled }
-        else { .Counts }
-    own.add(TRADES, why, (owner ?? gaiap.ledger.NONE).or(actor), 1)
+    let why: Option<Why> = if own.rests && !among_us { .Some(.Resting) }
+        else if owner.is_none() { .Some(if tills.is_empty() { .Terms } else { .Faction }) }
+        else if own.fuel > 0 && own.fuel == own.traded { .Some(.Refuelled) }
+        else { .None }
+    own.add(.TradesCompleted, why, (owner ?? gaiap.NONE).or(actor), 1)
 }

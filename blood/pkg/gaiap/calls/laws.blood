@@ -1,0 +1,68 @@
+namespace gaiap.calls
+
+fn laws(name: str, args: Args) -> Option<std.bytes.Bytes> fails { gaiap.Refused } {
+    let told = match (name.clone(), args.count()) {
+        ("accept", 7) => {
+            let rows = args.at(0)?
+            let sources: Vec<gaiap.value.Source> = [source(row)? for row in items(rows)?]
+            let proof = gaiap.value.Proof { runs: args.read(4)?, prices: args.read(5)?, scarce: args.read(6)? }
+            let answer = gaiap.value.accept(sources, args.count_at(1)?, args.count_at(2)?, args.count_at(3)?, proof)
+            shown(answer.map({ move answer => plain([answer.amount, answer.units.to_i64()]) }))
+        }
+        ("closes", 13) => shown(turn(args)?.closes()),
+        ("share", 3) => {
+            let own = gaiap.wheel.shared(args.whole(0)?, args.int(1)?, args.int(2)?)
+            numbers([own.own, own.saved, own.pushed])
+        }
+        ("more", 6) => {
+            let own = gaiap.wheel.split(args.int(0)?, args.int(1)?, args.int(2)?, args.int(3)?, args.whole(4)?, args.whole(5)?)?
+            numbers([own.hours, own.usage, own.prices])
+        }
+        ("verdict", 7) => shown(signs(args)?.verdict()),
+        ("payback", 2) => number(gaiap.wheel.payback(args.whole(0)?, args.int(1)?)?),
+        _ => return .None,
+    }
+    .Some(told)
+}
+
+priv fn source(row: std.json.DocNode) -> gaiap.value.Source fails { gaiap.Refused } {
+    let row = sized(row, 5, "A source is a good, what it gives, its cost, its most and its needs")?
+    let most: Option<u64> = if row[3].is_null() { .None } else { .Some(whole(row[3])?.to_u64()) }
+    let needs: Vec<gaiap.value.Need> = [need(one)? for one in items(row[4])?]
+    gaiap.value.Source { good: whole(row[0])?.to_u64(), gives: whole(row[1])?.to_u64(), costs: whole(row[2])?.to_u64(), most, needs }
+}
+
+priv fn need(row: std.json.DocNode) -> gaiap.value.Need fails { gaiap.Refused } {
+    let row = sized(row, 2, "A need is a good and its units")?
+    gaiap.value.Need { good: whole(row[0])?.to_u64(), units: whole(row[1])?.to_u64() }
+}
+
+priv fn signs(args: Args) -> gaiap.wheel.Signs fails { gaiap.Refused } {
+    gaiap.wheel.Signs {
+        known: args.flag(0)?,
+        left: args.int(1)?,
+        before: args.int(2)?,
+        growth: args.int(3)?,
+        least: args.whole(4)?,
+        works: args.flag(5)?,
+        paid: args.flag(6)?,
+    }
+}
+
+priv fn turn(args: Args) -> gaiap.wheel.Sum fails { gaiap.Refused } {
+    gaiap.wheel.Sum {
+        received: args.int(0)?,
+        paid: args.int(1)?,
+        stock: args.int(2)?,
+        lost: args.int(3)?,
+        once: args.int(4)?,
+        outside: args.int(5)?,
+        put: args.int(6)?,
+        out: args.int(7)?,
+        credits: args.int(8)?,
+        claims: args.int(9)?,
+        debts: args.int(10)?,
+        goods: args.int(11)?,
+        back: args.int(12)?,
+    }
+}

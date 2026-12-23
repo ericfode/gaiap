@@ -1,0 +1,26 @@
+namespace gaiap.seal
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Print { pub bytes: [u8; 32] }
+
+pub fn Print.of(text: [u8]) -> Print { Print { bytes: std.crypto.sha256(text) } }
+
+pub fn Print.read(text: str) -> Print fails { gaiap.Refused } {
+    let out = Print.of("")
+    let fine = text.len() == 64 && std.enc.is_lower_hex(text) && (std.enc.hex_decode(text, mut out.bytes) ?? 0) == 32
+    gaiap.require(fine, "Expected 64 lower-case hex digits")?
+    out
+}
+
+impl std.Show for Print { fn show(own: Print, mut out: str) { out.push(std.enc.hex_32(own.bytes)) } }
+
+impl gaiap.wire.Read for Print {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Print fails { gaiap.wire.Bad } {
+        let text = gaiap.wire.Read.read<gaiap.wire.Prose>(row, mut names)?.text
+        Print.read(text) catch { gaiap.Refused { why } => fail gaiap.wire.Bad { why } }
+    }
+}
+
+impl gaiap.wire.Write for Print {
+    fn write(own: Print, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, "$own") }
+}

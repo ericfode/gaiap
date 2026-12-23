@@ -1,21 +1,91 @@
 namespace gaiap.seal
 
 @derive(Copy, Eq)
-pub struct Node { pub hash: [u8; 32], pub sums: [gaiap.value.Wide; 5] }
+pub struct Sums {
+    pub count: gaiap.value.Wide = gaiap.value.NOTHING,
+    pub in_before: gaiap.value.Wide = gaiap.value.NOTHING,
+    pub out_before: gaiap.value.Wide = gaiap.value.NOTHING,
+    pub into: gaiap.value.Wide = gaiap.value.NOTHING,
+    pub out: gaiap.value.Wide = gaiap.value.NOTHING,
+}
+
+@derive(Copy, Eq)
+pub struct Node { pub hash: Print, pub sums: Sums }
+
+pub trait Noded { fn node(own: Self) -> Node }
 
 @derive(Copy)
 pub struct Leaf { pub at: u64, pub node: Node }
 
-pub struct Tree { pub root: Node, pub before: Vec<[gaiap.value.Wide; 5]> }
+pub struct Tree { pub root: Node, pub before: Vec<Sums> }
 
 @derive(Copy)
 pub struct Grown { pub before: Node, pub after: Node }
 
+@derive(Copy)
 pub struct Torn {}
 
-struct Walk { opened: u64, shut: u64, sums: [gaiap.value.Wide; 5], before: Vec<[gaiap.value.Wide; 5]> }
+struct Walk { opened: u64 = 0, shut: u64 = 0, sums: Sums = Sums {}, before: Vec<Sums> = [] }
 
-const EMPTY: [gaiap.value.Wide; 5] = [gaiap.value.NOTHING, gaiap.value.NOTHING, gaiap.value.NOTHING, gaiap.value.NOTHING, gaiap.value.NOTHING]
+fn Sums.plus(own: Sums, more: Sums) -> Sums fails { std.Overflow } {
+    Sums {
+        count: own.count.plus(more.count)?,
+        in_before: own.in_before.plus(more.in_before)?,
+        out_before: own.out_before.plus(more.out_before)?,
+        into: own.into.plus(more.into)?,
+        out: own.out.plus(more.out)?,
+    }
+}
+
+fn Sums.moved(own: Sums) -> gaiap.value.Wide fails { std.Overflow } { own.into.plus(own.out)? }
+
+fn Sums.is_even(own: Sums) -> bool { own.in_before == own.out_before && own.into == own.out }
+
+fn Sums.each(own: Sums) -> [gaiap.value.Wide; 5] { [own.count, own.in_before, own.out_before, own.into, own.out] }
+
+pub fn Sums.push(own: Sums, mut out: std.bytes.Bytes) {
+    for sum in own.each() {
+        out.push_u64_be(sum.hi)
+        out.push_u64_be(sum.lo)
+    }
+}
+
+pub fn Node.push(own: Node, mut out: std.bytes.Bytes) {
+    out.push_bytes(own.hash.bytes)
+    own.sums.push(mut out)
+}
+
+impl gaiap.wire.Write for Sums {
+    fn write(own: Sums, names: gaiap.Names, mut out: std.bytes.Bytes) { own.each().to_vec().write(names, mut out) }
+}
+
+impl gaiap.wire.Write for Node {
+    fn write(own: Node, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        out.push_byte('[')
+        own.hash.write(names, mut out)
+        for sum in own.sums.each() {
+            out.push_byte(',')
+            sum.write(names, mut out)
+        }
+        out.push_byte(']')
+    }
+}
+
+impl gaiap.wire.Read for Node {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Node fails { gaiap.wire.Bad } {
+        if !row.is_array() || row.len() != 6 { fail gaiap.wire.Bad { why: "A node is a hash and five sums" } }
+        Node {
+            hash: item(row, 0, mut names)?,
+            sums: Sums { count: item(row, 1, mut names)?, in_before: item(row, 2, mut names)?, out_before: item(row, 3, mut names)?, into: item(row, 4, mut names)?, out: item(row, 5, mut names)? },
+        }
+    }
+}
+
+priv fn item<T: gaiap.wire.Read>(row: std.json.DocNode, at: u64, mut names: gaiap.Names) -> T fails { gaiap.wire.Bad } {
+    gaiap.wire.Read.read<T>(row.at(at) ?? fail gaiap.wire.Bad { why: "A node is a hash and five sums" }, mut names)?
+}
+
+pub fn nodes<T: Noded>(parts: [T]) -> Vec<Node> { [part.node() for part in parts] }
 
 pub fn top(leaves: [Node]) -> Node fails { Torn } {
     if leaves.is_empty() { fail Torn {} }
@@ -26,7 +96,7 @@ pub fn top(leaves: [Node]) -> Node fails { Torn } {
 
 pub fn rebuild(count: u64, opened: [Leaf], shut: [Node]) -> Tree fails { Torn } {
     if count == 0 { fail Torn {} }
-    let walk = Walk { opened: 0, shut: 0, sums: EMPTY, before: [] }
+    let walk = Walk {}
     let root = walk.read(0, count, opened, shut)?
     if walk.opened != opened.len() || walk.shut != shut.len() { fail Torn {} }
     Tree { root, before: walk.before }
@@ -75,31 +145,13 @@ pub fn half(count: u64) -> u64
     1u64 << (63 - (count - 1).leading_zeros())
 }
 
-pub fn write_node(mut out: std.bytes.Bytes, node: Node) {
-    out.push_bytes(node.hash)
-    write_sums(mut out, node.sums)
-}
-
-pub fn write_sums(mut out: std.bytes.Bytes, sums: [gaiap.value.Wide; 5]) {
-    for sum in sums {
-        out.push_u64_be(sum.hi)
-        out.push_u64_be(sum.lo)
-    }
-}
-
 pub fn join(left: Node, right: Node) -> Node fails { Torn } {
-    let sums = added(left.sums, right.sums)?
+    let sums = left.sums.plus(right.sums) catch { std.Overflow => fail Torn {} }
     let out = std.bytes.Bytes.with_capacity(225)
     out.push_byte(1)
-    write_node(mut out, left)
-    write_node(mut out, right)
-    Node { hash: std.crypto.sha256(out.view_of()), sums }
-}
-
-priv fn added(left: [gaiap.value.Wide; 5], right: [gaiap.value.Wide; 5]) -> [gaiap.value.Wide; 5] fails { Torn } {
-    let out = left
-    for at in 0..5 { out[at] = left[at].plus(right[at]) catch { std.Overflow => fail Torn {} } }
-    out
+    left.push(mut out)
+    right.push(mut out)
+    Node { hash: Print.of(out.view_of()), sums }
 }
 
 priv fn Walk.read(mut own: Walk, from: u64, count: u64, opened: [Leaf], shut: [Node]) -> Node fails { Torn } {
@@ -111,7 +163,7 @@ priv fn Walk.read(mut own: Walk, from: u64, count: u64, opened: [Leaf], shut: [N
         return join(left, right)?
     }
     let node = if near { own.open(from, opened)? } else { own.closed(shut)? }
-    own.sums = added(own.sums, node.sums)?
+    own.sums = own.sums.plus(node.sums) catch { std.Overflow => fail Torn {} }
     node
 }
 

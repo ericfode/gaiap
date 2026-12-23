@@ -16,6 +16,7 @@ from jsonschema import Draft202012Validator
 
 from close_journals import note, pair
 from close_reference import SECTIONS, Statement
+import source
 
 PROGRAM = Path(sys.argv.pop(1)).resolve()
 SEEDS = range(*map(int, sys.argv.pop(1).split("-"))) if len(sys.argv) > 1 and sys.argv[1][0].isdigit() else range(240)
@@ -176,7 +177,7 @@ def told(page):
         for row in page["position"]:
             if row["element"] == element:
                 yield [f"`{row['line']}`", *(cr(row[key]) for key in ("opening", "in", "out", "closing"))]
-        owned = ["**Owned**" if element == "asset" else "**Owed 0 + net assets**"]
+        owned = ["**Assets**" if element == "asset" else "**Liabilities 0 + equity**"]
         yield owned + [f"**{cr(total('opening'))}**", "", "", f"**{cr(total('closing'))}**"]
     for row in page["performance"]:
         sign = 1 if row["element"] == "revenue" else -1
@@ -301,7 +302,7 @@ class Examples(unittest.TestCase):
     def test_the_last_statement_comes_out_again_unless_somebody_changed_it(self):
         file, (journal, policy) = Path(self.room.name) / "last.json", self.files["late-receipt/week-2"]
         changes = {"": None, "a line": lambda page: page["position"][0].update(closing="1"), "one good": lambda page: page["resources"][0].update(closing="1"),
-                   "the result": lambda page: page["result"].update(net="1"), "a line too many": lambda page: page["position"].append({"element": "asset", "line": "loans", "closing": "1"})}
+                   "the result": lambda page: page["result"].update(net="1"), "a line too many": lambda page: page["position"].append({**page["position"][0], "element": "asset", "line": "loans", "closing": "1"})}
         for name, change in changes.items():
             with self.subTest(name):
                 last = copy.deepcopy(self.pages["late-receipt/week-1"][0])
@@ -396,8 +397,7 @@ class Guide(unittest.TestCase):
     def test_every_line_is_explained(self):
         words = lambda rows, width: set(re.findall(r"`([^`]+)`", " ".join(cell for row in rows for cell in row[:width])))
         table, checks = self.rows("Every line", "What must hold"), self.rows("What must hold", "Good to know")
-        chart = (ROOT / "crates" / "ledger" / "src" / "chart.rt").read_text()
-        known = set(re.findall(r"(?:Asset|Liability|Equity|Revenue|Expense|Held|In|Out), \"([a-z-]+)\"", chart))
+        known = {row.line for row in source.chart() if row.element not in ("Custody", "Time", "Operator", "Outcome", "Register")}
         for name, part in resolved(SCHEMA.schema["oneOf"][0])["properties"].items():
             known |= {name, *names(part), *choices(part)}
         self.assertEqual(sorted(known - words(table, 3) - words(checks, 1)), [])
@@ -446,12 +446,12 @@ class Refusals(unittest.TestCase):
             page.write_text(gaiap("close", journal, first).stdout)
             self.refused("cannot be issued before its cutoff", journal, first, "--at", int(period["knownByMs"]) - 1)
             self.refused("The policy names no prior period", journal, first, "--prior", page)
-            self.refused("Expected a gaiap-statement/1", "--check", first)
+            self.refused("gaiap-statement/1 belongs here, not gaiap-policy/1", "--check", first)
             other = Path(folder) / "other.json"
             for says, words, old, new in (("about another entity or epoch", (journal, again, "--prior"), '"entity":"lantern"', '"entity":"vega"'),
                                           ("about another entity or epoch", (journal, again, "--prior"), '"epoch":"s1"', '"epoch":"s2"'),
-                                          ("closing is too large or not a plain whole number", ("--check",), '"closing":"278100"', '"closing":"0278100"'),
-                                          ("gaps is too large or not a plain whole number", ("--check",), '"gaps":"', f'"gaps":"{2 ** 100}')):
+                                          ("closing: Noncanonical decimal string", ("--check",), '"closing":"278100"', '"closing":"0278100"'),
+                                          (f"trust: gaps: {2 ** 100}", ("--check",), '"gaps":"', f'"gaps":"{2 ** 100}')):
                 other.write_text(page.read_text().replace(old, new))
                 self.refused(says, *words, other)
             for says, now, rules in (

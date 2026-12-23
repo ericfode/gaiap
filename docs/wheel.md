@@ -187,7 +187,7 @@ flowchart LR
 
 ## What is proven
 
-The program refuses to print a turn that does not add up. The [laws](../crates/wheel/src/laws.rt) are proven for every input against [specs](../crates/wheel/specs/Laws.antt) that read like the rules above.
+The program refuses to print a turn that does not add up. Its [laws](../blood/pkg/gaiap/wheel/laws.blood) stand [in Rattle](../crates/wheel/src/laws.rt) as well, and are proven there for every input against [specs](../crates/wheel/specs/Laws.antt) that read like the rules above.
 
 | Proven | Spec |
 |---|---|
@@ -197,4 +197,4 @@ The program refuses to print a turn that does not add up. The [laws](../crates/w
 | Exactly one of the seven verdicts fits, and `turns` only if every condition of its row holds | `Says`, `one-verdict` |
 | The payback is the first part of 10,000 at which the growth has paid the price | `payback` |
 
-How the journal becomes these lines is tested, not proven: [weeks worked out by hand](../tests/wheel_cases.py), [random weeks worked out a second time](../tests/wheel_random.py), and [mistakes planted in the program](../tests/wheel_mutants.py) that the tests refuse.
+How the journal becomes these lines is tested, not proven: [weeks worked out by hand](../tests/wheel_cases.py) and [random weeks worked out a second time](../tests/wheel_random.py).

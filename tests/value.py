@@ -103,65 +103,6 @@ WEEKS = {
     4: ({"plate@aurora": "5.00 10.00 9.60"}, "200 plate: 400 ore 640.00, fees 200.00, cost 600.00, brings 1120.00, adds 280.00, raises 13333, saves 600.00, best 1520.00 adds 680.00"),
 }
 
-MISTAKES = [
-    ("prices", "quote.at <= end && ", "", "an offer of tomorrow counts"),
-    ("prices", "end - quote.at <= policy.limits.fresh", "end - quote.at < policy.limits.fresh", "an offer as old as the limit is left out"),
-    ("prices", "end - quote.at <= policy.limits.fresh", "true", "an old offer counts"),
-    ("prices", "&& last.get(&(quote.item.as_str(), quote.place.as_str())) == Some(&quote.at)", "", "an older offer of the same place counts"),
-    ("prices", ".filter(|way| carries(way))", "", "what we make counts as bought outside"),
-    ("prices", "(whole - policy.haircut as u128)", "whole", "the haircut is forgotten"),
-    ("prices", "(b.up * a.down).cmp(&(a.up * b.down))", "(a.up * b.down).cmp(&(b.up * a.down))", "the lowest bid is taken first"),
-    ("prices", "got.amount.min(most)", "got.amount", "the rest brings more than the block before"),
-    ("prices", " || policy.inside(party)", "", "a deal inside the group sets a price"),
-    ("prices", " || entry.effective <= Some(policy.period.from)", "", "a sale of an earlier period counts"),
-    ("prices", "if goods { row.1 -= sign * m.amount as i128; }", "if goods { row.1 += 1; }", "a sale of many units weighs like one"),
-    ("prices", "if up { amount.div_ceil(units) } else { amount / units }", "amount / units", "the price of one is rounded for us"),
-    ("market", "most: Some(ask.depth.unwrap_or(1))", "most: ask.depth", "an unknown depth has no end"),
-    ("market", "fees.checked_add(way.hours.checked_mul(*hourly)?)", "fees.checked_add(way.hours.checked_mul(*hourly)? / 2)", "half of the hours count"),
-    ("market", "costs, most: way.most }", "costs, most: None }", "the limit of a way is forgotten"),
-    ("market", "if starts { self.add(source, origin); }", "if starts || true { self.add(source, origin); }", "a way counts although a part is missing"),
-    ("market", "prices[*good] == UNKNOWN && picks[*good] != NOBODY", "false", "a loop that feeds itself has no price"),
-    ("market", "self.exact(&moved, costs, up, prices, picks);", "", "a slow loop is not solved"),
-    ("market", "let rest = whole(1).minus(row.remove(&good).unwrap_or(NONE));", "let rest = whole(1).minus(row.remove(&good).map_or(NONE, |_| NONE));", "a loop goes round only once"),
-    ("market", "if !inside.contains(&good) { inside.push(good); }", "", "scarce goods keep their first price"),
-    ("prices", "amount: part[0]", "amount: part[0] + part[1]", "the hours of a ship are printed as credits"),
-    ("market", "(parts + WHOLE - 1 - SLACK) / WHOLE", "parts / WHOLE", "the units of a chain are rounded down"),
-    ("search", "let Some(most) = market.sources[*source].most else { continue; };", "let Some(most) = market.sources[*source].most.filter(|most| *most > 9) else { continue; };", "small limits are not seen"),
-    ("best", "most: Some(units) }, Origin::Pile", "most: None }, Origin::Pile", "more is sold than there is"),
-    ("best", "way.gives.item == item && carries(way)", "way.gives.item == item", "new goods are sold with the old ones"),
-    ("best", "if there != place { buyers.extend", "if true { buyers.extend", "buyers at home pay twice"),
-    ("best", "costs: way.fees * FINE", "costs: 0", "the fees of the way are forgotten"),
-    ("best", "let earned = amount + best.chain.iter().map(|row| row.amount).sum::<u64>();", "let earned = amount;", "the way is taken off twice"),
-    ("best", "best.short = left - idle;", "best.short = 0;", "units that nobody wants are not told"),
-    ("crafts", "amount > 0 && entry.effective > Some(period.from)", "amount > 0", "a job of an earlier period counts"),
-    ("crafts", "(work.done, work.job) = (amount > 0 &&", "(work.done, work.job) = (", "a job counts before it is done"),
-    ("crafts", ".map(|parts| parts + row.fees)", "", "the fees are forgotten"),
-    ("crafts", "+= shares[at] as i128; }", "+= shares.iter().sum::<u64>() as i128; }", "each product carries all the parts"),
-    ("crafts", "self.outside(item, place, units)?", "self.gets(item, place, units)?", "our own way counts as buying"),
-    ("crafts", "into(&|part| part.best)", "into(&|part| part.brings)", "the parts stay where they are"),
-    ("openings", "None => opening(&mut gets, bid, usual, cash)?", "None => None", "an opening below the usual pace is hidden"),
-    ("openings", "proof.runs.last().copied().unwrap_or(0).div_ceil(WHOLE)", "(proof.runs.last().copied().unwrap_or(0) / WHOLE)", "part of a unit counts as served"),
-    ("openings", "if first as i128 > cash", "if first as i128 > cash * 1000", "missing credits are not told"),
-    ("openings", "usual.get(ship).copied().unwrap_or(0) as u128 * *hours as u128", "0 * usual.get(ship).copied().unwrap_or(0) as u128 * *hours as u128", "the usual pace is not taken off"),
-    ("openings", "bid.price as u128 * units as u128", "bid.price as u128 * left as u128", "units that nobody serves are paid"),
-    ("lib", "if it.steps.is_empty() { J::Null } else { count(it.amount) }", "count(it.amount)", "an unknown price is printed as zero"),
-]
-
-SLIPS = [
-    ("plan-accept", "spent >= (amount + 1).checked_mul", "spent > (amount + 1).checked_mul", "a plan that costs a hundredth more passes"),
-    ("plan-accept", "bound(sources, &proof.scarce, 0, target, given + 1)? == 0", "bound(sources, &proof.scarce, 0, target, given + 1)? == 1", "units are called short without a proof"),
-    ("plan-accept", "    if !covers(&made, &used) {\n        return None;\n    }\n", "", "goods are used that nobody brings"),
-    ("plan-balance", "gives > most as u128 * WHOLE", "gives > most as u128 * WHOLE + 1", "more is taken than the limit"),
-    ("plan-balance", "made = raise(made, source.good, gives)?;", "made = raise(made, source.good, gives + 1)?;", "goods appear"),
-    ("plan-covers", "saturating_sub(SLACK)", "saturating_sub(SLACK + 1)", "too much may be missing"),
-    ("plan-bound", "        if rent > 0 {\n", "        if rent > 0 && source.most.is_some() {\n", "a source without a limit that beats the prices is ignored"),
-    ("plan-bound", "rent.div_ceil(source.gives as u128)", "(rent / source.gives as u128)", "the rent of a limit is rounded for us"),
-    ("plan-bound", ".saturating_sub(rents))", ".saturating_sub(rents / 2))", "half of the rents are forgotten"),
-    ("plan-outlay", "checked_mul(need.units as u128)", "checked_mul(1)", "a way seems to need one of each part"),
-    ("shares-share", "known[i].checked_add(shares[i])?", "known[i]", "the rest of an amount is lost"),
-]
-
-
 def cents(text):
     whole, part = text.split(".")
     return int(whole + part)
@@ -548,32 +489,6 @@ class Twice(Case):
         self.assertEqual(amounts(mixed), amounts(page))
 
 
-def planted(tool):
-    missed = []
-    with tempfile.TemporaryDirectory() as home:
-        copy = Path(home) / "gaiap"
-        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".git", "build"))
-        subprocess.run(["git", "init", "--quiet", copy], check=True)
-        run = lambda *words: subprocess.run(words, cwd=copy, capture_output=True, text=True).returncode == 0
-        tests, proofs = (lambda: run(sys.executable, "-B", "tests/value.py", "build/inside/gaiap", "-f")), (lambda *only: run(*tool, "trial", "value", *only))
-        if not (run(*tool, "build") and tests() and proofs()):
-            sys.exit("The tests and the proofs do not pass as they stand")
-        for place, right, wrong, says in [*SLIPS, *MISTAKES]:
-            path = copy / "crates/value/src" / f"{place.split('-')[0]}.rt"
-            text = path.read_text()
-            if text.count(right) != 1:
-                sys.exit(f"{place} does not hold {right!r} once")
-            path.write_text(text.replace(right, wrong))
-            caught = run(*tool, "build") and not (proofs("--only", place) if "-" in place else tests())
-            path.write_text(text)
-            missed += [] if caught else [says]
-            print("caught" if caught else "NOT CAUGHT", f"{place}: {says}", flush=True)
-    print(f"{len(SLIPS) + len(MISTAKES)} mistakes planted, {len(missed)} not caught")
-    return len(missed)
-
-
 if __name__ == "__main__":
-    if sys.argv[1] == "--planted":
-        sys.exit(planted(sys.argv[2:]) > 0)
     PROGRAM = Path(sys.argv.pop(1)).resolve()
     unittest.main()

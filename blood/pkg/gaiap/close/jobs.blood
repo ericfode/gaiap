@@ -1,46 +1,45 @@
 namespace gaiap.close
 
-const OPEN: str = "memo:open:"
-const BUSY: str = "memo:open:busy"
-const PRODUCT: str = "memo:open:product"
-
+@derive(gaiap.wire.Read, gaiap.wire.Write)
 pub struct Job {
-    pub lot: gaiap.ledger.Sym,
-    pub cell: u64,
-    pub place: gaiap.ledger.Sym,
-    pub purpose: gaiap.ledger.Sym,
-    pub actor: gaiap.ledger.Sym = NONE,
-    pub party: gaiap.ledger.Sym,
-    pub with: gaiap.ledger.Sym = NONE,
-    pub since: Option<u64> = .None,
-    pub last: Option<u64> = .None,
-    pub cost: i64 = 0,
-    pub goods: i64 = 0,
-    pub credits: i64 = 0,
-    pub to_pay: i64 = 0,
+    @gaiap.wire.Write(omit: true) pub lot: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub kind: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub place: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub purpose: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub actor: gaiap.Sym = gaiap.NONE,
+    @gaiap.wire.Write(omit: true) pub party: gaiap.Sym,
+    @gaiap.wire.Write(omit: true) pub with: gaiap.Sym = gaiap.NONE,
+    pub state: State = .Running,
+    @gaiap.wire.Write(key: "sinceMs") pub since: Option<u64> = .None,
+    @gaiap.wire.Write(key: "lastMs") pub last: Option<u64> = .None,
+    @gaiap.wire.Write(flat: true) pub stakes: Stakes = Stakes {},
     pub inside: Vec<Load> = [],
     pub makes: Vec<Load> = [],
-    pub state: str = "",
 }
 
-@derive(Copy)
-pub struct Load { pub item: gaiap.ledger.Sym, pub units: i64 }
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum State { Running, Unfinished, Unresolved }
 
-pub fn job_kind(f: Frame, cell: u64) -> Option<str> {
-    let account = f.account(cell)
-    if account == BUSY || account.starts_with(PRODUCT) || !account.starts_with(OPEN) { return .None }
-    .Some(account[OPEN.len()..].clone())
-}
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Stakes { pub cost: i64 = 0, pub goods: i64 = 0, pub credits: i64 = 0, pub to_pay: i64 = 0 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Load { pub item: gaiap.Sym, pub units: i64 }
+
+priv fn job_kind(f: Frame, cell: u64) -> Option<gaiap.Sym> { if f.code(cell) != .MemoOpen || f.detail(cell) == "busy" || is_product(f, cell) { .None } else { f.account(cell).detail } }
+
+priv fn is_product(f: Frame, cell: u64) -> bool { f.code(cell) == .MemoOpen && f.detail(cell).starts_with("product") }
 
 pub fn jobs(f: Frame, now: View, costs: [i64]) -> Vec<Job> {
-    let index: Map<gaiap.ledger.Sym, u64> = Map.new()
+    let index: Map<gaiap.Sym, u64> = Map.new()
     let jobs: Vec<Job> = []
-    let opens: Vec<bool> = [job_kind(f, cell).is_some() for cell in 0..f.cells()]
+    let kinds: Vec<Option<gaiap.Sym>> = [job_kind(f, cell) for cell in 0..f.cells()]
     for cell in f.sorted {
+        let kind = kinds[cell] ?? continue
         let at = f.at(cell)
-        if now.closing(cell) <= 0 || !opens[cell] || index.contains(at.lot) { continue }
+        if now.closing(cell) <= 0 || index.contains(at.lot) { continue }
         index.insert(at.lot, jobs.len())
-        jobs.push(Job { lot: at.lot, cell, place: at.place, purpose: at.purpose, party: at.party })
+        jobs.push(Job { lot: at.lot, kind, place: at.place, purpose: at.purpose, party: at.party })
     }
     if jobs.is_empty() { return jobs }
     for cell in f.sorted {
@@ -55,25 +54,19 @@ pub fn jobs(f: Frame, now: View, costs: [i64]) -> Vec<Job> {
         for end in f.ends(at) {
             let .Some(job) = index.lookup(f.at(end.cell).lot) else { continue }
             jobs[job].last = time
-            if end.delta > 0 && opens[end.cell] { started = .Some(job) }
+            if end.delta > 0 && kinds[end.cell].is_some() { started = .Some(job) }
         }
         if started is .Some(job) { jobs[job].begin(f, at) }
     }
-    for job in 0..jobs.len() { jobs[job].judge(f) }
+    for job in mut jobs { job.judge(f) }
     jobs
 }
 
-pub fn job_rows(f: Frame, jobs: [Job]) -> gaiap.wire.J {
-    let rows: Vec<Weighed> = []
-    for job in jobs { rows.push(Weighed { major: job.stake().abs(), row: job.show(f) }) }
-    heaviest(rows, f.rows, ["cost", "goods", "credits", "toPay"])
-}
+pub fn Job.stake(own: Job) -> i64 { own.stakes.cost + own.stakes.goods + own.stakes.credits }
 
-pub fn Job.stake(own: Job) -> i64 { own.cost + own.goods + own.credits }
+pub fn Job.weight(own: Job) -> Weight { Weight { major: own.stake().abs() } }
 
-pub fn Job.kind(own: Job, f: Frame) -> str { job_kind(f, own.cell) ?? "" }
-
-priv fn load(mut list: Vec<Load>, item: gaiap.ledger.Sym, units: i64) {
+priv fn load(mut list: Vec<Load>, item: gaiap.Sym, units: i64) {
     for at in 0..list.len() {
         if list[at].item == item {
             list[at].units += units
@@ -87,13 +80,13 @@ priv fn Job.hold(mut own: Job, f: Frame, cell: u64, closing: i64, cost: i64) {
     let line = f.line(cell)
     let code = f.code(cell)
     let held = f.element(cell) == .Held
-    if line == "work-in-progress" || f.account(cell).starts_with("asset:plant:building") { own.cost += closing }
-    if line == "restricted" { own.credits += closing }
-    if code == "memo:committed" { own.to_pay += closing }
+    if line == .WorkInProgress || code == .AssetPlant && f.detail(cell).starts_with("building") { own.stakes.cost += closing }
+    if line == .Restricted { own.stakes.credits += closing }
+    if code == .MemoCommitted { own.stakes.to_pay += closing }
     let .Some(item) = f.item(cell) else { return }
-    if held { own.goods += cost }
-    if held || code == "held:custody" { load(mut own.inside, item, closing) }
-    if f.account(cell).starts_with(PRODUCT) { load(mut own.makes, item, closing) }
+    if held { own.stakes.goods += cost }
+    if held || code == .HeldCustody { load(mut own.inside, item, closing) }
+    if is_product(f, cell) { load(mut own.makes, item, closing) }
 }
 
 priv fn Job.begin(mut own: Job, f: Frame, at: u64) {
@@ -102,7 +95,7 @@ priv fn Job.begin(mut own: Job, f: Frame, at: u64) {
     own.actor = own.actor.or(entry.at.actor)
     own.party = own.party.or(entry.at.party)
     for m in entry.moves {
-        if f.account(m.to.to_u64()) != BUSY { continue }
+        if f.code(m.to.to_u64()) != .MemoOpen || f.detail(m.to.to_u64()) != "busy" { continue }
         own.with = f.at(m.to.to_u64()).lot
         break
     }
@@ -110,37 +103,5 @@ priv fn Job.begin(mut own: Job, f: Frame, at: u64) {
 
 priv fn Job.judge(mut own: Job, f: Frame) {
     let idle = own.last.is_none() || (own.last ?? 0).saturating_add(f.p.limits.idle) < f.p.period.to
-    own.state = if own.kind(f) == "unresolved" { "unresolved" } else if idle { "unfinished" } else { "running" }
-}
-
-priv fn Job.show(own: Job, f: Frame) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.given("lot", f.text(own.lot))
-    row.given("kind", own.kind(f))
-    row.given("place", f.text(own.place))
-    row.given("purpose", f.text(own.purpose))
-    row.given("actor", f.text(own.actor))
-    row.given("party", f.text(own.party))
-    row.given("with", f.text(own.with))
-    row.word("state", own.state)
-    row.clock("sinceMs", own.since)
-    row.clock("lastMs", own.last)
-    row.sum("cost", own.cost)
-    row.sum("goods", own.goods)
-    row.sum("credits", own.credits)
-    row.sum("toPay", own.to_pay)
-    row.add("inside", loads(f, own.inside))
-    row.add("makes", loads(f, own.makes))
-    row.done()
-}
-
-priv fn loads(f: Frame, list: [Load]) -> gaiap.wire.J {
-    let out: Vec<gaiap.wire.J> = []
-    for own in list {
-        let row = gaiap.wire.Row {}
-        row.word("item", f.text(own.item))
-        row.sum("units", own.units)
-        out.push(row.done())
-    }
-    .Arr(out)
+    own.state = if f.text(own.kind) == "unresolved" { .Unresolved } else if idle { .Unfinished } else { .Running }
 }

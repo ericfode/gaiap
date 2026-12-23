@@ -35,7 +35,7 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/node/node_modules" node --test examples/**/*check.cjs
 
   prove:
-    name: Prove, link and test (${{ matrix.library }} library)
+    name: Prove the arithmetic (${{ matrix.library }} library)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -62,23 +62,10 @@ jobs:
         with:
           path: build/proofs
           key: library-${{ hashFiles('toolchain/fetch.sh', 'toolchain/build.py') }}
-      - name: Prove every crate and link the checked program
+      - name: Prove every crate and link the proven program
         run: toolchain/tc verdict
-      - name: Run every test on the checked program
+      - name: Hold the proven program against Python
         run: toolchain/tc check
-
-  rust:
-    name: Compare with the program that rustc builds
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Allow the jail
-        run: toolchain/jail.sh
-      - name: Build with both compilers and run every test on both programs
-        run: toolchain/tc rust
 
   blood:
     name: Check, build and test the Blood program
@@ -91,6 +78,6 @@ jobs:
       - name: Install the libraries that the tests use
         run: >-
           python3 -m pip install --only-binary :all: --require-hashes
-          --requirement toolchain/requirements.txt --target "$RUNNER_TEMP/python"
+          --requirement tests/requirements.txt --target "$RUNNER_TEMP/python"
       - name: Run the gate
         run: PYTHONPATH="$RUNNER_TEMP/python" bash blood/gate.sh

@@ -1,9 +1,9 @@
 namespace gaiap.manage
 
-struct Traffic { used: Map<gaiap.ledger.Sym, i64> = Map.new(), eaten: Map<gaiap.ledger.Sym, i64> = Map.new(), net: i64 = 0, lost: i64 = 0, came: i64 = 0, left: bool = false }
+struct Traffic { used: Map<gaiap.Sym, i64> = Map.new(), eaten: Map<gaiap.Sym, i64> = Map.new(), net: i64 = 0, lost: i64 = 0, came: i64 = 0, left: bool = false }
 
-fn needs(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaiap.ledger.Sym, mut shelves: Map<Spot, Shelf>) -> Map<Spot, Need> fails { gaiap.Refused } {
-    let out: Map<Spot, Need> = Map.new()
+fn needs(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaiap.Sym, mut shelves: Map<gaiap.Spot, Shelf>) -> Map<gaiap.Spot, Need> fails { gaiap.Refused } {
+    let out: Map<gaiap.Spot, Need> = Map.new()
     let traffic = traffic(seen, p, shared)?
     for (spot, own) in move traffic.into_entries() {
         let shelf = shelves.lookup(spot) ?? Shelf {}
@@ -11,13 +11,13 @@ fn needs(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaiap.ledge
         out.insert(spot, Need { start: std.num.max(there - own.net, 0), fell: std.num.max(own.lost - own.net, 0), used: std.num.max(total(own.eaten), 0), by: gaiap.flow.most(own.eaten) })
         if shelves.contains(spot) { shelves.insert(spot, Shelf { still: !own.left && there > own.came, used: std.num.max(total(own.used), 0), by: gaiap.flow.most(own.used), ..shelf }) }
     }
-    sorted(out)
+    gaiap.sorted(out)
 }
 
-priv fn traffic(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaiap.ledger.Sym) -> Map<Spot, Traffic> fails { gaiap.Refused } {
+priv fn traffic(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaiap.Sym) -> Map<gaiap.Spot, Traffic> fails { gaiap.Refused } {
     let rested = if p.period.to > p.limits.idle { p.period.to - p.limits.idle } else { 0 }
     let since = std.num.min(p.period.from, rested)
-    let out: Map<Spot, Traffic> = Map.new()
+    let out: Map<gaiap.Spot, Traffic> = Map.new()
     for entry in seen.entries {
         if !seen.visible(entry, p.period.to, p.period.known)? || (entry.effective ?? 0) <= since { continue }
         let inside = (entry.effective ?? 0) > p.period.from
@@ -51,25 +51,25 @@ priv fn traffic(seen: gaiap.ledger.Journal, p: gaiap.policy.Policy, shared: gaia
     out
 }
 
-priv fn use_up(seen: gaiap.ledger.Journal, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move, spot: Spot, units: i64, way: u32, shared: gaiap.ledger.Sym, mut out: Map<Spot, Traffic>) {
+priv fn use_up(seen: gaiap.ledger.Journal, entry: gaiap.ledger.Entry, m: gaiap.ledger.Move, spot: gaiap.Spot, units: i64, way: u32, shared: gaiap.Sym, mut out: Map<gaiap.Spot, Traffic>) {
     let job = seen.cell_at(m.to).at.purpose.or(seen.cell_at(m.from).at.purpose).or(entry.at.purpose).or(shared)
-    let code = code(seen, way)
+    let code = seen.code(way)
     let at = out.ensure(spot, Traffic {})
     let rows = out.values_view_mut()
-    counted(mut rows[at].used, job, units)
-    if code == "out:used" || code == "out:spent" { counted(mut rows[at].eaten, job, units) }
+    gaiap.gather(mut rows[at].used, job, units)
+    if code == .OutUsed || code == .OutSpent { gaiap.gather(mut rows[at].eaten, job, units) }
 }
 
 priv fn is_gone(seen: gaiap.ledger.Journal, cell: u32) -> bool {
-    let code = code(seen, cell)
-    code == EQUIPMENT || seen.element(cell) == .Out && code != "out:lost" && code != "out:missing"
+    let code = seen.code(cell)
+    code == EQUIPMENT || seen.element(cell) == .Out && code != .OutLost && code != .OutMissing
 }
 
-priv fn is_lost(seen: gaiap.ledger.Journal, cell: u32) -> bool { gaiap.ledger.unexplained(seen, cell) || code(seen, cell) == "out:lost" }
+priv fn is_lost(seen: gaiap.ledger.Journal, cell: u32) -> bool { gaiap.ledger.unexplained(seen, cell) || seen.code(cell) == .OutLost }
 
-priv fn lies(seen: gaiap.ledger.Journal, cell: u32, apart: [str]) -> Option<Spot> {
-    if seen.element(cell) != .Held || gaiap.wire.among(apart, code(seen, cell)) { return .None }
+priv fn lies(seen: gaiap.ledger.Journal, cell: u32, apart: [gaiap.ledger.Code]) -> Option<gaiap.Spot> {
+    if seen.element(cell) != .Held || apart.any({ code => code == seen.code(cell) }) { return .None }
     let own = seen.cell_at(cell)
-    let item = good_of(seen, own.unit)
-    if item.is_none() { .None } else { .Some(Spot { item, place: own.at.place }) }
+    let item = good_of(own.unit)
+    if item.is_none() { .None } else { .Some(gaiap.Spot { item, place: own.at.place }) }
 }

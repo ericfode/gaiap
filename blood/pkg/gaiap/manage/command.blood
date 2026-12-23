@@ -6,7 +6,28 @@ const ROWS: u64 = 25
 @derive(Copy)
 pub struct Asks { pub brief: bool = false, pub rows: u64 = ROWS }
 
-pub enum Answer { Text(str), Page(gaiap.wire.J) }
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-report/2")
+struct Report {
+    entity: str,
+    source: str,
+    epoch: str,
+    period: gaiap.policy.Period,
+    @gaiap.wire.Write(key: "turnMs") turn: i64,
+    trust: Relied,
+    result: Outcome,
+    went: Went,
+    jobs: JobsPage,
+    crafts: CraftsPage,
+    stock: Stock,
+    stuck: Stuck,
+    levers: LeversPage,
+    wheel: gaiap.wheel.Wheel,
+    ask: gaiap.wire.Table<Ask, Worth>,
+    checks: Vec<Check>,
+}
+
+pub enum Answer { Text(str), Page(std.bytes.Bytes) }
 
 pub fn asks(args: [str]) -> Asks fails { gaiap.Refused } {
     let out = Asks {}
@@ -38,40 +59,34 @@ pub fn report(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, a
     let brings = brings(f, prices)?
     let idle = idle_read(f, prices, jobs)?
     let crafts = crafts_read(f, seen, prices)?
-    let from: Vec<Vec<str>> = []
-    for row in crafts { from.push(origins(prices, row)?) }
     let sailed = if places.is_empty() { j } else { docked(j, berths, .Some(p.clone()))? }
-    let wheel = gaiap.wheel.told(sailed, p)?
+    let wheel = gaiap.wheel.read(sailed, p)?.wheel(p)?
     let levers = levers_read(f, seen, prices, jobs, idle, crafts, wheel)?
     let questions = ask_read(f, jobs, idle, levers, brings, wheel)
     let shelves = shelves_worth(f, brings)
+    let made = [CraftRow { from: origins(prices, craft)?, craft: craft.clone() } for craft in crafts]
     let low = low(f)
     let checked = checks(f, jobs, levers)?
-    let stock = stock(f, prices, brings, low, asks.rows)?
-    if asks.brief { return .Text(brief(Told { f, jobs, crafts, from, low, idle, levers, wheel, asks: questions, shelves })) }
-    let period = gaiap.wire.Row {}
-    period.clock("fromMs", .Some(p.period.from))
-    period.clock("toMs", .Some(p.period.to))
-    period.clock("knownByMs", .Some(p.period.known))
-    let out = gaiap.wire.Row {}
-    out.word("format", "gaiap-report/1")
-    out.word("entity", f.books.f.j.entity)
-    out.word("source", f.books.f.j.source)
-    out.word("epoch", f.books.f.j.epoch)
-    out.add("period", period.done())
-    out.sum("turnMs", p.turn ?? f.whole())
-    out.add("trust", trust_shown(f))
-    out.add("result", result_shown(f, shelves))
-    out.add("went", went_shown(f, asks.rows))
-    out.add("jobs", jobs_shown(f, jobs, asks.rows))
-    out.add("crafts", crafts_shown(f, crafts, from, asks.rows))
-    out.add("stock", stock)
-    out.add("stuck", idle.show(f, asks.rows))
-    out.add("levers", levers.show(f, asks.rows))
-    out.add("wheel", cut(wheel))
-    out.add("ask", ask_show(questions, asks.rows))
-    out.add("checks", checked)
-    .Page(out.done())
+    if asks.brief { return .Text(brief(Told { f, jobs, crafts: made, low, idle, levers, wheel, asks: questions, shelves })) }
+    let page = Report {
+        entity: f.books.f.j.entity.clone(),
+        source: f.books.f.j.source.clone(),
+        epoch: f.books.f.j.epoch.clone(),
+        period: p.period,
+        turn: p.turn ?? f.whole(),
+        trust: relied(f.trust()),
+        result: outcome(f, shelves),
+        went: went(f, asks.rows),
+        jobs: jobs_page(f, jobs, asks.rows),
+        crafts: crafts_page(f, made, asks.rows),
+        stock: stock(f, prices, brings, low, asks.rows)?,
+        stuck: stuck(f, idle, asks.rows),
+        levers: levers_page(f, levers, asks.rows),
+        wheel: latest(wheel),
+        ask: gaiap.wire.table(questions, asks.rows, { row => Worth { worth: row.worth ?? 0 } }),
+        checks: checked,
+    }
+    .Page(gaiap.wire.line(page, f.books.f.j.names))
 }
 
 priv fn crafts_read(f: Facts, seen: gaiap.ledger.Journal, prices: gaiap.value.Prices) -> Vec<gaiap.value.Craft> fails { gaiap.Refused } {

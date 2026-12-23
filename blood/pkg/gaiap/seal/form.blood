@@ -1,152 +1,107 @@
 namespace gaiap.seal
 
-pub const HEAD: u64 = 13
-pub const STEP: u64 = 18
-pub const FROM: u8 = 0
-pub const TO: u8 = 1
-pub const DIMS: [str; 6] = ["place", "item", "lot", "purpose", "actor", "party"]
-const FIRST: [str; 7] = ["id", "kind", "effectiveMs", "observedMs", "admittedMs", "revision", "corrects"]
-const EACH: [str; 4] = ["unit", "amount", "basis", "clears"]
-
 pub struct Form { pub moves: u64, pub evidence: u64, pub slots: Vec<str> }
 
-@derive(Copy, Eq, Ord, Hash)
+@derive(Copy, Eq, Ord, Hash, std.Enum, gaiap.wire.Write)
 pub enum Stage { Before, During, Undated, Later }
 
-pub fn Stage.name(own: Stage) -> str {
-    match own {
-        .Before => "before",
-        .During => "during",
-        .Undated => "undated",
-        .Later => "later",
-    }
-}
-
-pub fn stage(effective: Option<u64>, admitted: Option<u64>, from: u64, to: u64) -> Stage {
+pub fn Stage.of(effective: Option<u64>, admitted: Option<u64>, period: gaiap.policy.Period) -> Stage {
     let .Some(time) = effective else { return .Undated }
-    if time > to { return .Later }
+    if time > period.to { return .Later }
     if admitted is .None { return .Undated }
-    if time <= from { .Before } else { .During }
+    if time <= period.from { .Before } else { .During }
 }
 
-pub fn known(entry: gaiap.ledger.Entry) -> Option<u64> {
-    if entry.admitted is .Some(time) { return .Some(time) }
-    if entry.observed is .Some(time) { return .Some(time) }
-    entry.effective
-}
+pub fn Stage.is_aside(own: Stage) -> bool { own is .Undated | .Later }
 
-pub fn form(j: gaiap.ledger.Journal, entry: gaiap.ledger.Entry) -> Form {
-    let slots: Vec<str> = Vec.with_capacity(HEAD + STEP * entry.moves.len() + entry.evidence.len())
+pub fn known(entry: gaiap.ledger.Entry) -> Option<u64> { .Some(entry.admitted ?? entry.observed ?? entry.effective?) }
+
+pub fn Form.of(j: gaiap.ledger.Journal, entry: gaiap.ledger.Entry) -> Form {
+    let slots: Vec<str> = Vec.with_capacity(count(entry.moves.len(), entry.evidence.len()))
     slots.push(j.text(entry.id).to_owned())
     slots.push(j.text(entry.kind).to_owned())
-    for time in [entry.effective, entry.observed, entry.admitted] { slots.push(clock(time)) }
+    for time in [entry.effective, entry.observed, entry.admitted] { slots.push(shown(time)) }
     slots.push("${entry.revision}")
     slots.push(j.text(entry.corrects).to_owned())
     push_dims(mut slots, j, entry.at)
     for m in entry.moves {
         let (from, to) = (j.cell_at(m.from), j.cell_at(m.to))
-        slots.push(j.text(from.unit).to_owned())
+        slots.push(from.unit.text(j.names))
         slots.push("${m.amount}")
         slots.push(m.basis.name())
         slots.push(j.text(m.clears).to_owned())
         for cell in [from, to] {
-            slots.push(j.text(cell.account).to_owned())
+            slots.push(cell.account.text(j.names))
             push_dims(mut slots, j, cell.at)
         }
     }
     let evidence: Vec<str> = [j.text(sym).to_owned() for sym in entry.evidence]
     evidence.sort()
-    let count = evidence.len()
     slots.append_move(evidence)
-    Form { moves: entry.moves.len(), evidence: count, slots }
+    Form { moves: entry.moves.len(), evidence: entry.evidence.len(), slots }
 }
 
-priv fn clock(time: Option<u64>) -> str {
-    match time {
-        .None => "",
-        .Some(at) => "$at",
-    }
-}
+fn shown<T: std.Show>(value: Option<T>) -> str { if value is .Some(value) { "$value" } else { "" } }
 
 priv fn push_dims(mut slots: Vec<str>, j: gaiap.ledger.Journal, at: gaiap.ledger.Dims) {
     for sym in gaiap.ledger.syms(at) { slots.push(j.text(sym).to_owned()) }
 }
 
-pub fn secret_of(text: str) -> [u8; 32] fails { gaiap.Refused } {
+pub fn Form.at(own: Form, slot: Slot) -> view str { own.slots[slot.place(own.moves)] }
+
+pub fn secret(text: str) -> Print fails { gaiap.Refused } {
     let own = text.trim()
     gaiap.require(own.len() >= 32, "The secret needs at least 32 characters")?
-    hashed(own)
+    Print.of(own)
 }
 
-pub fn Form.key(own: Form, j: gaiap.ledger.Journal, secret: [u8; 32]) -> [u8; 32] {
+pub fn Form.key(own: Form, j: gaiap.ledger.Journal, secret: Print) -> Print {
     let out = std.bytes.Bytes.with_capacity(1024)
     out.push_str("gaiap-entry/1\n${j.entity}\n${j.source}\n${j.epoch}\n${own.moves}\n${own.evidence}\n")
     for slot in own.slots {
         out.push_str(slot)
         out.push_byte('\n')
     }
-    derived(secret, std.crypto.sha256(out.view_of()))
+    derived(secret, Print.of(out.view_of()).bytes)
 }
 
-pub fn Form.hashes(own: Form, key: [u8; 32]) -> Vec<[u8; 32]> {
-    let out: Vec<[u8; 32]> = Vec.with_capacity(own.slots.len())
-    for at in 0..own.slots.len() { out.push(field(salt(key, at), own.slots[at])) }
-    out
-}
+pub fn Form.leaf(own: Form, key: Print) -> Node { entry_node(own.moves, own.evidence, own.hashes(key)) }
 
-pub fn Form.leaf(own: Form, key: [u8; 32]) -> Node { entry_node(own.moves, own.evidence, own.hashes(key)) }
+priv fn Form.hashes(own: Form, key: Print) -> Vec<Print> { [field(salt(key, at), own.slots[at]) for at in 0..own.slots.len()] }
 
-pub fn entry_node(moves: u64, evidence: u64, slots: [[u8; 32]]) -> Node {
+pub fn entry_node(moves: u64, evidence: u64, slots: [Print]) -> Node {
     let out = std.bytes.Bytes.with_capacity(9 + 32 * slots.len())
     out.push_byte(2)
     out.push_u32_be(moves.to_u32())
     out.push_u32_be(evidence.to_u32())
-    for slot in slots { out.push_bytes(slot) }
-    let sums = EMPTY
-    sums[0] = gaiap.value.wide(1)
-    sums[1] = gaiap.value.wide(2 * moves)
-    Node { hash: std.crypto.sha256(out.view_of()), sums }
+    for slot in slots { out.push_bytes(slot.bytes) }
+    Node { hash: Print.of(out.view_of()), sums: Sums { count: gaiap.value.wide(1), in_before: gaiap.value.wide(2 * moves) } }
 }
 
-pub fn derived(key: [u8; 32], part: [u8]) -> [u8; 32] {
+priv fn derived(key: Print, part: [u8]) -> Print {
     let out = std.bytes.Bytes.with_capacity(65)
     out.push_byte(3)
-    out.push_bytes(key)
+    out.push_bytes(key.bytes)
     out.push_bytes(part)
-    std.crypto.sha256(out.view_of())
+    Print.of(out.view_of())
 }
 
-pub fn salt(key: [u8; 32], index: u64) -> [u8; 32] {
+pub fn salt(key: Print, index: u64) -> Print {
     let out = std.bytes.Bytes.with_capacity(4)
     out.push_u32_be(index.to_u32())
     derived(key, out.view_of())
 }
 
-pub fn field(salt: [u8; 32], value: str) -> [u8; 32] {
+pub fn field(salt: Print, value: str) -> Print {
     let out = std.bytes.Bytes.with_capacity(33 + value.len())
     out.push_byte(0)
-    out.push_bytes(salt)
+    out.push_bytes(salt.bytes)
     out.push_str(value)
-    std.crypto.sha256(out.view_of())
+    Print.of(out.view_of())
 }
 
-pub fn named(index: u64, moves: u64) -> str {
-    if index < FIRST.len() { return FIRST[index].clone() }
-    if index < HEAD { return "at/${DIMS[index - FIRST.len()]}" }
-    let at = index - HEAD
-    if at >= STEP * moves { return "evidence/${at - STEP * moves}" }
-    let (step, part) = (at / STEP, at % STEP)
-    if part < EACH.len() { return "moves/$step/${EACH[part]}" }
-    let (side, dim) = ((part - EACH.len()) / 7, (part - EACH.len()) % 7)
-    let end = if side == 0 { "from" } else { "to" }
-    let what = if dim == 0 { "account" } else { DIMS[dim - 1].clone() }
-    "moves/$step/$end/$what"
-}
-
-pub fn of_move(step: u64, part: u64) -> u64 { HEAD + STEP * step + part }
-
-pub fn chart() -> [u8; 32] {
+pub fn chart() -> Print {
     let out = std.bytes.Bytes.new()
-    for class in gaiap.ledger.CHART { out.push_str("${class.code}|${class.element.name()}|${class.line}|${class.takes}\n") }
-    std.crypto.sha256(out.view_of())
+    for code in std.Variants.values<gaiap.ledger.Code>() { out.push_str("${code.name()}|${code.element().name()}|${code.line().name()}|${code.takes()}\n") }
+    Print.of(out.view_of())
 }

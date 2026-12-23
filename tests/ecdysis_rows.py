@@ -21,6 +21,7 @@ PLACES = {
     "asset:escrow:pilot:W": "bids:W", "asset:escrow:faction": "bids:faction", "asset:ship_buy_order_escrow": "ship-bids", "asset:shipping_escrow": "shipment", "asset:faction_mission_escrow": "mission",
     "asset:ship_commission": "commission", "asset:tax_prepayment": "tax-ahead", "asset:faction_tax_prepaid": "tax-ahead", "liability:payable:tax_and_bounty": "bounties",
 }
+LINE = ["to", "as", "metric", "item", "units", "place", "lot"]
 USUAL = (("@", "place", "aurora", "-"), ("#", "purpose", "trade", "-"), ("", "actor", "pilot-1", "nobody"))
 OURS = ("asset:cash", "asset:restricted", "asset:advance:tax", "liability:payable", "held:")
 ORDER = ("export", "game_epochs", "balances", "pilot_checkpoints", "sights", "storage_observation_latest", "orders", "order_revisions", "postings", "events", "rollup_revision_pilot_hourly",
@@ -210,7 +211,7 @@ class Books:
     def rules(self, *names):
         when = lambda key, value: second(value) if key.endswith(("atMs", "tiveMs", "ttedMs", "fromMs", "toMs", "ByMs")) else dated(value)
         dated = lambda value: {key: when(key, one) for key, one in value.items()} if isinstance(value, dict) else list(map(dated, value)) if isinstance(value, list) else value
-        rows = [(name, row) for name in names for row in (self.policy[name] if isinstance(self.policy[name], list) else [self.policy[name]])]
+        rows = [(name, row) for name in names if name in self.policy for row in (self.policy[name] if isinstance(self.policy[name], list) else [self.policy[name]])]
         return [f"{name} " + " ".join(f"{key}({shown(value)})" for key, value in dated(row).items()) for name, row in rows]
 
     def sums(self, by=lambda entry, end: ()):
@@ -267,6 +268,12 @@ def home(account, name):
     return None
 
 
+def ordered(value):
+    if isinstance(value, dict):
+        return {key: ordered(value[key]) for key in sorted(value, key=lambda key: LINE.index(key) if key in LINE else len(LINE))}
+    return list(map(ordered, value)) if isinstance(value, list) else value
+
+
 def shown(value):
     if isinstance(value, dict):
         return " ".join(map(shown, value.values()))
@@ -288,4 +295,4 @@ def short(event):
     where = marks(at, [(mark, key, None, "") for mark, key, _, _ in USUAL] if opening else USUAL)
     words = [second(event["effectiveMs"]), *where, event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
     data = {**event["data"], **({} if seen == ([] if opening else [own]) else {"seen": [*seen, *([second(event["observedMs"])] if event["observedMs"] else [])]})}
-    return " ".join([word for word in words if word] + [f"{key}({shown(value)})" for key, value in data.items()])
+    return " ".join([word for word in words if word] + [f"{key}({shown(ordered(value))})" for key, value in data.items()])

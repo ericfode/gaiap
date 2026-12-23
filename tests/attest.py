@@ -13,6 +13,8 @@ import tempfile
 import unittest
 import zlib
 
+import source
+
 ROOT = Path(__file__).resolve().parents[1]
 MINUTE, HOUR, DAY = 60_000, 3_600_000, 86_400_000
 START = 1793577600000
@@ -572,7 +574,7 @@ class Worked(Case):
         if WRITE:
             guide.write_text(start + page + end)
         else:
-            self.assertEqual(shown, page, "If the example has changed: toolchain/tc check --only attest --with --write")
+            self.assertEqual(shown, page, "If the example has changed: python3 tests/attest.py PROGRAM --write")
 
     def test_the_invented_files_come_from_their_script(self):
         folder = ROOT / "examples" / "public"
@@ -583,7 +585,7 @@ class Worked(Case):
 
     def test_the_guide_explains_every_word(self):
         guide = (ROOT / "docs" / "public-data.md").read_text()
-        sources = "".join((ROOT / "crates" / "attest" / "src" / f"{name}.rt").read_text() for name in ("facts", "verify"))
+        sources = source.text("attest/facts") + source.text("attest/verify")
         words = set(re.findall(r'"([a-z]+(?:-[a-z]+)+)"', sources)) - {"given-up"} | {"joined", "left", "undated", "refuelling", "agrees", "differs", "cannot say", *COUNTERS}
         self.assertEqual({word for word in words if f"`{word}`" not in guide}, set())
 

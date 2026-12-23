@@ -1,0 +1,119 @@
+namespace gaiap.wire
+
+pub struct Attrs {
+    pub key: str = "",
+    pub format: str = "",
+    pub omit: bool = false,
+    pub lenient: bool = false,
+    pub flat: bool = false,
+    pub checked: bool = false,
+    pub natural: bool = false,
+    pub known: bool = false,
+    pub open: bool = false,
+    pub snake: bool = false,
+    pub loose: bool = false,
+}
+
+@deriver(gaiap.wire.derive_write, attrs: gaiap.wire.Attrs, uses: [std.Name, gaiap.wire.open, gaiap.wire.key, gaiap.wire.word, gaiap.wire.close])
+pub trait Write {
+    fn write(own: Self, names: gaiap.Names, mut out: std.bytes.Bytes)
+    fn fields(own: Self, names: gaiap.Names, mut out: std.bytes.Bytes) {}
+    fn is_empty(own: Self) -> bool { false }
+}
+
+@deriver(
+    gaiap.wire.derive_read,
+    attr_owner: gaiap.wire.Write,
+    uses: [std.FromName, std.Name, std.Variants, gaiap.wire.only, gaiap.wire.joined, gaiap.wire.versioned, gaiap.wire.part, gaiap.wire.maybe, gaiap.wire.heeded, gaiap.wire.object, gaiap.wire.known, gaiap.wire.held, gaiap.wire.fill, gaiap.wire.natural, gaiap.wire.sound, gaiap.wire.choice],
+)
+pub trait Read {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Self from {} fails { Bad }
+    fn fields(row: std.json.DocNode, mut names: gaiap.Names) -> Self from {} fails { Bad } { Read.read<Self>(row, mut names)? }
+    fn keys() -> Vec<str> { [] }
+    fn absent() -> Option<Self> from {} { .None }
+    fn is_below_zero(own: Self) -> bool { false }
+    fn knows_null() -> bool { false }
+}
+
+pub trait Sound { fn sound(own: Self) fails { gaiap.Refused } }
+
+@derive(Eq)
+pub struct Prose { pub text: str }
+
+@derive(Copy, Eq, Ord)
+pub struct Number { pub value: u64 }
+
+pub enum Step { Field(str), Row(u64, str) }
+
+pub struct Bad { pub path: Vec<Step> = [], pub why: str }
+
+pub fn Bad.under(move own: Bad, move step: Step) -> Bad {
+    own.path.push(step)
+    own
+}
+
+pub fn Bad.refused(own: Bad) -> gaiap.Refused {
+    let out = ""
+    for back in 1..own.path.len() + 1 {
+        match own.path[own.path.len() - back] {
+            .Field(name) => out.push(if back == 1 { name.clone() } else { ": $name" }),
+            .Row(at, label) => out.push(" $at$label"),
+        }
+    }
+    gaiap.refuse(if out.is_empty() { own.why.clone() } else { "$out: ${own.why}" })
+}
+
+pub fn read<T: Read>(text: str, mut names: gaiap.Names) -> T fails { gaiap.Refused } {
+    let doc = std.json.Doc.new()
+    load(mut doc, text)?
+    heard(doc.root(), mut names)?
+}
+
+pub fn load(mut doc: std.json.Doc, text: str) fails { gaiap.Refused } {
+    let options = std.json.ParseOptions { max_depth: 64, surrogates: .Reject }
+    std.json.Doc.parse_into_with(mut doc, text, options) catch {
+        std.json.Bad { at, expected, .. } => fail gaiap.refuse("This is no JSON: expected ${if expected == "str" { "a proper string" } else { expected }} at byte $at")
+    }
+}
+
+pub fn heard<T: Read>(row: std.json.DocNode, mut names: gaiap.Names) -> T fails { gaiap.Refused } { Read.read<T>(row, mut names) catch { bad => fail bad.refused() } }
+
+pub fn written<T: Write>(own: T, names: gaiap.Names) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    own.write(names, mut out)
+    out
+}
+
+pub fn line<T: Write>(own: T, names: gaiap.Names) -> std.bytes.Bytes {
+    let out = written(own, names)
+    out.push_byte('\n')
+    out
+}
+
+fn bad(why: str) -> Bad { Bad { why: why.clone() } }
+
+pub struct Spoken<T> { pub value: T, pub names: gaiap.Names }
+
+impl<T: Write> Write for Spoken<T> {
+    fn write(own: Spoken<T>, names: gaiap.Names, mut out: std.bytes.Bytes) { own.value.write(own.names, mut out) }
+}
+
+pub fn says(row: std.json.DocNode, text: std.bytes.Bytes) -> bool {
+    let doc = std.json.Doc.new()
+    let read = try load(mut doc, text.to_str() ?? "")
+    read is .Ok(_) && same(row, doc.root())
+}
+
+priv fn same(one: std.json.DocNode, other: std.json.DocNode) -> bool {
+    if one.kind() != other.kind() || one.len() != other.len() { return false }
+    if one.is_object() {
+        let fields = one.fields()
+        while fields.next(one) is .Some(field) { if !(other.get(field.key_str()) is .Some(value) && same(field.value, value)) { return false } }
+        return true
+    }
+    if one.is_array() {
+        for at in 0..one.len() { if !(one.at(at) is .Some(a) && other.at(at) is .Some(b) && same(a, b)) { return false } }
+        return true
+    }
+    if one.is_str() { one.as_str() == other.as_str() } else { one.encode() == other.encode() }
+}

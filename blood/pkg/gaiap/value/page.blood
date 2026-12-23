@@ -1,199 +1,95 @@
 namespace gaiap.value
 
-pub struct Asked { pub item: str, pub place: str, pub units: i64 }
-
 pub const USAGE: str = "Usage: gaiap value JOURNAL.ndjson POLICY.json [SHIP=HUNDREDTHS_AN_HOUR...] [ITEM@PLACE=UNITS...]"
 
-pub fn answer(j: gaiap.ledger.Journal, policy: gaiap.policy.Policy, words: [str]) -> gaiap.wire.J fails { gaiap.Refused } {
-    let usual: Map<str, i64> = Map.new()
-    let asked: Vec<Asked> = []
-    for word in words {
-        let cut = (try word.split_once("=")).ok()
-        let .Some(both) = cut else { fail gaiap.refuse(USAGE) }
-        let name = both.before
-        let digits = both.after
-        let number = digits.parse_i64() catch { _ => fail gaiap.refuse("$word: a whole number belongs after =") }
-        if number < 0 { fail gaiap.refuse("$word: a whole number belongs after =") }
-        let spot = (try name.split_once("@")).ok()
-        if spot is .Some(good) {
-            asked.push(Asked { item: good.before, place: good.after, units: number })
-            continue
-        }
-        if !sails(policy, name) { fail gaiap.refuse("$name: no way of the policy uses this ship") }
-        usual.insert(name.clone(), number)
-    }
-    report(j, policy, prices(j, policy)?, usual, asked)?
+struct Asked { item: str, place: str, units: i64 }
+
+struct Questions { usual: Map<str, i64>, goods: Vec<Asked> }
+
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-value/1")
+struct Page {
+    entity: str,
+    @gaiap.wire.Write(key: "toMs") to: u64,
+    usual: Map<str, i64>,
+    prices: Vec<Quoted>,
+    @gaiap.wire.Write(omit: true) crafts: Option<Vec<Craft>>,
+    @gaiap.wire.Write(omit: true) openings: Option<Vec<Opening>>,
 }
 
-priv fn sails(policy: gaiap.policy.Policy, ship: str) -> bool {
-    for way in policy.ways { if way.ship is .Some(name) && name == ship { return true } }
-    false
+@derive(gaiap.wire.Write)
+struct Quoted {
+    item: str,
+    place: str,
+    units: i64,
+    gets: Bill,
+    full: Bill,
+    brings: Bill,
+    @gaiap.wire.Write(omit: true) outside: Option<Bill> = .None,
+    @gaiap.wire.Write(omit: true) best: Option<Proceeds> = .None,
 }
 
-pub fn report(j: gaiap.ledger.Journal, policy: gaiap.policy.Policy, prices: Prices, usual: Map<str, i64>, asked: [Asked]) -> gaiap.wire.J fails { gaiap.Refused } {
+@derive(gaiap.wire.Write)
+struct Bill { amount: Option<i64>, short: i64, steps: Vec<Step>, chain: Vec<Use> }
+
+pub fn answer(j: gaiap.ledger.Journal, policy: gaiap.policy.Policy, words: [str]) -> std.bytes.Bytes fails { gaiap.Refused } {
+    let Questions { usual, goods } = questions(policy, words)?
+    let prices = prices(j, policy)?
     let full = prices.market(usual)?
-    let rows: Vec<gaiap.wire.J> = []
-    if asked.is_empty() {
-        for good in prices.known { rows.push(.Obj(worths(prices, full, good.item, good.place, 1)?)) }
+    let page = Page {
+        entity: j.entity.clone(),
+        to: policy.period.to,
+        usual,
+        prices: [worth(prices, full, good.item, good.place, 1)? for good in prices.known if goods.is_empty()],
+        crafts: .None,
+        openings: .None,
     }
-    for one in asked {
-        let row = worths(prices, full, one.item, one.place, one.units)?
-        row.push(("outside", sum(prices.outside(one.item, one.place, one.units)?)))
-        row.push(("best", .Obj(trade(prices.best(one.item, one.place, one.units)?))))
-        rows.push(.Obj(row))
+    for one in goods {
+        let row = worth(prices, full, one.item, one.place, one.units)?
+        row.outside = .Some(prices.outside(one.item, one.place, one.units)?.bill())
+        row.best = .Some(prices.best(one.item, one.place, one.units)?.proceeds())
+        page.prices.push(row)
     }
-    let paces: Vec<(str, gaiap.wire.J)> = []
-    let ships = usual.keys()
-    ships.sort()
-    for ship in ships { paces.push((ship.clone(), gaiap.ledger.big(usual.lookup(ship) ?? 0))) }
-    let out: Vec<(str, gaiap.wire.J)> = [
-        ("format", gaiap.wire.s("gaiap-value/1")),
-        ("entity", gaiap.wire.s(j.entity)),
-        ("toMs", .Str("${policy.period.to}")),
-        ("usual", .Obj(paces)),
-        ("prices", .Arr(rows)),
-    ]
-    if asked.is_empty() {
-        out.push(("crafts", .Arr([craft(one) for one in prices.crafts(j, policy.period)?])))
-        out.push(("openings", .Arr([opening(one) for one in prices.openings(offers(policy, "bid"), usual, cash(j, policy.period)?)?])))
+    if goods.is_empty() {
+        page.crafts = .Some(prices.crafts(j, policy.period)?)
+        page.openings = .Some(prices.openings(offers(policy, .Bid), page.usual, cash(j, policy.period)?)?)
     }
-    .Obj(out)
+    gaiap.wire.line(page, j.names)
 }
 
-priv fn worths(prices: Prices, full: Market, item: str, place: str, units: i64) -> Vec<(str, gaiap.wire.J)> fails { gaiap.Refused } {
-    [
-        ("item", gaiap.wire.s(item)),
-        ("place", gaiap.wire.s(place)),
-        ("units", gaiap.ledger.big(units)),
-        ("gets", sum(prices.gets(item, place, units)?)),
-        ("full", sum(full.gets(item, place, units)?)),
-        ("brings", sum(prices.brings(item, place, units)?)),
-    ]
-}
-
-pub fn table(prices: Prices) -> gaiap.wire.J fails { gaiap.Refused } {
-    let rows: Vec<gaiap.wire.J> = []
-    for good in prices.known {
-        rows.push(.Obj([
-            ("item", gaiap.wire.s(good.item)),
-            ("place", gaiap.wire.s(good.place)),
-            ("gets", sum(prices.gets(good.item, good.place, 1)?)),
-            ("brings", sum(prices.brings(good.item, good.place, 1)?)),
-        ]))
+priv fn questions(policy: gaiap.policy.Policy, words: [str]) -> Questions fails { gaiap.Refused } {
+    let usual: Map<str, i64> = Map.new()
+    let goods: Vec<Asked> = []
+    for word in words {
+        let (name, digits) = halves(word, "=") ?? fail gaiap.refuse(USAGE)
+        let units = digits.parse_i64() catch { std.Malformed { .. } | std.Overflow => -1 }
+        gaiap.require(units >= 0, "$word: a whole number belongs after =")?
+        if halves(name, "@") is .Some((item, place)) {
+            goods.push(Asked { item, place, units })
+        } else {
+            gaiap.require(policy.ways.any({ way => way.ship == .Some(name.clone()) }), "$name: no way of the policy uses this ship")?
+            usual.insert(name, units)
+        }
     }
-    .Arr(rows)
+    Questions { usual: gaiap.sorted(usual), goods }
 }
 
-pub fn sum(it: Sum) -> gaiap.wire.J {
-    let steps: Vec<gaiap.wire.J> = []
-    for step in it.steps {
-        steps.push(.Obj([
-            ("source", gaiap.wire.s(step.source)),
-            ("units", gaiap.ledger.big(step.units)),
-            ("each", gaiap.ledger.big(step.each)),
-            ("amount", gaiap.ledger.big(step.amount)),
-        ]))
+priv fn halves(text: str, by: str) -> Option<(str, str)> {
+    let cut = text.split_once(by) catch { NotFound => return .None }
+    .Some((cut.before, cut.after))
+}
+
+priv fn worth(prices: Prices, full: Market, item: str, place: str, units: i64) -> Quoted fails { gaiap.Refused } {
+    Quoted {
+        item: item.clone(),
+        place: place.clone(),
+        units,
+        gets: prices.gets(item, place, units)?.bill(),
+        full: full.gets(item, place, units)?.bill(),
+        brings: prices.brings(item, place, units)?.bill(),
     }
-    .Obj([
-        ("amount", if it.steps.is_empty() { .Null } else { gaiap.ledger.big(it.amount) }),
-        ("short", gaiap.ledger.big(it.short)),
-        ("steps", .Arr(steps)),
-        ("chain", chain(it.chain)),
-    ])
 }
 
-pub fn trade(it: Best) -> Vec<(str, gaiap.wire.J)> {
-    let sales: Vec<gaiap.wire.J> = []
-    for row in it.sales {
-        sales.push(.Obj([
-            ("source", gaiap.wire.s(row.source)),
-            ("place", gaiap.wire.s(row.place)),
-            ("units", gaiap.ledger.big(row.units)),
-            ("amount", gaiap.ledger.big(row.amount)),
-        ]))
-    }
-    [
-        ("amount", if it.sales.is_empty() { .Null } else { gaiap.ledger.big(it.amount) }),
-        ("short", gaiap.ledger.big(it.short)),
-        ("sales", .Arr(sales)),
-        ("chain", chain(it.chain)),
-    ]
-}
+priv fn Sum.bill(move own: Sum) -> Bill { Bill { amount: if own.steps.is_empty() { .None } else { .Some(own.amount) }, short: own.short, steps: own.steps, chain: own.chain } }
 
-pub fn craft(it: Craft) -> gaiap.wire.J {
-    let parts: Vec<gaiap.wire.J> = []
-    for part in it.parts {
-        parts.push(.Obj([
-            ("item", gaiap.wire.s(part.item)),
-            ("place", gaiap.wire.s(part.place)),
-            ("units", gaiap.ledger.big(part.units)),
-            ("brings", maybe(part.brings)),
-            ("best", maybe(part.best)),
-        ]))
-    }
-    let best: Vec<(str, gaiap.wire.J)> = [("adds", maybe(it.best_adds))]
-    best.append_move(trade(it.best))
-    .Obj([
-        ("recipe", word(it.recipe)),
-        ("item", gaiap.wire.s(it.item)),
-        ("place", gaiap.wire.s(it.place)),
-        ("job", word(it.job)),
-        ("count", gaiap.ledger.big(it.count)),
-        ("units", gaiap.ledger.big(it.units)),
-        ("parts", .Arr(parts)),
-        ("fees", gaiap.ledger.big(it.fees)),
-        ("cost", gaiap.ledger.big(it.cost)),
-        ("brings", maybe(it.brings)),
-        ("adds", maybe(it.adds)),
-        ("raises", maybe(it.raises)),
-        ("saves", maybe(it.saves)),
-        ("loses", .Bool(it.loses)),
-        ("best", .Obj(best)),
-    ])
-}
-
-pub fn opening(it: Opening) -> gaiap.wire.J {
-    let hours: Vec<(str, gaiap.wire.J)> = []
-    for (ship, time) in it.hours { hours.push((ship.clone(), gaiap.ledger.big(time))) }
-    .Obj([
-        ("item", gaiap.wire.s(it.item)),
-        ("place", gaiap.wire.s(it.place)),
-        ("price", gaiap.ledger.big(it.price)),
-        ("left", gaiap.ledger.big(it.left)),
-        ("units", gaiap.ledger.big(it.units)),
-        ("chain", chain(it.chain)),
-        ("first", gaiap.ledger.big(it.first)),
-        ("hoursMs", .Obj(hours)),
-        ("gain", gaiap.ledger.big(it.gain)),
-        ("each", gaiap.ledger.big(it.each)),
-        ("perHour", maybe(it.hourly)),
-        ("above", gaiap.ledger.big(it.above)),
-        ("ends", gaiap.wire.s(it.ends)),
-    ])
-}
-
-pub fn chain(uses: [Use]) -> gaiap.wire.J {
-    let rows: Vec<gaiap.wire.J> = []
-    for it in uses {
-        rows.push(.Obj([
-            ("source", gaiap.wire.s(it.source)),
-            ("item", gaiap.wire.s(it.item)),
-            ("place", gaiap.wire.s(it.place)),
-            ("units", gaiap.ledger.big(it.units)),
-            ("amount", gaiap.ledger.big(it.amount)),
-            ("ship", word(it.ship)),
-            ("hoursMs", gaiap.ledger.big(it.hours)),
-        ]))
-    }
-    .Arr(rows)
-}
-
-pub fn maybe(value: Option<i64>) -> gaiap.wire.J {
-    let .Some(value) = value else { return .Null }
-    gaiap.ledger.big(value)
-}
-
-pub fn word(text: Option<str>) -> gaiap.wire.J {
-    let .Some(text) = text else { return .Null }
-    gaiap.wire.s(text)
-}
+pub fn Best.proceeds(own: Best) -> Proceeds { Proceeds { amount: if own.sales.is_empty() { .None } else { .Some(own.amount) }, short: own.short, sales: own.sales.clone(), chain: own.chain.clone() } }

@@ -1,0 +1,262 @@
+namespace gaiap.intake
+
+@derive(Copy, Eq, std.Name, std.FromName)
+pub enum Key {
+    ActiveShipId, BaseId, Carrier, ClassId, CommissionId, CounterpartyId, FacilityId, FacilityType, FromPlayerId, Id, JobId, MissionId, OldShipId, PartnerId, PlayerId,
+    ScrappedClass, ScrappedShipId, Seller, Sender, @std.Name(text: "senderId") SenderId, ShipId, ShipmentId, Shipper, Source, StoredShipId, Target, TargetId, ToPlayerId, TradeId,
+}
+
+pub struct Ids { priv all: Vec<(Key, str)> = [] }
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Sums { pub reward: Option<Centi>, pub replacement_cost: Option<Centi>, pub modules_returned: Option<Whole> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Part { @gaiap.wire.Write(flat: true) pub ids: Ids, @gaiap.wire.Write(flat: true) pub sums: Sums }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Stack { @gaiap.wire.Write(key: "item_id") item: Option<Text>, @gaiap.wire.Write(key: "itemId") other: Option<Text>, pub quantity: Whole = NONE_OF_IT }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Bound { pub inputs: Vec<Stack>, pub labor: Centi = NIL, pub fee: Centi = NIL }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Filling {
+    pub source: Option<Text>,
+    pub counterparty: Option<Text>,
+    pub quantity: Whole = NONE_OF_IT,
+    pub price_each: Centi = NIL,
+    pub reserve_bonus: Centi = NIL,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Outcome {
+    @gaiap.wire.Write(flat: true) pub part: Part,
+    pub success: bool = true,
+    pub item_id: Option<Text>,
+    pub quantity: Option<Whole>,
+    pub quantity_filled: Whole = NONE_OF_IT,
+    pub quantity_sold: Option<Whole>,
+    pub quantity_listed: Option<Whole>,
+    pub remaining: Option<Whole>,
+    pub order_id: Option<There>,
+    pub price_each: Option<Centi>,
+    pub remaining_escrowed: Option<Centi>,
+    pub fills: Vec<Filling>,
+    pub total_spent: Option<Centi>,
+    pub total_earned: Option<Centi>,
+    pub total_cost: Centi = NIL,
+    pub listing_fee: Centi = NIL,
+    pub refund: Centi = NIL,
+    pub amount: Centi = NIL,
+    pub credits_sent: Centi = NIL,
+    pub returned_credits: Centi = NIL,
+    pub returned_items: Option<Stack>,
+    pub delivered_to: Option<Text>,
+    pub delivered_to_storage: Option<Whole>,
+    pub from_storage: Whole = NONE_OF_IT,
+    pub fare_collected: Centi = NIL,
+    pub reserve_bonus: Centi = NIL,
+    pub rescue_reward: Centi = NIL,
+    pub recipe_id: Option<Name>,
+    pub runs: Option<Whole>,
+    pub produces: Option<Vec<Stack>>,
+    pub outputs: Vec<Stack>,
+    pub produced: Vec<Stack>,
+    pub escrowed: Option<Bound>,
+    pub refunded: Option<Bound>,
+}
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Fares { pub fare_collected: Centi = NIL, pub reserve_bonus: Centi = NIL }
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Freight { pub carrier_payout: Centi = NIL, pub reserve_bonus: Centi = NIL }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Module { pub module_type: Option<Text> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Details {
+    @gaiap.wire.Write(flat: true) pub own: Outcome,
+    pub results: Vec<Outcome>,
+    pub kind: Option<Text>,
+    pub jobs: Option<There>,
+    pub faction_order: Option<There>,
+    pub passenger_arrivals: Option<Fares>,
+    pub contract: Option<Freight>,
+    pub materials_supplied: Vec<Stack>,
+    pub materials_returned: Vec<Stack>,
+    pub modules_to_storage: Vec<Module>,
+    pub cargo_to_storage: Vec<Stack>,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true, snake: true)
+pub struct Args {
+    @gaiap.wire.Write(flat: true) pub ids: Ids,
+    pub item_id: Option<Text>,
+    pub price_each: Option<Centi>,
+    pub deliver_to: Option<Text>,
+    pub offer_items: Vec<Stack>,
+    pub offer_credits: Centi = NIL,
+    pub request_items: Vec<Stack>,
+    pub request_credits: Centi = NIL,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Call {
+    pub tool: Option<Text>,
+    pub action: Option<Text>,
+    pub outcome: Option<Text>,
+    pub request_id: Option<Text>,
+    pub request_base_id: Option<Name>,
+    pub decision_at_ms: Option<Whole>,
+    pub args: Option<Args>,
+    pub details: Option<Details>,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Payload { @gaiap.wire.Write(flat: true) pub own: Call, pub signal: Option<Text>, pub detail: Option<Call>, pub events: Vec<Message> }
+
+pub struct Message { pub name: str, pub part: Option<Part>, pub news: News }
+
+pub enum News {
+    BaseDestroyed(Fallen), CraftingUpdate(Crafted), DroneDestroyed(Downed), ExchangeFill(Exchanged), FacilityRentWarning(Rent), PassengerArrivals(Earned), PirateDestroyed(Earned),
+    PlayerDied(Death), RefueledBy(Refuel), ShipCaptured(Capture), ShipCommissionComplete(Launch), TradeComplete(Bargained), TradeOfferReceived(Proposed), Other,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Fallen { pub base_id: Option<Name>, pub attacker_name: Option<Text>, pub attacker_id: Option<Text> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Crafted { @gaiap.wire.Write(flat: true) pub own: Ending, pub jobs: Vec<Ending> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Ending { pub job_id: Option<Text>, pub storage: Option<Text>, pub completed: bool = false, pub outputs: Vec<Stack> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Downed { pub drone_id: Option<Text>, pub owner_id: Option<Text>, pub drone_type: Option<Text>, pub killer_id: Option<Text> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Exchanged {
+    pub side: Option<Text>,
+    pub item_id: Option<Text>,
+    pub quantity: Whole = NONE_OF_IT,
+    pub price_each: Centi = NIL,
+    pub counterparty_pilot_id: Option<Text>,
+    pub base_id: Option<Name>,
+    pub faction_order: bool = false,
+}
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Rent { pub base_id: Option<Name>, pub credits_owed: Centi = NIL }
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Earned { pub credits_earned: Centi = NIL, pub fare_collected: Centi = NIL, pub reserve_bonus: Centi = NIL }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Death {
+    pub cause: Option<Text>,
+    pub wreck_id: Option<Text>,
+    pub killer_id: Option<Text>,
+    pub killer_name: Option<Text>,
+    pub insurance_payout: Centi = NIL,
+    pub clone_cost: Centi = NIL,
+    pub self_destruct_fee: Centi = NIL,
+}
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Refuel { pub fuel: Whole = NONE_OF_IT, pub source_player_id: Option<Text>, pub source_username: Option<Text> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Capture { pub former_owner_id: Option<Name>, pub captor_username: Option<Text>, pub captor_id: Option<Text> }
+
+@derive(Copy, gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Launch { pub commission_id: Option<Name>, pub ship_id: Option<Name>, pub ship_class: Option<Name>, pub base_id: Option<Name> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Bargained { pub trade_id: Option<Text>, pub paid_credits: Option<Centi> }
+
+@derive(gaiap.wire.Read)
+@gaiap.wire.Write(loose: true)
+pub struct Proposed { pub trade_id: Option<Text>, pub offerer_id: Option<Text> }
+
+pub fn Ids.get(own: Ids, key: Key) -> Option<str> {
+    for (known, text) in own.all { if known == key { return .Some(text.clone()) } }
+    .None
+}
+
+pub fn Stack.name(own: Stack) -> str { first(own.item, own.other) }
+
+pub fn first(one: Option<Text>, other: Option<Text>) -> str {
+    let name = shown(one)
+    if name.is_empty() { shown(other) } else { name }
+}
+
+pub fn shown(name: Option<Text>) -> str { if name is .Some(name) { name.text.clone() } else { "" } }
+
+impl gaiap.wire.Read for Ids {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Ids fails { gaiap.wire.Bad } {
+        let out = Ids {}
+        let fields = row.fields()
+        while row.is_object() && fields.next(row) is .Some(field) {
+            let .Some(key) = std.FromName.from_name<Key>(field.key_str()) else { continue }
+            let said = gaiap.wire.Read.read<Text>(field.value, mut names) catch { gaiap.wire.Bad { .. } => continue }
+            out.all.push((key, said.text))
+        }
+        out
+    }
+}
+
+impl gaiap.wire.Read for Message {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Message fails { gaiap.wire.Bad } {
+        let name = gaiap.wire.part<Text>(row, "name", mut names)?.text
+        let part = gaiap.wire.heeded<Part>(row, "detail", mut names)
+        Message { news: told_in(row, name, mut names) ?? .Other, name, part }
+    }
+}
+
+priv fn told_in(row: std.json.DocNode, name: str, mut names: gaiap.Names) -> Option<News> {
+    let news: News = match name {
+        "base_destroyed" => .BaseDestroyed(gaiap.wire.heeded<Fallen>(row, "detail", mut names)?),
+        "crafting_update" => .CraftingUpdate(gaiap.wire.heeded<Crafted>(row, "detail", mut names)?),
+        "drone_destroyed" => .DroneDestroyed(gaiap.wire.heeded<Downed>(row, "detail", mut names)?),
+        "exchange_fill" => .ExchangeFill(gaiap.wire.heeded<Exchanged>(row, "detail", mut names)?),
+        "facility_rent_warning" => .FacilityRentWarning(gaiap.wire.heeded<Rent>(row, "detail", mut names)?),
+        "passenger_arrivals" => .PassengerArrivals(gaiap.wire.heeded<Earned>(row, "detail", mut names)?),
+        "pirate_destroyed" => .PirateDestroyed(gaiap.wire.heeded<Earned>(row, "detail", mut names)?),
+        "player_died" => .PlayerDied(gaiap.wire.heeded<Death>(row, "detail", mut names)?),
+        "refueled_by" => .RefueledBy(gaiap.wire.heeded<Refuel>(row, "detail", mut names)?),
+        "ship_captured" => .ShipCaptured(gaiap.wire.heeded<Capture>(row, "detail", mut names)?),
+        "ship_commission_complete" => .ShipCommissionComplete(gaiap.wire.heeded<Launch>(row, "detail", mut names)?),
+        "trade_complete" => .TradeComplete(gaiap.wire.heeded<Bargained>(row, "detail", mut names)?),
+        "trade_offer_received" => .TradeOfferReceived(gaiap.wire.heeded<Proposed>(row, "detail", mut names)?),
+        _ => .Other,
+    }
+    .Some(news)
+}

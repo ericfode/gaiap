@@ -1,6 +1,6 @@
 # The statement
 
-**`gaiap close` prints what a faction has, owes, earned and lost in one period.** It is for members, lenders and partners. Whoever decides what the ships do next reads the page of `gaiap report`. Both come from the same journal, so their numbers agree.
+**`gaiap close` prints the assets, liabilities, revenue and expenses of a faction for one period.** It is for members, lenders and partners. Whoever decides what the ships do next reads the page of `gaiap report`. Both come from the same journal, so their numbers agree.
 
 Run the commands in the top folder of this project. They close week 2 of the [four weeks of plates](../examples/plates/README.md).
 
@@ -28,15 +28,15 @@ flowchart LR
   J["journal"] --> T["<b>trial</b><br/>every account:<br/>start + in − out = end"]
   T --> R["<b>resources</b><br/>all goods and ships,<br/>units and cost"]
   T --> C["<b>cash</b><br/>where credits came<br/>from and went"]
-  T --> Q["<b>performance</b><br/>earned − cost − lost<br/>= <b>result</b>"]
+  T --> Q["<b>performance</b><br/>revenue − expenses<br/>= <b>result</b>, the net income"]
   T --> G["<b>counts</b><br/>is it there?"]
   Q -- "split" --> U["<b>purposes, places, parties</b><br/>who brought it in"]
-  Q --> E["<b>equity</b><br/>start + result + paid in<br/>− taken out ± gaps = end"]
+  Q --> E["<b>equity</b><br/>start + net income<br/>+ contributions<br/>− distributions<br/>± gaps = end"]
   G -- "gaps" --> E
   G -- "gaps" --> S["<b>trust</b><br/>gaps ÷ credits moved<br/>= <b>status</b>"]
-  R -- "goods and ships" --> P["<b>position</b><br/>owned = owed<br/>+ net assets"]
+  R -- "goods and ships" --> P["<b>position</b><br/>assets = liabilities<br/>+ equity"]
   C -- "credits" --> P
-  E -- "net assets" --> P
+  E --> P
 ```
 
 Where two arrows meet, two ways of adding up must give the same number. [Checks](#what-must-hold) lists each such sum. One that does not hold makes the whole statement `unsure`.
@@ -61,12 +61,12 @@ Everything that nobody can explain is added up, found and missing, and never set
 | `stock` | 0 | 2,400 | 2,400 | 0 |
 | `work-in-progress` | 0 | 1,400 | 1,400 | 0 |
 | `plant` | 4,100 | 700 | 0 | 4,800 |
-| **Owned** | **6,100** | | | **7,300** |
+| **Assets** | **6,100** | | | **7,300** |
 | `opening` | 5,400 | 0 | 0 | 5,400 |
 | `result` | 700 | 2,400 | 1,200 | 1,900 |
-| **Owed 0 + net assets** | **6,100** | | | **7,300** |
+| **Liabilities 0 + equity** | **6,100** | | | **7,300** |
 
-Everything stands at what it cost. Net assets are what would be left if every debt were paid: 5,400 from the time when the books began, and 1,900 earned since.
+Everything stands at what it cost. Equity is what would be left if every debt were paid: 5,400 from the time when the books began, and 1,900 earned since.
 
 ### What did it earn? · `performance` `result`
 
@@ -179,8 +179,8 @@ Amounts and times are text. `null` means that nobody knows, and never zero. A na
 | liabilities | `payables` `unearned` `tax-due` | Bills, work you were paid for and still owe, tax |
 | | `borrowings` `interest-due` `deposits` | Loans, their interest, credits you keep for others |
 | | `distributions-due` `provisions` | Promised to owners. Sure to come, amount open |
-| net assets | `opening` `result` | What was there when the books began, and all results since |
-| | `contributed` `distributed` | Paid in and taken out by owners and members |
+| equity | `opening` `result` | What was there when the books began, and all net income since |
+| | `contributed` `distributed` | Contributions of owners and members, and distributions to them |
 | | `unidentified` | Found less missing. `gross` shows both |
 | `performance` | `amount` `group` | In the period, and where `result` puts it: `revenue` `support` `cost-of-sales` `operating-cost` `impairment` `loss` `recovery` `windfall` `finance` `tax` |
 | | `repeats` | `false`: it does not happen again by itself |
@@ -190,14 +190,14 @@ Amounts and times are text. `null` means that nobody knows, and never zero. A na
 | | `fuel` `supplies` `upkeep` `labor` `fees` `freight` `insurance` | What running it cost, if it is not in goods |
 | | `waste` `aid-given` `uncollectible` `finance-cost` `tax` `other-costs` | Used up for nothing, given away, claims nobody pays, interest, tax, the rest |
 | | `casualties` `shrinkage` `impairment` `penalties` | Once: destroyed or stolen, given up as missing, written down, fines |
-| `result` | `net` `repeatable` `once` | The result, and its two parts |
+| `result` | `net` `repeatable` `once` | The net income, and its two parts |
 | | `groups` | The same by `group`. Costs are negative |
 | `cash` | `activity` `line` `element` | What it was for, and the line of the books on the other side |
 | | `operating` `investing` `financing` | Running it. Ships, stations and loans given. Owners and lenders |
 | | `unidentified` `brought-in` | Unexplained. In the purse when the books began |
 | `liquidity` | `free` `restricted` `lowest` | What you can use at the end, what is set aside, and how empty it was once, `atMs` |
 | `equity` | `corrections` | Entries about earlier periods that the last statement did not know. `null` if there is none to compare with |
-| | `brought-in` | Net assets when the books began, if that was in this period |
+| | `brought-in` | Equity when the books began, if that was in this period |
 | `resources` | `in` `out` | Units by the way they came or went: `bought` `mined` `made` `salvaged` `looted` `received` `sold` `used` `made-into` `lost` `given`, and `unexplained-gain` `unexplained-loss` |
 | | `states` | `free` `reserved` `in-transit` `in-service` `with-others` |
 | | `cost` | `opening` + `added` − `released` + `moved` = `closing` |
@@ -222,7 +222,7 @@ Amounts and times are text. `null` means that nobody knows, and never zero. A na
 | | `owed` `holds` | You owe them, or they owe you if it is negative. Credits and goods in their own purse and places |
 | | `worked` `spent` | Hours of work and travel in ms, and tokens or dollars used |
 | `instruments` | `issued` `retired` `transferred` `outstanding` `holders` | Shares and bonds. `detail` says who holds them |
-| `outsiders` | `netAssets` `shares` `held` `amount` | The part of net assets that belongs to holders who are not members |
+| `outsiders` | `netAssets` `shares` `held` `amount` | The part of equity that belongs to holders who are not members |
 | `funds` | `received` `paid` `moved` | Credits set aside. `moved`: from or to your own purse |
 | `open` | `kind` `unit` `amount` `late` | One contract. `owed-to-us` `owed-by-us` `claimed` `promised-to-pay` `promised-to-deliver` `at-risk` `pledged-to-us` `pledged-by-us` |
 | | `sinceMs` `dueMs` `lastMs` | Oldest part that is still open, day it is due, last entry. Without a day it is late after `idleMs` |
@@ -242,10 +242,10 @@ Amounts and times are text. `null` means that nobody knows, and never zero. A na
 |---|---|
 | `trial-balances` | Start + in − out = end, for each account. All `debits` = all `credits`, for each unit |
 | `lines-equal-trial` `details-equal-lines` | Each line = its accounts = its parts |
-| `assets-equal-claims` | Owned = owed + net assets |
-| `result-equals-performance` `cuts-sum-to-result` | The result = all lines = all purposes = all places = all parties |
+| `assets-equal-claims` | Assets = liabilities + equity |
+| `result-equals-performance` `cuts-sum-to-result` | The net income = all lines = all purposes = all places = all parties |
 | `flows-explain-cash` | Credits at the start + all flows = credits at the end |
-| `result-explains-net-assets` | Net assets at the start + the lines of `equity` = net assets at the end |
+| `result-explains-net-assets` | Equity at the start + the lines of `equity` = equity at the end |
 | `goods-roll-forward` `goods-cost-equals-lines` | Start + in − out = end, for the units and cost of each good. All of that cost = `stock` + `plant` |
 | `gaps-equal-their-lines` `share-follows-from-gaps` | Found − missing = `unidentified`. The share is what the gaps make it |
 | `funds-roll-forward` `holders-equal-shares` `hours-add-up` `ages-add-up` | The same for credits set aside, shares, hours and contracts |
@@ -259,7 +259,7 @@ Amounts and times are text. `null` means that nobody knows, and never zero. A na
 |---|---|
 | A gap that somebody explains | Its credits stand where they belong, also in the period of the gap. The rest of it stays open |
 | Goods found or missing | Count at the cost that was booked. If none was, at the mean cost of the same goods, rounded up. `share` is rounded up too |
-| What belongs to outsiders | Net assets split by shares. The parts always add up to the whole |
+| What belongs to outsiders | Equity split by shares. The parts always add up to the whole |
 | `gaiap close --check` | Prints `holds`, the `status` that follows from the numbers and what the file `says`. `journal` names the checks that need the journal |
 | The statement of an earlier day | Name that day as `knownByMs` in the policy. What came later is left out, and the note `later` names it |
 

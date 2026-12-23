@@ -1,147 +1,163 @@
 namespace gaiap.close
 
-const ACTIVITIES: [str; 5] = ["operating", "investing", "financing", "unidentified", "brought-in"]
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Stream {
+    pub activity: gaiap.ledger.Activity,
+    pub line: gaiap.ledger.Line,
+    pub element: gaiap.ledger.Element,
+    @gaiap.wire.Write(flat: true) pub passed: Passed,
+    @gaiap.wire.Write(flat: true) pub backing: Backing,
+    pub prior: Option<Twice<i64>>,
+    pub detail: List<Way, Passed>,
+}
 
-pub struct Credits { pub opening: i64, pub flows: Vec<i64>, pub free: i64, pub restricted: i64, pub lowest: i64, pub lowest_at: u64 }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Way {
+    pub account: gaiap.ledger.Account,
+    @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims,
+    @gaiap.wire.Write(flat: true) pub passed: Passed,
+    @gaiap.wire.Write(flat: true) pub backing: Backing,
+}
 
-struct Passed { into: i64 = 0, out: i64 = 0, trail: Trail = Trail {} }
+@derive(Copy, gaiap.Plus, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Passed { @gaiap.wire.Write(key: "in") pub into: i64 = 0, pub out: i64 = 0, pub amount: i64 = 0 }
 
-pub fn flows(f: Frame, now: View, past: Option<Past>) -> gaiap.wire.J {
-    let count = ACTIVITIES.len() * gaiap.ledger.CHART.len()
-    let sums = [Passed {} for _ in 0..count]
-    let parts = [Passed {} for _ in 0..f.cells()]
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Liquidity { @gaiap.wire.Write(flat: true) pub credits: Credits, pub lowest: Low, pub prior: Option<Twice<Credits>> }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Low { pub amount: i64, @gaiap.wire.Write(key: "atMs") pub at: u64 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Credits {
+    pub opening: i64 = 0,
+    pub operating: i64 = 0,
+    pub investing: i64 = 0,
+    pub financing: i64 = 0,
+    pub unidentified: i64 = 0,
+    @gaiap.wire.Write(key: "brought-in") pub brought_in: i64 = 0,
+    pub closing: i64 = 0,
+    pub free: i64 = 0,
+    pub restricted: i64 = 0,
+}
+
+@derive(Copy, Eq, Ord, Hash)
+struct Course { activity: gaiap.ledger.Activity, heading: Heading }
+
+struct Counterpart { passed: Passed = Passed {}, trail: Trail = Trail {} }
+
+pub fn streams(f: Frame, now: View, past: Option<Past>) -> Vec<Stream> {
+    let sums: std.BTreeMap<Course, Counterpart> = std.BTreeMap.new()
+    let ways: Map<u64, Counterpart> = Map.new()
     for flow in now.flows {
-        sums[way(f, flow.other)].add(flow, f.refs)
-        parts[flow.other].add(flow, f.refs)
+        let course = f.course(flow.other)
+        let sum = sums.remove(course) ?? Counterpart {}
+        sum.add(flow, f.refs)
+        sums.insert(course, sum)
+        let way = ways.ensure(flow.other, Counterpart {})
+        let told = ways.values_view_mut()
+        told[way].add(flow, f.refs)
     }
-    let details: Vec<Vec<Weighed>> = [[] for _ in 0..count]
+    let priors = twice(past, { view => courses(f, view) })
+    if priors is .Some(priors) {
+        joined(mut sums, priors.then)
+        joined(mut sums, priors.now)
+    }
+    let details: Map<Course, Vec<Way>> = Map.new()
     for cell in f.sorted {
-        if parts[cell].into == 0 && parts[cell].out == 0 { continue }
-        let row = gaiap.wire.Row {}
-        row.word("account", f.account(cell))
-        f.names(mut row, f.at(cell))
-        parts[cell].show(f, mut row)
-        details[way(f, cell)].push(Weighed { major: parts[cell].into.abs() + parts[cell].out.abs(), row: row.done() })
+        let .Some(at) = ways.index_of_opt(cell) else { continue }
+        let way = ways.values_view()[at]
+        if way.passed.is_quiet() { continue }
+        details.push_entry(f.course(cell), Way { account: f.account(cell), at: f.at(cell), passed: way.passed, backing: way.trail.backing(f) })
     }
-    let then: Vec<i64> = []
-    let last: Vec<i64> = []
-    if past is .Some(past) {
-        then = totals(f, past.then)
-        last = totals(f, past.now)
+    let out: Vec<Stream> = []
+    while sums.pop_first() is .Some((course, sum)) {
+        let prior: Option<Twice<i64>> = if priors is .Some(priors) { .Some(Twice { then: priors.then.lookup(course) ?? 0, now: priors.now.lookup(course) ?? 0 }) } else { .None }
+        if sum.passed.is_quiet() && is_quiet(prior) { continue }
+        out.push(Stream {
+            activity: course.activity,
+            line: course.heading.line,
+            element: course.heading.element,
+            passed: sum.passed,
+            backing: sum.trail.backing(f),
+            prior,
+            detail: List { rows: details.remove(course) ?? [] },
+        })
     }
-    let rows: Vec<gaiap.wire.J> = []
-    for key in 0..count {
-        let prior: Option<Before> = if past.is_some() { .Some(Before { then: then[key], now: last[key] }) } else { .None }
-        if sums[key].into == 0 && sums[key].out == 0 && is_quiet(prior) { continue }
-        let class = key % gaiap.ledger.CHART.len()
-        let row = gaiap.wire.Row {}
-        row.word("activity", ACTIVITIES[key / gaiap.ledger.CHART.len()])
-        row.word("line", gaiap.ledger.CHART[class].line)
-        row.word("element", gaiap.ledger.CHART[class].element.name())
-        sums[key].show(f, mut row)
-        row.add("prior", pair(prior))
-        row.add("detail", heaviest(std.mem.take(mut details[key]), f.rows, ["in", "out", "amount"]))
-        rows.push(row.done())
-    }
-    .Arr(rows)
+    out
 }
 
-priv fn way(f: Frame, cell: u64) -> u64 { doing(f.activity(cell)) * gaiap.ledger.CHART.len() + f.head(cell) }
+pub fn Way.weight(own: Way) -> Weight { Weight { major: own.passed.into.abs() + own.passed.out.abs() } }
 
-priv fn doing(activity: gaiap.ledger.Activity) -> u64 {
-    match activity {
-        .Operating => 0,
-        .Investing => 1,
-        .Financing => 2,
-        .Unidentified => 3,
-        .Internal => 4,
-    }
+priv fn joined(mut sums: std.BTreeMap<Course, Counterpart>, told: Map<Course, i64>) {
+    for course in told.keys() { if !sums.contains(course) { sums.insert(course, Counterpart {}) } }
 }
 
-priv fn totals(f: Frame, view: View) -> Vec<i64> {
-    let sums = Vec.filled(ACTIVITIES.len() * gaiap.ledger.CHART.len(), 0i64)
-    for flow in view.flows { sums[way(f, flow.other)] += flow.signed() }
+priv fn Frame.course(own: Frame, cell: u64) -> Course { Course { activity: own.activity(cell), heading: own.heading(cell) } }
+
+priv fn courses(f: Frame, view: View) -> Map<Course, i64> {
+    let sums: Map<Course, i64> = Map.new()
+    for flow in view.flows { gaiap.gather(mut sums, f.course(flow.other), flow.signed()) }
     sums
 }
 
 pub fn credits(f: Frame, view: View) -> Credits {
-    let out = Credits { opening: 0, flows: Vec.filled(ACTIVITIES.len(), 0i64), free: 0, restricted: 0, lowest: 0, lowest_at: view.period.from }
+    let out = Credits {}
     for cell in 0..f.cells() {
         if !f.own(cell) { continue }
         out.opening += view.opening[cell]
-        if f.line(cell) == "cash" { out.free += view.closing(cell) } else { out.restricted += view.closing(cell) }
+        if f.line(cell) == .Cash { out.free += view.closing(cell) } else { out.restricted += view.closing(cell) }
     }
-    for flow in view.flows { out.flows[doing(f.activity(flow.other))] += flow.signed() }
-    out.dip(f, view)
+    out.closing = out.free + out.restricted
+    for flow in view.flows { out.pass(f.activity(flow.other), flow.signed()) }
     out
 }
 
-priv fn Credits.dip(mut own: Credits, f: Frame, now: View) {
-    let free: Vec<bool> = [f.line(cell) == "cash" for cell in 0..f.cells()]
+pub fn Credits.of(own: Credits, activity: gaiap.ledger.Activity) -> i64 {
+    match activity {
+        .Operating => own.operating,
+        .Investing => own.investing,
+        .Financing => own.financing,
+        .Unidentified => own.unidentified,
+        .Internal => own.brought_in,
+    }
+}
+
+priv fn Credits.pass(mut own: Credits, activity: gaiap.ledger.Activity, amount: i64) {
+    match activity {
+        .Operating => own.operating += amount,
+        .Investing => own.investing += amount,
+        .Financing => own.financing += amount,
+        .Unidentified => own.unidentified += amount,
+        .Internal => own.brought_in += amount,
+    }
+}
+
+pub fn liquidity(f: Frame, now: View, past: Option<Past>, own: Credits) -> Liquidity { Liquidity { credits: own, lowest: lowest(f, now), prior: twice(past, { view => credits(f, view) }) } }
+
+priv fn lowest(f: Frame, now: View) -> Low {
+    let free: Vec<bool> = [f.line(cell) == .Cash for cell in 0..f.cells()]
     let sum: i64 = 0
     for cell in 0..free.len() { if free[cell] { sum += now.opening[cell] } }
-    own.lowest = sum
     let last = now.period.from
+    let low = Low { amount: sum, at: last }
     for at in 0..f.len() {
         if !now.during(at) { continue }
         let time = f.entry(at).effective ?? last
-        if time != last && sum < own.lowest {
-            own.lowest = sum
-            own.lowest_at = last
-        }
+        if time != last && sum < low.amount { low = Low { amount: sum, at: last } }
         last = time
         for m in f.entry(at).moves {
             if free[m.from.to_u64()] { sum -= m.amount }
             if free[m.to.to_u64()] { sum += m.amount }
         }
     }
-    if sum < own.lowest {
-        own.lowest = sum
-        own.lowest_at = last
-    }
+    if sum < low.amount { Low { amount: sum, at: last } } else { low }
 }
 
-pub fn liquidity(f: Frame, own: Credits, past: Option<Past>) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    own.show(mut row)
-    let lowest = gaiap.wire.Row {}
-    lowest.sum("amount", own.lowest)
-    lowest.clock("atMs", .Some(own.lowest_at))
-    row.add("lowest", lowest.done())
-    row.add("prior", compared(past, { view, mut row => credits(f, view).show(mut row) }))
-    row.done()
-}
-
-pub fn compared(past: Option<Past>, show: (View, mut gaiap.wire.Row) -> ()) -> gaiap.wire.J {
-    let .Some(past) = past else { return .Null }
-    let then = gaiap.wire.Row {}
-    let now = gaiap.wire.Row {}
-    show(past.then, mut then)
-    show(past.now, mut now)
-    let row = gaiap.wire.Row {}
-    row.add("then", then.done())
-    row.add("now", now.done())
-    row.done()
-}
-
-pub fn Credits.closing(own: Credits) -> i64 { own.free + own.restricted }
-
-priv fn Credits.show(own: Credits, mut row: gaiap.wire.Row) {
-    row.sum("opening", own.opening)
-    for at in 0..ACTIVITIES.len() { row.sum(ACTIVITIES[at], own.flows[at]) }
-    row.sum("closing", own.closing())
-    row.sum("free", own.free)
-    row.sum("restricted", own.restricted)
-}
-
-priv fn Passed.add(mut own: Passed, flow: Flow, refs: u64) {
-    if flow.inward { own.into += flow.amount } else { own.out += flow.amount }
+priv fn Counterpart.add(mut own: Counterpart, flow: Flow, refs: u64) {
+    if flow.inward { own.passed.into += flow.amount } else { own.passed.out += flow.amount }
+    own.passed.amount += flow.signed()
     own.trail.add(flow.at, flow.signed(), refs)
 }
 
-priv fn Passed.show(own: Passed, f: Frame, mut row: gaiap.wire.Row) {
-    row.sum("in", own.into)
-    row.sum("out", own.out)
-    row.sum("amount", own.into - own.out)
-    own.trail.show(f, mut row)
-}
+priv fn Passed.is_quiet(own: Passed) -> bool { own.into == 0 && own.out == 0 }

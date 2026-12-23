@@ -1,6 +1,0 @@
-from Rattle.judge.specs.Ranges use natural
-from Rattle.judge.types use Claim, Range
-from RattleGenerated.Prelude use None
-
-abbrev pub plain : Range → Claim
-plain says = record { private = None; before = natural; says = says }

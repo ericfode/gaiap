@@ -3,243 +3,221 @@ namespace gaiap.intake
 @derive(Copy, Eq, Ord, Hash)
 pub enum Kind { Cause, Cash, Goods, Bid, Ask, Parcel, Contract, Build, Advance, Payable, Plant, Fitted, Between, Guest, Estimate }
 
-const KINDS: [(str, Kind); 15] = [
-    ("cause", .Cause), ("cash", .Cash), ("goods", .Goods), ("bid", .Bid), ("ask", .Ask), ("parcel", .Parcel), ("contract", .Contract), ("build", .Build),
-    ("advance", .Advance), ("payable", .Payable), ("plant", .Plant), ("fitted", .Fitted), ("between", .Between), ("guest", .Guest), ("estimate", .Estimate),
-]
-
 const NOBODY: str = "equity:unattributed"
 
-struct Case { cause: str, came: Word, gone: Word }
+struct Rule { account: str, kind: Kind, name: str = "", came: Word = .Nothing, gone: Word = .Nothing }
 
-struct Rule { pattern: Vec<str>, kind: Kind, name: str, came: Word, gone: Word, cases: Vec<Case> }
+struct Case { account: str, cause: str, came: Word, gone: Word }
 
 @derive(Copy)
-pub struct Account { pub kind: Kind, pub name: gaiap.ledger.Sym, pub holes: bool, priv rule: u64 }
+pub struct Account { pub kind: Kind, pub name: gaiap.Sym, pub holes: bool, priv rule: u64 }
 
-pub struct Register { priv rules: Vec<Rule>, priv known: Map<gaiap.ledger.Sym, Account>, pub strange: Vec<gaiap.ledger.Sym> }
+pub struct Register { priv patterns: Vec<Vec<str>>, priv known: Map<gaiap.Sym, Account>, pub strange: Vec<gaiap.Sym> }
 
 pub fn Kind.ours(own: Kind) -> bool { !(own is .Cause | .Between | .Guest | .Estimate) }
 
 pub fn Kind.offered(own: Kind) -> bool { own is .Bid | .Ask }
 
-pub fn Kind.lot(own: Kind) -> str {
+pub fn Kind.lot(own: Kind) -> Option<gaiap.book.Shell> {
     match own {
-        .Bid => "bid",
-        .Ask => "ask",
-        .Parcel => "parcel",
-        .Contract => "reserve",
-        .Build => "build",
-        _ => "",
+        .Bid => .Some(.Bid),
+        .Ask => .Some(.Ask),
+        .Parcel => .Some(.Parcel),
+        .Contract => .Some(.Reserve),
+        .Build => .Some(.Build),
+        .Cause | .Cash | .Goods | .Advance | .Payable | .Plant | .Fitted | .Between | .Guest | .Estimate => .None,
     }
 }
 
-pub fn Register.new() -> Register {
-    let rules: Vec<Rule> = []
-    for line in TABLE.lines() {
-        let parts = line.split_whitespace()
-        if line.starts_with(" ") {
-            let last = rules.len() - 1
-            rules[last].cases.push(Case { cause: parts[0].clone(), came: worded(parts[1]), gone: worded(parts[2]) })
-        } else if !parts.is_empty() {
-            rules.push(rule(parts))
-        }
-    }
-    Register { rules, known: Map.new(), strange: [] }
-}
+pub fn Register.new() -> Register { Register { patterns: [rule.account.split(":") for rule in RULES], known: Map.new(), strange: [] } }
 
-pub fn Register.find(mut own: Register, mut names: gaiap.ledger.Names, account: gaiap.ledger.Sym) -> Account {
+pub fn Register.find(mut own: Register, mut names: gaiap.Names, account: gaiap.Sym) -> Account {
     if own.known.lookup(account) is .Some(found) { return found }
-    let text = names.text(account).to_owned()
-    let parts = text.split(":")
+    let parts = names.text(account).to_owned().split(":")
     let found = own.ruled(mut names, account, parts)
     own.known.insert(account, found)
     found
 }
 
 pub fn Register.words(own: Register, account: Account, causes: [str]) -> (Word, Word) {
-    let rule = own.rules[account.rule]
-    for one in rule.cases { if gaiap.wire.among(causes, one.cause) { return (one.came, one.gone) } }
+    let rule = RULES[account.rule]
+    for one in CASES { if one.account == rule.account && gaiap.wire.among(causes, one.cause) { return (one.came, one.gone) } }
     (rule.came, rule.gone)
 }
 
-priv fn Register.ruled(mut own: Register, mut names: gaiap.ledger.Names, account: gaiap.ledger.Sym, parts: Vec<str>) -> Account {
-    for at in 0..own.rules.len() { if own.rules[at].fits(parts) { return own.rules[at].account(at, parts, mut names) } }
+priv fn Register.ruled(mut own: Register, mut names: gaiap.Names, account: gaiap.Sym, parts: Vec<str>) -> Account {
+    for at in 0..RULES.len() { if matches(own.patterns[at], parts) { return RULES[at].named(at, own.patterns[at], parts, mut names) } }
     own.strange.push(account)
     let nobody = names.intern(NOBODY)
     own.find(mut names, nobody)
 }
 
-priv fn rule(parts: Vec<str>) -> Rule {
-    let kind: Kind = .Cause
-    for (word, own) in KINDS { if word == parts[1] { kind = own } }
-    let tail = parts.get_cloned(2) ?? ""
-    let told = kind is .Cause | .Guest
-    Rule { pattern: parts[0].split(":"), kind, name: if told { "" } else { tail.clone() }, came: worded(tail), gone: worded(parts.get_cloned(3) ?? ""), cases: [] }
+priv fn matches(pattern: [str], parts: [str]) -> bool {
+    pattern.len() == parts.len() && {
+        let same = [pattern[at].starts_with("{") || pattern[at] == parts[at] for at in 0..parts.len()]
+        same.all({ one => one })
+    }
 }
 
-priv fn Rule.fits(own: Rule, parts: Vec<str>) -> bool {
-    if own.pattern.len() != parts.len() { return false }
-    for at in 0..parts.len() { if !own.pattern[at].starts_with("{") && own.pattern[at] != parts[at] { return false } }
-    true
-}
-
-priv fn Rule.account(own: Rule, at: u64, parts: Vec<str>, mut names: gaiap.ledger.Names) -> Account {
+priv fn Rule.named(own: Rule, at: u64, pattern: [str], parts: [str], mut names: gaiap.Names) -> Account {
     let name = own.name.clone()
-    for at in 0..parts.len() { name = name.replace(own.pattern[at], plain(parts[at])) }
-    if name.is_empty() { name = std.text.join(parts, ":") }
+    for at in 0..parts.len() { name = name.replace(pattern[at], plain(parts[at])) }
+    if name.is_empty() { name = std.text.join(parts.to_vec(), ":") }
     Account { kind: own.kind, name: names.intern(name), holes: name.contains("{"), rule: at }
 }
 
-const TABLE: str = """
-    asset:pilot_wallet:{pilot} cash wallet:{pilot}
-    asset:faction_treasury cash treasury
-    asset:faction_treasury:{faction} cash treasury:{faction}
-    asset:treasury_clearing cash treasury
-    asset:transfer_control_in:treasury cash treasury
-    asset:transfer_control_out:treasury cash treasury
-    asset:transfer_control_in:fleet between
-    asset:transfer_control_out:fleet between
-    asset:cash:restricted_reserve cash prior-cash
-    asset:escrow:pilot:{pilot} bid bids:{pilot}
-    asset:escrow:faction bid bids:faction
-    asset:ship_buy_order_escrow bid ship-bids
-    asset:shipping_escrow parcel shipment:{shipment_id}
-    asset:faction_mission_escrow contract mission:{mission_id}
-    asset:ship_commission build commission:{commission_id}
-    asset:tax_prepayment advance tax-ahead
-    asset:faction_tax_prepaid advance tax-ahead
-    liability:payable:tax_and_bounty payable bounties
-    asset:ppe:facilities:{base} plant facility:{facility_id}
-    asset:ppe:bases plant station:{base_id}
-    asset:ppe:owned_bases:{base} plant station:{base}
-    asset:ppe_materials:bases:{item} plant station:{base_id}
-    asset:ppe_materials:{base}:{item} plant facility:{facility_id}
-    stock:pilot_cargo:{pilot}:{item} goods hold:{pilot}
-    stock:ship_tank:{pilot}:{item} goods tank:{pilot}
-    stock:pilot_storage:{pilot}:{base}:{item} goods locker:{base}:{pilot}
-    stock:self_transfer:{base}:{item} goods locker:{base}:{by}
-    stock:lockbox:{base}:{item} goods {base}
-    stock:bunker:{base}:{item} goods bunker:{base}
-    stock:drone_bay:{item} goods drone-bays
-    stock:drone_field:{item} goods drones-out
-    stock:market_escrow:{pilot}:{base}:{item} ask asks:{base}:{pilot}
-    stock:faction_market_escrow:{base}:{item} ask asks:{base}:faction
-    stock:shipping_transit:{base}:{item} parcel shipment:{shipment_id}
-    stock:commission_materials:{item} build commission:{commission_id}
-    stock:faction_mission_escrow:{item} contract mission:{mission_id}
-    stock:gift_transit:{base}:{item} between
-    stock:fleet_trade_transit:{base}:{item} between
-    stock:carried_freight:{pilot}:{item} guest lent lose:forfeit
-     spacemolt/complete_mission lent handed
-     mission_completed lent handed
-     spacemolt/abandon_mission lent handed
-     spacemolt_shipping/deliver lent handed
-    stock:carried_freight:{item} guest lent handed
-    expense:ship_fitting:{item} fitted
-    equity:opening_balance cause open open
-    equity:opening_balance:{item} cause open open
-    equity:unattributed cause found missing
-    equity:unattributed:{item} cause found missing
-    revenue:faction_treasury_unattributed cause found missing
-    expense:faction_treasury_unattributed cause found missing
-    revenue:unclassified cause found missing
-    expense:unclassified cause found missing
-    revenue:unclassified_volume:{item} cause found missing
-    expense:unclassified_volume:{item} cause found missing
-    revenue:market_sale cause sell missing
-     spacemolt_market/cancel_order unset missing
-     spacemolt_ship/sell_ship_to_order ship missing
-     spacemolt_salvage/sell earn:salvage missing
-    expense:cogs_volume:{item} cause found sell
-     spacemolt_market/create_sell_order found set
-     spacemolt_market/cancel_order unset missing
-     spacemolt_market/modify_order unset set
-     spacemolt/accept_mission found handed
-     spacemolt/complete_mission found handed
-     mission_completed found handed
-     spacemolt_shipping/deliver found handed
-    expense:market_purchase cause found buy
-     spacemolt_market/create_buy_order unset set
-     spacemolt_market/modify_order unset set
-     spacemolt_ship/buy_listed_ship found ship
-    revenue:purchase_volume:{item} cause buy missing
-     spacemolt_market/modify_order unset set
-    expense:fuel_purchase cause found buy
-    revenue:player_trade cause sell missing
-    expense:player_trade_volume:{item} cause found sell
-    expense:player_trade cause found buy
-    revenue:player_trade_volume:{item} cause buy missing
-    expense:exchange_or_service_fee cause found spend:fee
-    expense:facility_labor:{base} cause job job
-    expense:craft_input:{item} cause job job
-    stock:craft_wip:{base}:{item} cause job job
-    revenue:crafting_output:{item} cause job job
-    revenue:consumable_yield:{item} cause job missing
-    revenue:extraction_volume:{item} cause gain:mined missing
-    revenue:mission_or_bounty cause earn:mission missing
-     spacemolt/attack earn:bounty missing
-     spacemolt/hunt earn:bounty missing
-     spacemolt_battle/reload earn:bounty missing
-     spacemolt_battle/engage earn:bounty missing
-     spacemolt_battle/stance earn:bounty missing
-     spacemolt_battle/target earn:bounty missing
-     spacemolt_battle/retreat earn:bounty missing
-     spacemolt_battle/advance earn:bounty missing
-     spacemolt_shipping/deliver earn:freight missing
-    revenue:mission_reward:{item} cause gain:given missing
-     spacemolt/accept_mission lent missing
-    revenue:passenger_fare cause earn:fare missing
-    revenue:salvage_scrap cause earn:salvage missing
-    revenue:salvage_scrap:{item} cause gain:salvaged missing
-    revenue:combat_salvage:{item} cause gain:looted missing
-    revenue:exploration cause earn:exploration missing
-    revenue:exploration:{item} cause gain:given missing
-    revenue:arena_prize cause earn:arena missing
-    revenue:arena_prize:{item} cause gain:given missing
-    revenue:insurance_payout cause collect:recovery:insurance missing
-     player_died found missing
-     spacemolt_battle/self_destruct found missing
-    expense:fuel_burn:{item} cause found use:fuel
-    expense:combat_ammo:{item} cause found use:supplies:ammo
-    expense:consumables:{item} cause found use:supplies
-    expense:hull_repair:{item} cause found use:upkeep:repair
-    expense:prize_service:{item} cause found use:upkeep:prize
-    expense:station_mro_volume:{base}:{item} cause found use:upkeep:station
-    expense:station_mro_variance_volume:{base}:{item} cause found missing
-    expense:lockbox_shrinkage_volume:{base}:{item} cause found missing
-    expense:mission_forfeit:{item} cause found lose:forfeit
-    expense:casualty_or_disposal:{item} cause gain:given lose:casualty
-     spacemolt/jettison found lose:jettison
-     spacemolt_storage/jettison found lose:jettison
-     spacemolt_ship/scrap_ship gain:salvaged lose:casualty
-     spacemolt_battle/self_destruct found missing
-    expense:casualty_or_disposal cause found lose:casualty
-     player_died found missing
-     spacemolt_battle/self_destruct found missing
-    expense:combat cause found spend:other:combat
-    expense:hull_repair cause found spend:upkeep:repair
-     spacemolt/install_mod found spend:fee:fitting
-     spacemolt/uninstall_mod found spend:fee:fitting
-     spacemolt_ship/switch_ship found spend:fee:fitting
-     spacemolt_ship/refit_ship found spend:fee:fitting
-    expense:insurance_premium cause found cover
-    expense:tax_and_bounty cause found spend:penalty:bounty
-    expense:mission_penalty cause found spend:penalty:mission
-    expense:shipping_debt cause found spend:penalty:freight
-    expense:passenger_refund cause found spend:penalty:passengers
-    expense:crew_payroll cause found spend:labor:crew
-    expense:crew_medical cause found spend:upkeep:crew
-    expense:ship_license cause found spend:fee:license
-    expense:faction_creation_fee cause found spend:fee:founding
-    expense:citizenship_fee cause collect:recovery:citizenship spend:fee:citizenship
-    expense:espionage cause found spend:other:espionage
-    expense:personal_quarters cause found spend:other:quarters
-    expense:station_mro:{base} estimate
-    expense:station_mro_variance:{base} estimate
-    expense:lockbox_shrinkage:{base} estimate
-    asset:inventory_lockbox:{base} estimate
-    asset:ppe:facilities_materials:{base} estimate
-    asset:ppe:bases_materials estimate
-    equity:ppe_material_capitalization estimate
-    """
+const RULES: [Rule; 110] = [
+    Rule { account: "asset:pilot_wallet:{pilot}", kind: .Cash, name: "wallet:{pilot}" },
+    Rule { account: "asset:faction_treasury", kind: .Cash, name: "treasury" },
+    Rule { account: "asset:faction_treasury:{faction}", kind: .Cash, name: "treasury:{faction}" },
+    Rule { account: "asset:treasury_clearing", kind: .Cash, name: "treasury" },
+    Rule { account: "asset:transfer_control_in:treasury", kind: .Cash, name: "treasury" },
+    Rule { account: "asset:transfer_control_out:treasury", kind: .Cash, name: "treasury" },
+    Rule { account: "asset:transfer_control_in:fleet", kind: .Between },
+    Rule { account: "asset:transfer_control_out:fleet", kind: .Between },
+    Rule { account: "asset:cash:restricted_reserve", kind: .Cash, name: "prior-cash" },
+    Rule { account: "asset:escrow:pilot:{pilot}", kind: .Bid, name: "bids:{pilot}" },
+    Rule { account: "asset:escrow:faction", kind: .Bid, name: "bids:faction" },
+    Rule { account: "asset:ship_buy_order_escrow", kind: .Bid, name: "ship-bids" },
+    Rule { account: "asset:shipping_escrow", kind: .Parcel, name: "shipment:{shipment_id}" },
+    Rule { account: "asset:faction_mission_escrow", kind: .Contract, name: "mission:{mission_id}" },
+    Rule { account: "asset:ship_commission", kind: .Build, name: "commission:{commission_id}" },
+    Rule { account: "asset:tax_prepayment", kind: .Advance, name: "tax-ahead" },
+    Rule { account: "asset:faction_tax_prepaid", kind: .Advance, name: "tax-ahead" },
+    Rule { account: "liability:payable:tax_and_bounty", kind: .Payable, name: "bounties" },
+    Rule { account: "asset:ppe:facilities:{base}", kind: .Plant, name: "facility:{facility_id}" },
+    Rule { account: "asset:ppe:bases", kind: .Plant, name: "station:{base_id}" },
+    Rule { account: "asset:ppe:owned_bases:{base}", kind: .Plant, name: "station:{base}" },
+    Rule { account: "asset:ppe_materials:bases:{item}", kind: .Plant, name: "station:{base_id}" },
+    Rule { account: "asset:ppe_materials:{base}:{item}", kind: .Plant, name: "facility:{facility_id}" },
+    Rule { account: "stock:pilot_cargo:{pilot}:{item}", kind: .Goods, name: "hold:{pilot}" },
+    Rule { account: "stock:ship_tank:{pilot}:{item}", kind: .Goods, name: "tank:{pilot}" },
+    Rule { account: "stock:pilot_storage:{pilot}:{base}:{item}", kind: .Goods, name: "locker:{base}:{pilot}" },
+    Rule { account: "stock:self_transfer:{base}:{item}", kind: .Goods, name: "locker:{base}:{by}" },
+    Rule { account: "stock:lockbox:{base}:{item}", kind: .Goods, name: "{base}" },
+    Rule { account: "stock:bunker:{base}:{item}", kind: .Goods, name: "bunker:{base}" },
+    Rule { account: "stock:drone_bay:{item}", kind: .Goods, name: "drone-bays" },
+    Rule { account: "stock:drone_field:{item}", kind: .Goods, name: "drones-out" },
+    Rule { account: "stock:market_escrow:{pilot}:{base}:{item}", kind: .Ask, name: "asks:{base}:{pilot}" },
+    Rule { account: "stock:faction_market_escrow:{base}:{item}", kind: .Ask, name: "asks:{base}:faction" },
+    Rule { account: "stock:shipping_transit:{base}:{item}", kind: .Parcel, name: "shipment:{shipment_id}" },
+    Rule { account: "stock:commission_materials:{item}", kind: .Build, name: "commission:{commission_id}" },
+    Rule { account: "stock:faction_mission_escrow:{item}", kind: .Contract, name: "mission:{mission_id}" },
+    Rule { account: "stock:gift_transit:{base}:{item}", kind: .Between },
+    Rule { account: "stock:fleet_trade_transit:{base}:{item}", kind: .Between },
+    Rule { account: "stock:carried_freight:{pilot}:{item}", kind: .Guest, came: .Lent, gone: .LoseForfeit },
+    Rule { account: "stock:carried_freight:{item}", kind: .Guest, came: .Lent, gone: .Handed },
+    Rule { account: "expense:ship_fitting:{item}", kind: .Fitted },
+    Rule { account: "equity:opening_balance", kind: .Cause, came: .Open, gone: .Open },
+    Rule { account: "equity:opening_balance:{item}", kind: .Cause, came: .Open, gone: .Open },
+    Rule { account: "equity:unattributed", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "equity:unattributed:{item}", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "revenue:faction_treasury_unattributed", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "expense:faction_treasury_unattributed", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "revenue:unclassified", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "expense:unclassified", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "revenue:unclassified_volume:{item}", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "expense:unclassified_volume:{item}", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "revenue:market_sale", kind: .Cause, came: .Sell, gone: .Missing },
+    Rule { account: "expense:cogs_volume:{item}", kind: .Cause, came: .Found, gone: .Sell },
+    Rule { account: "expense:market_purchase", kind: .Cause, came: .Found, gone: .Buy },
+    Rule { account: "revenue:purchase_volume:{item}", kind: .Cause, came: .Buy, gone: .Missing },
+    Rule { account: "expense:fuel_purchase", kind: .Cause, came: .Found, gone: .Buy },
+    Rule { account: "revenue:player_trade", kind: .Cause, came: .Sell, gone: .Missing },
+    Rule { account: "expense:player_trade_volume:{item}", kind: .Cause, came: .Found, gone: .Sell },
+    Rule { account: "expense:player_trade", kind: .Cause, came: .Found, gone: .Buy },
+    Rule { account: "revenue:player_trade_volume:{item}", kind: .Cause, came: .Buy, gone: .Missing },
+    Rule { account: "expense:exchange_or_service_fee", kind: .Cause, came: .Found, gone: .SpendFee },
+    Rule { account: "expense:facility_labor:{base}", kind: .Cause, came: .Job, gone: .Job },
+    Rule { account: "expense:craft_input:{item}", kind: .Cause, came: .Job, gone: .Job },
+    Rule { account: "stock:craft_wip:{base}:{item}", kind: .Cause, came: .Job, gone: .Job },
+    Rule { account: "revenue:crafting_output:{item}", kind: .Cause, came: .Job, gone: .Job },
+    Rule { account: "revenue:consumable_yield:{item}", kind: .Cause, came: .Job, gone: .Missing },
+    Rule { account: "revenue:extraction_volume:{item}", kind: .Cause, came: .GainMined, gone: .Missing },
+    Rule { account: "revenue:mission_or_bounty", kind: .Cause, came: .EarnMission, gone: .Missing },
+    Rule { account: "revenue:mission_reward:{item}", kind: .Cause, came: .GainGiven, gone: .Missing },
+    Rule { account: "revenue:passenger_fare", kind: .Cause, came: .EarnFare, gone: .Missing },
+    Rule { account: "revenue:salvage_scrap", kind: .Cause, came: .EarnSalvage, gone: .Missing },
+    Rule { account: "revenue:salvage_scrap:{item}", kind: .Cause, came: .GainSalvaged, gone: .Missing },
+    Rule { account: "revenue:combat_salvage:{item}", kind: .Cause, came: .GainLooted, gone: .Missing },
+    Rule { account: "revenue:exploration", kind: .Cause, came: .EarnExploration, gone: .Missing },
+    Rule { account: "revenue:exploration:{item}", kind: .Cause, came: .GainGiven, gone: .Missing },
+    Rule { account: "revenue:arena_prize", kind: .Cause, came: .EarnArena, gone: .Missing },
+    Rule { account: "revenue:arena_prize:{item}", kind: .Cause, came: .GainGiven, gone: .Missing },
+    Rule { account: "revenue:insurance_payout", kind: .Cause, came: .CollectRecoveryInsurance, gone: .Missing },
+    Rule { account: "expense:fuel_burn:{item}", kind: .Cause, came: .Found, gone: .UseFuel },
+    Rule { account: "expense:combat_ammo:{item}", kind: .Cause, came: .Found, gone: .UseSuppliesAmmo },
+    Rule { account: "expense:consumables:{item}", kind: .Cause, came: .Found, gone: .UseSupplies },
+    Rule { account: "expense:hull_repair:{item}", kind: .Cause, came: .Found, gone: .UseUpkeepRepair },
+    Rule { account: "expense:prize_service:{item}", kind: .Cause, came: .Found, gone: .UseUpkeepPrize },
+    Rule { account: "expense:station_mro_volume:{base}:{item}", kind: .Cause, came: .Found, gone: .UseUpkeepStation },
+    Rule { account: "expense:station_mro_variance_volume:{base}:{item}", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "expense:lockbox_shrinkage_volume:{base}:{item}", kind: .Cause, came: .Found, gone: .Missing },
+    Rule { account: "expense:mission_forfeit:{item}", kind: .Cause, came: .Found, gone: .LoseForfeit },
+    Rule { account: "expense:casualty_or_disposal:{item}", kind: .Cause, came: .GainGiven, gone: .LoseCasualty },
+    Rule { account: "expense:casualty_or_disposal", kind: .Cause, came: .Found, gone: .LoseCasualty },
+    Rule { account: "expense:combat", kind: .Cause, came: .Found, gone: .SpendOtherCombat },
+    Rule { account: "expense:hull_repair", kind: .Cause, came: .Found, gone: .SpendUpkeepRepair },
+    Rule { account: "expense:insurance_premium", kind: .Cause, came: .Found, gone: .Cover },
+    Rule { account: "expense:tax_and_bounty", kind: .Cause, came: .Found, gone: .SpendPenaltyBounty },
+    Rule { account: "expense:mission_penalty", kind: .Cause, came: .Found, gone: .SpendPenaltyMission },
+    Rule { account: "expense:shipping_debt", kind: .Cause, came: .Found, gone: .SpendPenaltyFreight },
+    Rule { account: "expense:passenger_refund", kind: .Cause, came: .Found, gone: .SpendPenaltyPassengers },
+    Rule { account: "expense:crew_payroll", kind: .Cause, came: .Found, gone: .SpendLaborCrew },
+    Rule { account: "expense:crew_medical", kind: .Cause, came: .Found, gone: .SpendUpkeepCrew },
+    Rule { account: "expense:ship_license", kind: .Cause, came: .Found, gone: .SpendFeeLicense },
+    Rule { account: "expense:faction_creation_fee", kind: .Cause, came: .Found, gone: .SpendFeeFounding },
+    Rule { account: "expense:citizenship_fee", kind: .Cause, came: .CollectRecoveryCitizenship, gone: .SpendFeeCitizenship },
+    Rule { account: "expense:espionage", kind: .Cause, came: .Found, gone: .SpendOtherEspionage },
+    Rule { account: "expense:personal_quarters", kind: .Cause, came: .Found, gone: .SpendOtherQuarters },
+    Rule { account: "expense:station_mro:{base}", kind: .Estimate },
+    Rule { account: "expense:station_mro_variance:{base}", kind: .Estimate },
+    Rule { account: "expense:lockbox_shrinkage:{base}", kind: .Estimate },
+    Rule { account: "asset:inventory_lockbox:{base}", kind: .Estimate },
+    Rule { account: "asset:ppe:facilities_materials:{base}", kind: .Estimate },
+    Rule { account: "asset:ppe:bases_materials", kind: .Estimate },
+    Rule { account: "equity:ppe_material_capitalization", kind: .Estimate },
+]
+
+const CASES: [Case; 40] = [
+    Case { account: "stock:carried_freight:{pilot}:{item}", cause: "spacemolt/complete_mission", came: .Lent, gone: .Handed },
+    Case { account: "stock:carried_freight:{pilot}:{item}", cause: "mission_completed", came: .Lent, gone: .Handed },
+    Case { account: "stock:carried_freight:{pilot}:{item}", cause: "spacemolt/abandon_mission", came: .Lent, gone: .Handed },
+    Case { account: "stock:carried_freight:{pilot}:{item}", cause: "spacemolt_shipping/deliver", came: .Lent, gone: .Handed },
+    Case { account: "revenue:market_sale", cause: "spacemolt_market/cancel_order", came: .Unset, gone: .Missing },
+    Case { account: "revenue:market_sale", cause: "spacemolt_ship/sell_ship_to_order", came: .Ship, gone: .Missing },
+    Case { account: "revenue:market_sale", cause: "spacemolt_salvage/sell", came: .EarnSalvage, gone: .Missing },
+    Case { account: "expense:cogs_volume:{item}", cause: "spacemolt_market/create_sell_order", came: .Found, gone: .Set },
+    Case { account: "expense:cogs_volume:{item}", cause: "spacemolt_market/cancel_order", came: .Unset, gone: .Missing },
+    Case { account: "expense:cogs_volume:{item}", cause: "spacemolt_market/modify_order", came: .Unset, gone: .Set },
+    Case { account: "expense:cogs_volume:{item}", cause: "spacemolt/accept_mission", came: .Found, gone: .Handed },
+    Case { account: "expense:cogs_volume:{item}", cause: "spacemolt/complete_mission", came: .Found, gone: .Handed },
+    Case { account: "expense:cogs_volume:{item}", cause: "mission_completed", came: .Found, gone: .Handed },
+    Case { account: "expense:cogs_volume:{item}", cause: "spacemolt_shipping/deliver", came: .Found, gone: .Handed },
+    Case { account: "expense:market_purchase", cause: "spacemolt_market/create_buy_order", came: .Unset, gone: .Set },
+    Case { account: "expense:market_purchase", cause: "spacemolt_market/modify_order", came: .Unset, gone: .Set },
+    Case { account: "expense:market_purchase", cause: "spacemolt_ship/buy_listed_ship", came: .Found, gone: .Ship },
+    Case { account: "revenue:purchase_volume:{item}", cause: "spacemolt_market/modify_order", came: .Unset, gone: .Set },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt/attack", came: .EarnBounty, gone: .Missing },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt/hunt", came: .EarnBounty, gone: .Missing },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt_battle/reload", came: .EarnBounty, gone: .Missing },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt_battle/engage", came: .EarnBounty, gone: .Missing },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt_battle/stance", came: .EarnBounty, gone: .Missing },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt_battle/target", came: .EarnBounty, gone: .Missing },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt_battle/retreat", came: .EarnBounty, gone: .Missing },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt_battle/advance", came: .EarnBounty, gone: .Missing },
+    Case { account: "revenue:mission_or_bounty", cause: "spacemolt_shipping/deliver", came: .EarnFreight, gone: .Missing },
+    Case { account: "revenue:mission_reward:{item}", cause: "spacemolt/accept_mission", came: .Lent, gone: .Missing },
+    Case { account: "revenue:insurance_payout", cause: "player_died", came: .Found, gone: .Missing },
+    Case { account: "revenue:insurance_payout", cause: "spacemolt_battle/self_destruct", came: .Found, gone: .Missing },
+    Case { account: "expense:casualty_or_disposal:{item}", cause: "spacemolt/jettison", came: .Found, gone: .LoseJettison },
+    Case { account: "expense:casualty_or_disposal:{item}", cause: "spacemolt_storage/jettison", came: .Found, gone: .LoseJettison },
+    Case { account: "expense:casualty_or_disposal:{item}", cause: "spacemolt_ship/scrap_ship", came: .GainSalvaged, gone: .LoseCasualty },
+    Case { account: "expense:casualty_or_disposal:{item}", cause: "spacemolt_battle/self_destruct", came: .Found, gone: .Missing },
+    Case { account: "expense:casualty_or_disposal", cause: "player_died", came: .Found, gone: .Missing },
+    Case { account: "expense:casualty_or_disposal", cause: "spacemolt_battle/self_destruct", came: .Found, gone: .Missing },
+    Case { account: "expense:hull_repair", cause: "spacemolt/install_mod", came: .Found, gone: .SpendFeeFitting },
+    Case { account: "expense:hull_repair", cause: "spacemolt/uninstall_mod", came: .Found, gone: .SpendFeeFitting },
+    Case { account: "expense:hull_repair", cause: "spacemolt_ship/switch_ship", came: .Found, gone: .SpendFeeFitting },
+    Case { account: "expense:hull_repair", cause: "spacemolt_ship/refit_ship", came: .Found, gone: .SpendFeeFitting },
+]

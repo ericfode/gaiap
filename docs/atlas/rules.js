@@ -18,7 +18,7 @@ G.rules = {
  "105": {
   "title": "Every receipt says what it was for",
   "at": "100--the-record",
-  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">Credits from</th><th scope=\"col\">Are</th><th scope=\"col\">They repeat</th></tr></thead><tbody><tr><th scope=\"row\">Buyers of goods</th><td>Sales</td><td>Yes</td></tr><tr><th scope=\"row\">Missions, freight, fares, repairs, rent</th><td>Services</td><td>Yes</td></tr><tr><th scope=\"row\">Interest on what you lent</th><td>Income of its own line</td><td>Yes</td></tr><tr><th scope=\"row\">Gifts and public support</th><td>Support</td><td>No</td></tr><tr><th scope=\"row\">Starter credits of the game</th><td>Grants</td><td>No</td></tr><tr><th scope=\"row\">Insurance, damages</th><td>Recoveries</td><td>No</td></tr><tr><th scope=\"row\">A ship sold for more than it cost</th><td>Gains</td><td>No</td></tr><tr><th scope=\"row\">Members and owners who pay in</th><td>Paid in, not earned</td><td></td></tr><tr><th scope=\"row\">Lenders</th><td>Borrowed, not earned</td><td></td></tr><tr><th scope=\"row\">Your own purse</th><td>A move, nothing else</td><td></td></tr><tr><th scope=\"row\">Nobody knows whom</th><td>Unexplained</td><td></td></tr></tbody></table></div>"
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">Credits from</th><th scope=\"col\">Are</th><th scope=\"col\">They repeat</th></tr></thead><tbody><tr><th scope=\"row\">Buyers of goods</th><td>Sales</td><td>Yes</td></tr><tr><th scope=\"row\">Missions, freight, fares, repairs, rent</th><td>Services</td><td>Yes</td></tr><tr><th scope=\"row\">Interest on what you lent</th><td>Income of its own line</td><td>Yes</td></tr><tr><th scope=\"row\">Gifts and public support</th><td>Support</td><td>No</td></tr><tr><th scope=\"row\">Starter credits of the game</th><td>Grants</td><td>No</td></tr><tr><th scope=\"row\">Insurance, damages</th><td>Recoveries</td><td>No</td></tr><tr><th scope=\"row\">A ship sold for more than it cost</th><td>Gains</td><td>No</td></tr><tr><th scope=\"row\">Members and owners who pay in</th><td>Contributions, not revenue</td><td></td></tr><tr><th scope=\"row\">Lenders</th><td>Borrowed, not earned</td><td></td></tr><tr><th scope=\"row\">Your own purse</th><td>A move, nothing else</td><td></td></tr><tr><th scope=\"row\">Nobody knows whom</th><td>Unexplained</td><td></td></tr></tbody></table></div>"
  },
  "201": {
   "title": "Every entry names its receipt, and one event is booked once",
@@ -91,9 +91,9 @@ G.rules = {
   "html": "<p>On a line of its own. Tax on what you buy is part of its price</p><p><b>At Lantern:</b> 12 for week 1, paid in week 2, is a cost of week 1</p>"
  },
  "312": {
-  "title": "What owners and members put in is paid in, never earned. What others give is support, and does not repeat",
+  "title": "What owners and members put in is a contribution, never revenue. What others give is support, and does not repeat",
   "at": "300--what-things-cost",
-  "html": "<p>What you give away leaves at its cost</p><p><b>At Lantern:</b> 100 from <code>pilot-1</code>: paid in. 100 from Kestrel: support</p>"
+  "html": "<p>What you give away leaves at its cost</p><p><b>At Lantern:</b> 100 from <code>pilot-1</code>: a contribution. 100 from Kestrel: support</p>"
  },
  "317": {
   "title": "What moves between your own purses, shelves and ships earns nothing",
@@ -168,12 +168,12 @@ G.rules = {
  "601": {
   "title": "Position",
   "at": "the-formal-statement",
-  "html": "<p><b>What you own and owe at one moment, each in full.</b> Goods of others and gaps have lines of their own</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Position, cr</th><th scope=\"col\">Start</th><th scope=\"col\">End</th></tr></thead><tbody><tr><th scope=\"row\">Credits</th><td>2,000</td><td>2,000</td></tr><tr><th scope=\"row\">Haulers</th><td>1,400</td><td>2,100</td></tr><tr><th scope=\"row\">Smelter</th><td>2,000</td><td>2,000</td></tr><tr><th scope=\"row\"><b>Owned</b></th><td><b>5,400</b></td><td><b>6,100</b></td></tr><tr><th scope=\"row\">Owed</th><td>0</td><td>0</td></tr><tr><th scope=\"row\">Unexplained: found, missing</th><td>0, 0</td><td>0, 0</td></tr><tr><th scope=\"row\"><b>Net assets</b></th><td><b>5,400</b></td><td><b>6,100</b></td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Performance, cr</th><th scope=\"col\">Week 1</th></tr></thead><tbody><tr><th scope=\"row\">Sales</th><td>1,200</td></tr><tr><th scope=\"row\">Cost of sales</th><td>−500</td></tr><tr><th scope=\"row\">Losses</th><td>0</td></tr><tr><th scope=\"row\"><b>Result</b></th><td><b>700</b></td></tr><tr><th scope=\"row\">Of it, what does not repeat</th><td>0</td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Cash, cr</th><th scope=\"col\">Week 1</th></tr></thead><tbody><tr><th scope=\"row\">Received from buyers</th><td>1,200</td></tr><tr><th scope=\"row\">Paid for fuel and fees</th><td>−500</td></tr><tr><th scope=\"row\"><b>From running it</b></th><td><b>700</b></td></tr><tr><th scope=\"row\">Ships and stations</th><td>−700</td></tr><tr><th scope=\"row\">Owners and lenders</th><td>0</td></tr><tr><th scope=\"row\">Unexplained: in, out</th><td>0, 0</td></tr><tr><th scope=\"row\"><b>Change of the purse</b></th><td><b>0</b></td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Goods, units</th><th scope=\"col\">Start</th><th scope=\"col\">In</th><th scope=\"col\">Out</th><th scope=\"col\">End</th></tr></thead><tbody><tr><th scope=\"row\">Fuel</th><td>0</td><td>80 bought</td><td>80 used</td><td>0</td></tr><tr><th scope=\"row\">Ore</th><td>0</td><td>200 mined</td><td>200 made into plates</td><td>0</td></tr><tr><th scope=\"row\">Plates</th><td>0</td><td>100 made</td><td>100 sold</td><td>0</td></tr></tbody></table></div><p>A lender looks at free credits, at what is left over and at debts by date. A partner looks at promises, stock and losses.</p>"
+  "html": "<p><b>Assets, liabilities and equity at one moment, each in full.</b> Goods of others and gaps have lines of their own</p><div class=\"grid\"><table><thead><tr><th scope=\"col\">Position, cr</th><th scope=\"col\">Start</th><th scope=\"col\">End</th></tr></thead><tbody><tr><th scope=\"row\">Credits</th><td>2,000</td><td>2,000</td></tr><tr><th scope=\"row\">Haulers</th><td>1,400</td><td>2,100</td></tr><tr><th scope=\"row\">Smelter</th><td>2,000</td><td>2,000</td></tr><tr><th scope=\"row\"><b>Assets</b></th><td><b>5,400</b></td><td><b>6,100</b></td></tr><tr><th scope=\"row\">Liabilities</th><td>0</td><td>0</td></tr><tr><th scope=\"row\">Unexplained: found, missing</th><td>0, 0</td><td>0, 0</td></tr><tr><th scope=\"row\"><b>Equity</b></th><td><b>5,400</b></td><td><b>6,100</b></td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Performance, cr</th><th scope=\"col\">Week 1</th></tr></thead><tbody><tr><th scope=\"row\">Revenue</th><td>1,200</td></tr><tr><th scope=\"row\">Cost of sales</th><td>−500</td></tr><tr><th scope=\"row\">Losses</th><td>0</td></tr><tr><th scope=\"row\"><b>Net income</b></th><td><b>700</b></td></tr><tr><th scope=\"row\">Of it, what does not repeat</th><td>0</td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Cash, cr</th><th scope=\"col\">Week 1</th></tr></thead><tbody><tr><th scope=\"row\">Received from buyers</th><td>1,200</td></tr><tr><th scope=\"row\">Paid for fuel and fees</th><td>−500</td></tr><tr><th scope=\"row\"><b>From running it</b></th><td><b>700</b></td></tr><tr><th scope=\"row\">Ships and stations</th><td>−700</td></tr><tr><th scope=\"row\">Owners and lenders</th><td>0</td></tr><tr><th scope=\"row\">Unexplained: in, out</th><td>0, 0</td></tr><tr><th scope=\"row\"><b>Change of the purse</b></th><td><b>0</b></td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Goods, units</th><th scope=\"col\">Start</th><th scope=\"col\">In</th><th scope=\"col\">Out</th><th scope=\"col\">End</th></tr></thead><tbody><tr><th scope=\"row\">Fuel</th><td>0</td><td>80 bought</td><td>80 used</td><td>0</td></tr><tr><th scope=\"row\">Ore</th><td>0</td><td>200 mined</td><td>200 made into plates</td><td>0</td></tr><tr><th scope=\"row\">Plates</th><td>0</td><td>100 made</td><td>100 sold</td><td>0</td></tr></tbody></table></div><p>A lender looks at free credits, at what is left over and at debts by date. A partner looks at promises, stock and losses.</p>"
  },
  "602": {
   "title": "Performance",
   "at": "the-formal-statement",
-  "html": "<p><b>What the period earned, what that cost and what was lost.</b> What does not repeat stands apart</p>"
+  "html": "<p><b>Revenue, expenses and net income of the period.</b> Losses have a line of their own. What does not repeat stands apart</p>"
  },
  "603": {
   "title": "Cash",
@@ -181,9 +181,9 @@ G.rules = {
   "html": "<p><b>Where credits came from and went: running it, ships and stations, owners and lenders, unexplained in and out</b></p>"
  },
  "604": {
-  "title": "Net assets",
+  "title": "Equity",
   "at": "the-formal-statement",
-  "html": "<p><b>Opening ± corrections + result + paid in − taken out + found − missing = closing</b></p>"
+  "html": "<p><b>Opening ± corrections + net income + contributions − distributions + found − missing = closing</b></p>"
  },
  "605": {
   "title": "The wheel",
@@ -238,7 +238,7 @@ G.rules = {
  "801": {
   "title": "A gap never stops a close. A sum that does not hold always does",
   "at": "800--closing",
-  "html": "<p>Owned = owed + net assets. Opening + in − out = closing, for credits and for each good. Parts = their total</p>"
+  "html": "<p>Assets = liabilities + equity. Opening + in − out = closing, for credits and for each good. Parts = their total</p>"
  },
  "802": {
   "title": "A report describes. The officer of the job decides",
@@ -303,6 +303,6 @@ G.rules = {
  "decide-once": {
   "title": "Decide once",
   "at": "decide-once",
-  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">You set</th><th scope=\"col\">Lantern</th><th scope=\"col\">It means</th></tr></thead><tbody><tr><th scope=\"row\">The turn</th><td>A week</td><td>How often you close</td></tr><tr><th scope=\"row\">The reserve</th><td>2,000</td><td>What the purse holds when a turn starts: all that it pays before its first sale, and a loss you can bear</td></tr><tr><th scope=\"row\">What each shelf must hold</th><td>Nothing</td><td>It is filled before anything is saved for the target</td></tr><tr><th scope=\"row\">What matters</th><td>10</td><td>Smaller differences are noise</td></tr><tr><th scope=\"row\">The limit for gaps</th><td>1%</td><td>Above it the books are <code>unsure</code></td></tr><tr><th scope=\"row\">The haircut</th><td>20%</td><td>How careful <code>brings</code> is</td></tr><tr><th scope=\"row\">The target</th><td>A second smelter, 4,000</td><td>What you save for</td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Credits you give a pilot are</th><th scope=\"col\">When</th></tr></thead><tbody><tr><th scope=\"row\">A move, nothing else</th><td>They buy fuel or goods for the faction with them</td></tr><tr><th scope=\"row\">Pay, a cost of the job</th><td>They may keep them for work</td></tr><tr><th scope=\"row\">Taken out, no cost</th><td>They are a share of what was left over</td></tr></tbody></table></div>"
+  "html": "<div class=\"grid\"><table><thead><tr><th scope=\"col\">You set</th><th scope=\"col\">Lantern</th><th scope=\"col\">It means</th></tr></thead><tbody><tr><th scope=\"row\">The turn</th><td>A week</td><td>How often you close</td></tr><tr><th scope=\"row\">The reserve</th><td>2,000</td><td>What the purse holds when a turn starts: all that it pays before its first sale, and a loss you can bear</td></tr><tr><th scope=\"row\">What each shelf must hold</th><td>Nothing</td><td>It is filled before anything is saved for the target</td></tr><tr><th scope=\"row\">What matters</th><td>10</td><td>Smaller differences are noise</td></tr><tr><th scope=\"row\">The limit for gaps</th><td>1%</td><td>Above it the books are <code>unsure</code></td></tr><tr><th scope=\"row\">The haircut</th><td>20%</td><td>How careful <code>brings</code> is</td></tr><tr><th scope=\"row\">The target</th><td>A second smelter, 4,000</td><td>What you save for</td></tr></tbody></table></div><div class=\"grid\"><table><thead><tr><th scope=\"col\">Credits you give a pilot are</th><th scope=\"col\">When</th></tr></thead><tbody><tr><th scope=\"row\">A move, nothing else</th><td>They buy fuel or goods for the faction with them</td></tr><tr><th scope=\"row\">Pay, a cost of the job</th><td>They may keep them for work</td></tr><tr><th scope=\"row\">A distribution, no expense</th><td>They are a share of what was left over</td></tr></tbody></table></div>"
  }
 }

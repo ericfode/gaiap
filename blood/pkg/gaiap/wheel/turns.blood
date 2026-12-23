@@ -1,22 +1,26 @@
 namespace gaiap.wheel
 
-@derive(Copy)
+@derive(Copy, gaiap.wire.Write)
 pub struct Put {
-    pub lot: gaiap.ledger.Sym,
-    pub item: gaiap.ledger.Sym,
-    pub at: u64,
+    pub lot: gaiap.Sym,
+    pub item: gaiap.Sym,
+    @gaiap.wire.Write(key: "atMs") pub at: u64,
     pub price: i64,
     pub shelf: i64 = 0,
     pub replaces: i64 = 0,
 }
 
 @derive(Copy)
-pub struct Ready { pub lot: gaiap.ledger.Sym, pub amount: i64 }
+pub struct Ready { pub lot: gaiap.Sym, pub amount: i64 }
 
-@derive(Copy)
-pub struct Idle { pub lot: gaiap.ledger.Sym, pub item: gaiap.ledger.Sym, pub price: i64 }
+@derive(Copy, gaiap.wire.Write)
+pub struct Idle { pub lot: gaiap.Sym, pub item: gaiap.Sym, pub price: i64 }
 
-pub struct Growth { pub parts: More, pub total: i64, pub spared: i64, pub steady: i64 }
+@derive(Copy, Eq, std.Name, gaiap.wire.Write)
+pub enum Leak { Losses, Fees, Tolls, Tax, Gaps, Idle }
+
+@derive(Copy, gaiap.wire.Write)
+pub struct Leaked { pub leak: Leak, pub amount: i64 }
 
 @derive(Copy)
 pub struct Behind { pub hours: i64 = 0, pub worth: i64 = 0, pub due: i64 = 0 }
@@ -37,18 +41,18 @@ pub struct Turn {
     pub more: Option<Growth> = .None,
     pub payback: Option<i64> = .None,
     pub forecast: Option<i64> = .None,
-    pub sound: bool,
+    pub books: gaiap.policy.Books,
     pub idle: Vec<Idle>,
-    pub leaks: Vec<(str, i64)>,
+    pub leaks: Vec<Leaked>,
     pub holds: Option<Hold>,
     pub missing: Map<Lack, i64>,
     pub verdict: Verdict = .Unknown,
-    pub reason: str,
+    pub reason: Reason,
 }
 
 struct Memory {
-    owed: Map<gaiap.ledger.Sym, i64>,
-    goods: Map<gaiap.ledger.Sym, i64>,
+    owed: Map<gaiap.Sym, i64>,
+    goods: Map<gaiap.Sym, i64>,
     savings: i64 = 0,
     outside: i64 = 0,
     once: i64 = 0,
@@ -129,12 +133,12 @@ priv fn Past.weigh(own: Past, p: gaiap.policy.Policy, look: Outlook, at: u64, ea
         share,
         unpaid: std.num.max(-memory.savings, 0),
         hours,
-        sound,
+        books: if sound { .Sound } else { .Unsure },
         leaks: own.leaks(flow, lines, idle),
         idle,
         holds: own.holds(p, look, at, memory.cash - flow.aside + bought)?,
         missing: Map.new(),
-        reason: if sound { "first" } else { "gaps" },
+        reason: if sound { .First } else { .Gaps },
         put: settled.put,
         sum,
         lines,
@@ -164,25 +168,25 @@ priv fn Past.compare(own: Past, p: gaiap.policy.Policy, looks: [Outlook], at: u6
     let (working, resting) = (own.at_work(p, before.ready, flow, true), own.at_work(p, before.ready, flow, false))
     let ready = amounts(before.ready)
     let rests = 2 * resting > ready
-    let known = turn.sound && before.sound
+    let known = turn.books == .Sound && before.books == .Sound
     let verdict = Signs { known: known && !needed, left: turn.left, before: before.left, growth: steady, least, works: !rests, paid }.verdict()
-    let word = match verdict {
-        .Unknown => if known { "price" } else { "gaps" },
-        .RunsDown => most([("costs", turn.lines.paid - turn.lines.received), ("losses", turn.lines.lost), ("stock", -turn.lines.stock)]),
+    let reason: Reason = match verdict {
+        .Unknown => if known { .Price } else { .Gaps },
+        .RunsDown => most([(.Costs, turn.lines.paid - turn.lines.received), (.Losses, turn.lines.lost), (.Stock, -turn.lines.stock)]),
         .Slows => {
             let lost = same.lost - before.lines.lost
-            most([("losses", lost), ("prices", -parts.prices), ("hours", -parts.hours), ("use", -parts.usage - std.num.max(lost, 0))])
+            most([(.Losses, lost), (.Prices, -parts.prices), (.Hours, -parts.hours), (.Use, -parts.usage - std.num.max(lost, 0))])
         }
         .Stands => {
             let paper = turn.lines.received - turn.lines.paid - before.lines.received + before.lines.paid
-            if rests { "idle" } else if paper > least && turn.lines.stock < -least { "stock" } else if parts.prices < -least { "prices" } else if parts.hours > least && parts.usage < -least { "use" } else if turn.holds is .Some(hold) { hold.by.clone() } else { "same" }
+            if rests { .Idle } else if paper > least && turn.lines.stock < -least { .Stock } else if parts.prices < -least { .Prices } else if parts.hours > least && parts.usage < -least { .Use } else if turn.holds is .Some(hold) { hold.by.reason() } else { .Same }
         }
-        .Lifted => if steady > least { "idle" } else { most([("prices", parts.prices), ("losses", losses), ("service", service)]) },
-        .Pushed => most([("savings", 0), ("outside", outside), ("once", once)]),
-        .Turns => if parts.hours > parts.usage { "hours" } else { "use" },
+        .Lifted => if steady > least { .Idle } else { most([(.Prices, parts.prices), (.Losses, losses), (.Service, service)]) },
+        .Pushed => most([(.Savings, 0), (.Outside, outside), (.Once, once)]),
+        .Turns => if parts.hours > parts.usage { .Hours } else { .Use },
     }
     turn.verdict = verdict
-    turn.reason = word
+    turn.reason = reason
     turn.missing = same.missing
     if ready > 0 && 2 * working >= ready {
         turn.payback = payback(ready, steady)?
@@ -203,10 +207,10 @@ priv fn Turn.caught_up(own: Turn, flown: i64, gone: i64, rest: i64) -> (Behind, 
 
 priv fn size(amount: i64) -> i64 { if amount < 0 { -amount } else { amount } }
 
-priv fn most(rows: [(str, i64)]) -> str {
-    let best: u64 = 0
-    for at in 1..rows.len() { if rows[at].1 > rows[best].1 { best = at } }
-    rows[best].0.clone()
+priv fn most(rows: [(Reason, i64)]) -> Reason {
+    let best = rows[0]
+    for row in rows { if row.1 > best.1 { best = row } }
+    best.0
 }
 
 priv fn Past.at_work(own: Past, p: gaiap.policy.Policy, ready: [Ready], flow: Flow, state: bool) -> i64 {
@@ -216,8 +220,8 @@ priv fn Past.at_work(own: Past, p: gaiap.policy.Policy, ready: [Ready], flow: Fl
 }
 
 priv fn fresh(earlier: [Turn], put: [Put], old: Flow, now: Flow) -> i64 fails { gaiap.Refused } {
-    let more: Map<gaiap.ledger.Sym, i64> = Map.new()
-    let price: Map<gaiap.ledger.Sym, i64> = Map.new()
+    let more: Map<gaiap.Sym, i64> = Map.new()
+    let price: Map<gaiap.Sym, i64> = Map.new()
     for turn in earlier { for row in turn.put { row.adds(mut more, mut price) } }
     for row in put { row.adds(mut more, mut price) }
     let all: i64 = 0
@@ -225,13 +229,13 @@ priv fn fresh(earlier: [Turn], put: [Put], old: Flow, now: Flow) -> i64 fails { 
     all
 }
 
-priv fn Put.adds(own: Put, mut more: Map<gaiap.ledger.Sym, i64>, mut price: Map<gaiap.ledger.Sym, i64>) {
-    counted(mut more, own.lot, own.more())
-    counted(mut price, own.lot, own.price)
+priv fn Put.adds(own: Put, mut more: Map<gaiap.Sym, i64>, mut price: Map<gaiap.Sym, i64>) {
+    gaiap.gather(mut more, own.lot, own.more())
+    gaiap.gather(mut price, own.lot, own.price)
 }
 
 priv fn grounded(old: Flow, now: Flow) -> i64 {
-    let lots: Set<gaiap.ledger.Sym> = Set.new()
+    let lots: Set<gaiap.Sym> = Set.new()
     old.downed(mut lots)
     now.downed(mut lots)
     let all: i64 = 0
@@ -239,11 +243,11 @@ priv fn grounded(old: Flow, now: Flow) -> i64 {
     all
 }
 
-priv fn Flow.downed(own: Flow, mut lots: Set<gaiap.ledger.Sym>) {
+priv fn Flow.downed(own: Flow, mut lots: Set<gaiap.Sym>) {
     for (thing, units) in own.things.entries() { if (thing.kind == .Lost || thing.kind == .Missing) && units > 0 { let _ = lots.insert(thing.lot) } }
 }
 
-pub fn Past.works(own: Past, p: gaiap.policy.Policy, lot: gaiap.ledger.Sym, flow: Flow) -> Option<bool> {
+pub fn Past.works(own: Past, p: gaiap.policy.Policy, lot: gaiap.Sym, flow: Flow) -> Option<bool> {
     if (flow.hours.lookup(lot) ?? 0) > 0 || flow.busy.contains(lot) { return .Some(true) }
     if !own.is_there(lot, flow) { return .None }
     let kind = own.gear.lookup(lot)
@@ -252,14 +256,13 @@ pub fn Past.works(own: Past, p: gaiap.policy.Policy, lot: gaiap.ledger.Sym, flow
     if flow.is_serving(own.words.service, place) { .Some(true) } else { .None }
 }
 
-priv fn Past.flier(own: Past, way: gaiap.policy.Way) -> Option<gaiap.ledger.Sym> {
+priv fn Past.flier(own: Past, way: gaiap.policy.Way) -> Option<gaiap.Sym> {
     let .Some(ship) = way.ship.clone() else { return .None }
     .Some(own.find(ship))
 }
 
 priv fn Past.ready(own: Past, flow: Flow, earlier: [Turn], put: [Put]) -> Vec<Ready> {
-    let out: Vec<Ready> = []
-    for row in put { if row.lot.is_none() || (own.began.lookup(row.lot) ?? std.u64.MAX) <= flow.to { out.push(Ready { lot: row.lot, amount: row.price - row.replaces }) } }
+    let out: Vec<Ready> = [Ready { lot: row.lot, amount: row.price - row.replaces } for row in put if row.lot.is_none() || (own.began.lookup(row.lot) ?? std.u64.MAX) <= flow.to]
     for turn in earlier {
         for row in turn.put {
             let begin = own.began.lookup(row.lot) ?? std.u64.MAX
@@ -272,17 +275,24 @@ priv fn Past.ready(own: Past, flow: Flow, earlier: [Turn], put: [Put]) -> Vec<Re
 priv fn Past.resting(own: Past, p: gaiap.policy.Policy, flow: Flow, earlier: [Turn]) -> Vec<Idle> {
     let all: Map<Fit, i64> = Map.new()
     for turn in earlier {
-        for row in turn.put { if own.works(p, row.lot, flow) == .Some(false) { counted(mut all, Fit { item: row.item, lot: row.lot }, row.price) } }
+        for row in turn.put { if own.works(p, row.lot, flow) == .Some(false) { gaiap.gather(mut all, Fit { item: row.item, lot: row.lot }, row.price) } }
     }
     [Idle { lot: fit.lot, item: fit.item, price } for (fit, price) in all.entries()]
 }
 
-priv fn Past.leaks(own: Past, flow: Flow, lines: Left, idle: [Idle]) -> Vec<(str, i64)> {
+priv fn Past.leaks(own: Past, flow: Flow, lines: Left, idle: [Idle]) -> Vec<Leaked> {
     let cash: i64 = 0
     for (line, deal) in flow.once.entries() { if own.text(line.name) == "loss" { cash -= deal.amount } }
     let rests: i64 = 0
     for row in idle { rests += row.price }
-    [("losses", lines.lost + cash), ("fees", own.spent(flow, "fee")), ("tolls", own.spent(flow, "toll")), ("tax", own.spent(flow, "tax")), ("gaps", flow.gaps), ("idle", rests)]
+    [
+        Leaked { leak: .Losses, amount: lines.lost + cash },
+        Leaked { leak: .Fees, amount: own.spent(flow, "fee") },
+        Leaked { leak: .Tolls, amount: own.spent(flow, "toll") },
+        Leaked { leak: .Tax, amount: own.spent(flow, "tax") },
+        Leaked { leak: .Gaps, amount: flow.gaps },
+        Leaked { leak: .Idle, amount: rests },
+    ]
 }
 
 priv fn Past.spent(own: Past, flow: Flow, name: str) -> i64 {

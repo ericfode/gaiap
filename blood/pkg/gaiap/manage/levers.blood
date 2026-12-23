@@ -1,8 +1,6 @@
 namespace gaiap.manage
 
 const NAMES: u64 = 3
-const PLENTY: i64 = 1_000_000_000_000
-const PURSE: str = "in the purse"
 
 struct Ground {
     f: view Facts,
@@ -10,40 +8,37 @@ struct Ground {
     prices: view gaiap.value.Prices,
     jobs: view Jobs,
     idle: view Idle,
+    crafts: view Vec<gaiap.value.Craft>,
     bids: Vec<gaiap.policy.Quote>,
     asks: Vec<gaiap.policy.Quote>,
     limited: Set<str>,
     cash: i64,
 }
 
-struct Yard { whole: i64, turn: i64, stops: Vec<gaiap.ledger.Sym> = [], room: Map<Key, i64>, rows: Vec<Lever> = [] }
+struct Yard { whole: i64, turn: i64, stops: Vec<gaiap.Sym> = [], room: Map<Key, i64>, rows: Vec<Lever> = [] }
 
 struct Errand { before: str, more: bool = false, after: str }
 
-struct Demand { kind: str, ships: i64 }
-
-struct Spare { key: Key, job: gaiap.ledger.Sym }
+@derive(Copy)
+struct Demand { kind: gaiap.Sym, ships: i64 }
 
 @derive(Copy)
-struct Berth { ms: i64, job: gaiap.ledger.Sym }
-
-@derive(Eq, Ord, Hash)
-struct Named { item: str, place: str }
+struct Berth { ms: i64, job: gaiap.Sym }
 
 struct Wish { price: i64, depth: i64, bid: gaiap.policy.Quote }
 
-pub fn levers_read(f: Facts, seen: gaiap.ledger.Journal, prices: gaiap.value.Prices, jobs: Jobs, idle: Idle, crafts: [gaiap.value.Craft], wheel: gaiap.wire.J) -> Levers fails { gaiap.Refused } {
+pub fn levers_read(f: Facts, seen: gaiap.ledger.Journal, prices: gaiap.value.Prices, jobs: Jobs, idle: Idle, crafts: Vec<gaiap.value.Craft>, wheel: gaiap.wheel.Wheel) -> Levers fails { gaiap.Refused } {
     let limited: Set<str> = Set.new()
     for way in f.p().ways { if way.most.is_some() { let _ = limited.insert(way.id.clone()) } }
-    let g = Ground { f, seen, prices, jobs, idle, bids: gaiap.value.offers(f.p(), "bid"), asks: gaiap.value.offers(f.p(), "ask"), limited, cash: gaiap.value.cash(seen, f.p().period)? }
-    let yard = Yard { whole: f.whole(), turn: f.p().turn ?? f.whole(), room: room(g, crafts) }
-    yard.stop(g, crafts)?
-    yard.craft(g, crafts)?
+    let g = Ground { f, seen, prices, jobs, idle, crafts, bids: gaiap.value.offers(f.p(), .Bid), asks: gaiap.value.offers(f.p(), .Ask), limited, cash: gaiap.value.cash(seen, f.p().period)? }
+    let yard = Yard { whole: f.whole(), turn: f.p().turn ?? f.whole(), room: room(g) }
+    yard.stop(g)?
+    yard.craft(g)?
     yard.open(g)?
     yard.make(g)?
     yard.sell(g)?
     yard.settle(g)
-    Levers.new(yard.rows, waits(g, crafts, wheel)?, yard.room, f.p().materiality)?
+    Levers.new(yard.rows, waits(g, wheel)?, yard.room, f.p().materiality)?
 }
 
 fn Ground.dear(own: Ground, kind: str) -> Option<i64> {
@@ -52,28 +47,24 @@ fn Ground.dear(own: Ground, kind: str) -> Option<i64> {
     least
 }
 
-priv fn bid_key(item: str, place: str, price: i64) -> Key { Key { what: "bid", name: "$item $place at ${credits(price)}" } }
-
-priv fn craft_key(row: gaiap.value.Craft) -> Key {
+priv fn craft_name(row: gaiap.value.Craft) -> str {
     let name = "${row.item} ${row.place} ${row.job ?? "shared"}"
     if row.recipe is .Some(recipe) { name.push(" $recipe") }
-    Key { what: "craft", name }
+    name
 }
 
-priv fn crew_key(f: Facts, job: gaiap.ledger.Sym, kind: str) -> Key { Key { what: "ships", name: "$kind of ${f.text(job)}" } }
-
-priv fn purse(count: i64) -> Used { Used { key: Key { what: "credits", name: PURSE }, count } }
+fn aboard(job: gaiap.Sym, kind: gaiap.Sym) -> Key { .Ships(Post { kind, job: .Some(job) }) }
 
 priv fn add(mut out: Map<Key, i64>, move key: Key, count: i64) { out.insert(key.clone(), (out.lookup(key) ?? 0).saturating_add(count)) }
 
-priv fn room(g: Ground, crafts: [gaiap.value.Craft]) -> Map<Key, i64> {
+priv fn room(g: Ground) -> Map<Key, i64> {
     let out: Map<Key, i64> = Map.new()
-    for row in crafts { out.insert(craft_key(row), 1) }
-    for row in g.bids { add(mut out, bid_key(row.item, row.place, row.price), row.depth ?? 1) }
-    for row in g.asks { add(mut out, Key { what: "ask", name: "${row.item} ${row.place}" }, row.depth ?? 1) }
-    for way in g.f.p().ways { add(mut out, Key { what: "way", name: way.id.clone() }, way.most ?? std.i64.MAX) }
-    for row in g.idle.ships { add(mut out, Key { what: "ships", name: g.f.text(row.kind) }, row.names.len().to_i64()) }
-    let homes: Map<gaiap.ledger.Sym, Berth> = Map.new()
+    for row in g.crafts[..] { out.insert(.Craft(craft_name(row)), 1) }
+    for row in g.bids { add(mut out, .Bid(Offered { spot: g.f.spot(row.item, row.place), price: row.price }), row.depth ?? 1) }
+    for row in g.asks { add(mut out, .Ask(g.f.spot(row.item, row.place)), row.depth ?? 1) }
+    for way in g.f.p().ways { add(mut out, .Way(way.id.clone()), way.most ?? std.i64.MAX) }
+    for row in g.idle.ships { add(mut out, .Ships(Post { kind: row.kind, job: .None }), row.names.len().to_i64()) }
+    let homes: Map<gaiap.Sym, Berth> = Map.new()
     for work in g.jobs.works {
         for (ship, ms) in work.own.hours.entries() {
             let .Some(own) = g.f.ships.lookup(ship) else { continue }
@@ -84,14 +75,14 @@ priv fn room(g: Ground, crafts: [gaiap.value.Craft]) -> Map<Key, i64> {
     }
     for (ship, berth) in homes.entries() {
         let .Some(own) = g.f.ships.lookup(ship) else { continue }
-        add(mut out, crew_key(g.f, berth.job, g.f.text(own.kind)), 1)
+        add(mut out, aboard(berth.job, own.kind), 1)
     }
-    add(mut out, Key { what: "credits", name: PURSE }, std.num.max(g.f.credits.end - g.f.aside, 0))
+    add(mut out, .Credits, std.num.max(g.f.credits.end - g.f.aside, 0))
     out
 }
 
-priv fn unserved(g: Ground) -> gaiap.policy.Policy {
-    let there: Map<Spot, i64> = Map.new()
+fn unserved(g: Ground) -> gaiap.policy.Policy {
+    let there: Map<gaiap.Spot, i64> = Map.new()
     for (spot, _) in g.f.shelves.entries() { there.insert(spot, g.f.spare(spot)) }
     let index: Map<(i64, str, str), u64> = Map.new()
     let wishes: Vec<Wish> = []
@@ -115,57 +106,35 @@ priv fn unserved(g: Ground) -> gaiap.policy.Policy {
     gaiap.wheel.dated(p, p.period.from, p.period.to, quotes, p.ways.clone())
 }
 
-priv fn line_of(what: str, amount: i64) -> Proof { Proof { what: what.clone(), amount } }
+priv fn line_of(move what: Line, amount: i64) -> Proof { Proof { what, amount } }
 
-priv fn chain(uses: [gaiap.value.Use]) -> Vec<Proof> {
-    [Proof { what: row.source.clone(), item: row.item.clone(), place: row.place.clone(), units: row.units, ship: row.ship.clone() ?? "", ms: row.hours, amount: -row.amount } for row in uses]
+fn chain(f: Facts, uses: [gaiap.value.Use]) -> Vec<Proof> {
+    [Proof { ship: if row.ship is .Some(ship) { .Some(f.find(ship)) } else { .None }, ms: row.hours, ..good_line(.From(row.source.clone()), f.spot(row.item, row.place), row.units, -row.amount) } for row in uses]
 }
 
-priv fn cut_to(proof: [Proof], units: i64, of: i64) -> Vec<Proof> fails { gaiap.Refused } {
-    let out: Vec<Proof> = []
-    for row in proof { out.push(Proof { units: part(row.units, of, units)?, ms: part(row.ms, of, units)?, amount: part(row.amount, of, units)?, ..row.clone() }) }
-    out
+fn cut_to(proof: [Proof], units: i64, of: i64) -> Vec<Proof> fails { gaiap.Refused } {
+    [Proof { units: part(row.units, of, units)?, ms: part(row.ms, of, units)?, amount: part(row.amount, of, units)?, ..row.clone() } for row in proof]
 }
 
-priv fn hours_of(proof: [Proof]) -> Map<str, i64> {
-    let out: Map<str, i64> = Map.new()
-    for row in proof { if !row.ship.is_empty() { counted(mut out, row.ship.clone(), row.ms) } }
-    sorted(out)
+fn hours_of(proof: [Proof]) -> Map<gaiap.Sym, i64> {
+    let out: Map<gaiap.Sym, i64> = Map.new()
+    for row in proof { if row.ship is .Some(ship) { gaiap.gather(mut out, ship, row.ms) } }
+    gaiap.sorted(out)
 }
 
-priv fn is_own(sum: gaiap.value.Sum) -> bool { sum.short == 0 && sum.steps.any({ step => step.source != "ask" }) }
+fn is_own(sum: gaiap.value.Sum) -> bool { sum.short == 0 && sum.steps.any({ step => step.source != .Ask }) }
 
-priv fn is_spared(work: Work) -> bool { !work.gave.any({ row => row.source != "outside" }) }
+fn is_spared(work: Work) -> bool { !work.gave.any({ row => row.parcel.source != .Outside }) }
 
-priv fn until(ends: str) -> str {
-    match ends {
-        "bid" => return "the bid is filled",
-        "credits" => return "your credits are spent",
-        "need" => return "you need no more of it",
-        _ => {}
-    }
-    if ends.starts_with("most of ") { 
-        let name: str = ends[8..].clone()
-        let way = name.replace(":", " ")
-        return "${title(way)} gives no more"
-    }
-    let parts = ends.split(" at ")
-    if parts.len() < 2 { return "it costs more than it brings" }
-    let place = std.text.join(parts[1..].to_vec(), " at ")
-    "nobody offers more ${many(parts[0], 2)} ${at(place)}"
-}
+fn Yard.count(own: Yard, key: Key) -> i64 { own.room.lookup(key) ?? 0 }
 
-priv fn Errand.says(own: Errand, item: str, count: i64) -> str { "${own.before} ${units(count)}${if own.more { " more" } else { "" }} ${many(item, count)} ${own.after}" }
-
-priv fn Yard.count(own: Yard, key: Key) -> i64 { own.room.lookup(key) ?? 0 }
-
-priv fn Yard.pace(own: Yard, amount: i64) -> i64 { scaled(amount, own.turn, own.whole) }
+fn Yard.pace(own: Yard, amount: i64) -> i64 { scaled(amount, own.turn, own.whole) }
 
 priv fn Yard.paced(own: Yard, proof: [Proof]) -> Vec<Proof> {
     [Proof { amount: own.pace(row.amount), units: own.pace(row.units), ..row.clone() } for row in proof if row.amount != 0]
 }
 
-priv fn Yard.push(mut own: Yard, g: Ground, move lever: Lever) -> bool {
+fn Yard.push(mut own: Yard, g: Ground, move lever: Lever) -> bool {
     let worth = lever.adds() > g.f.p().materiality
     if worth { own.rows.push(lever) }
     worth
@@ -173,38 +142,38 @@ priv fn Yard.push(mut own: Yard, g: Ground, move lever: Lever) -> bool {
 
 priv fn is_sinking(f: Facts, work: Work) -> bool {
     let .Some(purpose) = f.purpose(work.id) else { return false }
-    let status = "active"
+    let status = gaiap.policy.Status.Active
     let newest: u64 = 0
     for own in purpose.revisions {
-        if own.effective > f.p().period.to || own.revision < newest { continue }
-        newest = own.revision
-        status = own.status.clone()
+        if own.effective > f.p().period.to || own.revision.value < newest { continue }
+        newest = own.revision.value
+        status = own.status
     }
-    status == "active" && !work.is_serving() && work.result + work.lost < 0 && is_spared(work)
+    status == .Active && !work.is_serving() && work.result + work.lost < 0 && is_spared(work)
 }
 
-priv fn Yard.stop(mut own: Yard, g: Ground, crafts: [gaiap.value.Craft]) fails { gaiap.Refused } {
+priv fn Yard.stop(mut own: Yard, g: Ground) fails { gaiap.Refused } {
     for back in 0..g.jobs.works.len() {
         let work = g.jobs.works[g.jobs.works.len() - 1 - back].clone()
         if !is_sinking(g.f, work) { continue }
         let unsold: i64 = 0
         for row in work.took {
             let brought: i64 = 0
-            for step in paid(g.prices, g.f.text(row.item), g.f.text(row.place), row.units)? { brought += step.amount }
-            unsold += row.price - std.num.min(brought, row.price)
+            for step in paid(g.prices, g.f.text(row.parcel.spot.item), g.f.text(row.parcel.spot.place), row.parcel.units)? { brought += step.amount }
+            unsold += row.parcel.price - std.num.min(brought, row.parcel.price)
         }
         let proof = own.paced([
-            line_of("spent", work.spent - work.kept()),
-            line_of("took", work.took_all()),
-            line_of("lost", work.lost),
-            line_of("received", -work.received),
-            line_of("gave", -work.gave_all()),
-            line_of("unsold", -unsold),
+            line_of(.Spent, work.spent - work.kept()),
+            line_of(.Took, work.took_all()),
+            line_of(.Lost, work.lost),
+            line_of(.Received, -work.received),
+            line_of(.Gave, -work.gave_all()),
+            line_of(.Unsold, -unsold),
         ])
         let gone = [missed(g.f, row.0, row.1) for row in g.f.lost(work.id)]
         let frees: Vec<str> = []
         for (kind, _) in work.ships.entries() {
-            let count = own.count(crew_key(g.f, work.id, g.f.text(kind)))
+            let count = own.count(aboard(work.id, kind))
             if count > 0 { frees.push(some(g.f.text(kind), count)) }
         }
         let says = "stop ${work.title}. It lost ${credits(-work.result)}"
@@ -214,19 +183,19 @@ priv fn Yard.stop(mut own: Yard, g: Ground, crafts: [gaiap.value.Craft]) fails {
         if !frees.is_empty() { says.push(" That frees ${listed(frees)}.") }
         let id = g.f.text(work.id)
         let uses: Vec<Used> = []
-        for row in crafts { if row.job is .Some(job) { if job == id { uses.push(Used { key: craft_key(row), count: 1 }) } } }
-        for row in work.gave { uses.append_move(drains(g, own.paced(chain(g.prices.outside(g.f.text(row.item), g.f.text(row.place), row.units)?.chain)))) }
-        let lever = Lever { kind: "stop", name: "stop $id", says, job: id, again: true, once: .Some(0), uses, proof }
+        for row in g.crafts[..] { if row.job is .Some(job) { if job == id { uses.push(Used { key: .Craft(craft_name(row)), count: 1 }) } } }
+        for row in work.gave { uses.append_move(drains(g, own.paced(chain(g.f, g.prices.outside(g.f.text(row.parcel.spot.item), g.f.text(row.parcel.spot.place), row.parcel.units)?.chain)))) }
+        let lever = Lever { kind: .Stop, name: "stop $id", says, job: .Some(work.id), per: .Turn, once: .Some(0), uses, proof }
         if own.push(g, lever) { own.stops.push(work.id) }
     }
 }
 
-pub fn missed(f: Facts, item: gaiap.ledger.Sym, count: i64) -> str { "${units(count)} lost ${many(f.text(item), count)}" }
+pub fn missed(f: Facts, item: gaiap.Sym, count: i64) -> str { "${units(count)} lost ${many(f.text(item), count)}" }
 
-priv fn good_line(what: str, item: str, place: str, units: i64, amount: i64) -> Proof { Proof { what: what.clone(), item: item.clone(), place: place.clone(), units, amount } }
+fn good_line(move what: Line, spot: gaiap.Spot, units: i64, amount: i64) -> Proof { Proof { what, item: .Some(spot.item), place: .Some(spot.place), units, amount } }
 
-priv fn Yard.craft(mut own: Yard, g: Ground, crafts: [gaiap.value.Craft]) fails { gaiap.Refused } {
-    for row in crafts {
+priv fn Yard.craft(mut own: Yard, g: Ground) fails { gaiap.Refused } {
+    for row in g.crafts[..] {
         let spot = g.f.spot(row.item, row.place)
         let stays = std.num.min(row.units, (g.f.sold.lookup(spot) ?? 0) + (g.f.shelves.lookup(spot) ?? Shelf {}).units)
         let away = row.units - stays
@@ -239,10 +208,10 @@ priv fn Yard.craft(mut own: Yard, g: Ground, crafts: [gaiap.value.Craft]) fails 
         for part in row.parts { if part.brings is .Some(brings) { sold += brings } else { known = false } }
         if !known { sold = 0 }
         let proof: Vec<Proof> = []
-        if sold > cost { for part in row.parts { proof.push(good_line("brings", part.item, part.place, part.units, part.brings ?? 0)) } } else { proof.push(good_line("made", row.item, row.place, row.units, cost)) }
-        proof.push(line_of("fees", row.fees))
-        proof.push(good_line("brings", row.item, row.place, stays, -sells.amount))
-        proof.append_move(chain(buys.chain))
+        if sold > cost { for part in row.parts { proof.push(good_line(.Brings, g.f.spot(part.item, part.place), part.units, part.brings ?? 0)) } } else { proof.push(good_line(.Made, spot, row.units, cost)) }
+        proof.push(line_of(.Fees, row.fees))
+        proof.push(good_line(.Brings, spot, stays, -sells.amount))
+        proof.append_move(chain(g.f, buys.chain))
         let paced = own.paced(proof)
         let place = at(row.place)
         let says = if away > 0 { "buy ${own.some(row.item, away)} $place for ${own.credits(buys.amount)} instead of making ${own.them(away)}." } else { "stop making ${many(row.item, 2)} $place." }
@@ -257,11 +226,11 @@ priv fn Yard.craft(mut own: Yard, g: Ground, crafts: [gaiap.value.Craft]) fails 
         } else {
             says.push(" Making ${own.some(row.item, row.units)} took ${own.credits(row.cost)}.")
         }
-        let key = craft_key(row)
-        let word = if away > 0 { "buy" } else { "stop making" }
-        let uses: Vec<Used> = [Used { key: key.clone(), count: 1 }]
+        let name = craft_name(row)
+        let (kind, word) = if away > 0 { (Act.Buy, "buy") } else { (Act.Stop, "stop making") }
+        let uses: Vec<Used> = [Used { key: .Craft(name.clone()), count: 1 }]
         uses.append_move(drains(g, paced))
-        let _ = own.push(g, Lever { kind: if away > 0 { "buy" } else { "stop" }, name: "$word ${key.name}", says, job: row.job.clone() ?? "", item: row.item.clone(), place: row.place.clone(), again: true, once: .Some(0), uses, proof: paced })
+        let _ = own.push(g, Lever { kind, name: "$word $name", says, job: if row.job is .Some(job) { .Some(g.f.find(job)) } else { .None }, item: .Some(spot.item), place: .Some(spot.place), per: .Turn, once: .Some(0), uses, proof: paced })
     }
 }
 
@@ -273,11 +242,12 @@ priv fn Yard.them(own: Yard, count: i64) -> str { if own.pace(count) == 1 { "it"
 
 priv fn Yard.open(mut own: Yard, g: Ground) fails { gaiap.Refused } {
     let left = unserved(g)
-    for row in gaiap.value.prices(g.seen, left)?.openings(gaiap.value.offers(left, "bid"), g.jobs.pace(g.f), g.cash)? {
+    for row in gaiap.value.prices(g.seen, left)?.openings(gaiap.value.offers(left, .Bid), g.jobs.pace(g.f), g.cash)? {
         let price = credits(row.price)
-        let proof: Vec<Proof> = [good_line("bid", row.item, row.place, row.units, row.price * row.units)]
-        proof.append_move(chain(row.chain))
-        let lever = Lever { kind: "open", again: true, name: "${row.item} ${row.place} at $price", item: row.item.clone(), place: row.place.clone(), units: row.units, ends: row.ends.clone(), proof }
+        let spot = g.f.spot(row.item, row.place)
+        let proof: Vec<Proof> = [good_line(.From(.Bid), spot, row.units, row.price * row.units)]
+        proof.append_move(chain(g.f, row.chain))
+        let lever = Lever { kind: .Open, per: .Turn, name: "${row.item} ${row.place} at $price", item: .Some(spot.item), place: .Some(spot.place), units: row.units, ends: .Some(row.ends.clone()), proof }
         own.send(g, lever, Errand { before: "sell", more: true, after: "${at(row.place)} for $price each" })?
     }
 }
@@ -289,311 +259,48 @@ priv fn Yard.make(mut own: Yard, g: Ground) fails { gaiap.Refused } {
         let count = own.pace(lump.units)
         let sum = g.prices.gets(item, place, count)?
         if count == 0 || !is_own(sum) { continue }
-        let proof: Vec<Proof> = [good_line("bought", item, place, count, part(lump.cost, std.num.max(lump.units, count), count)?)]
-        proof.append_move(chain(sum.chain))
+        let proof: Vec<Proof> = [good_line(.Bought, spot, count, part(lump.cost, std.num.max(lump.units, count), count)?)]
+        proof.append_move(chain(g.f, sum.chain))
         let errand = Errand { before: "get", after: "${at(place)} yourself instead of buying" }
-        own.send(g, Lever { kind: "make", again: true, name: "$item $place", item, place, units: count, ends: "need", proof }, errand)?
+        own.send(g, Lever { kind: .Make, per: .Turn, name: "$item $place", item: .Some(spot.item), place: .Some(spot.place), units: count, ends: .Some(.Need), proof }, errand)?
     }
 }
 
 priv fn Yard.sell(mut own: Yard, g: Ground) fails { gaiap.Refused } {
     for good in g.idle.goods {
-        let item = g.f.text(good.item)
-        let place = g.f.text(good.place)
+        let item = g.f.text(good.spot.item)
+        let place = g.f.text(good.spot.place)
         let proof: Vec<Proof> = []
         let count: i64 = 0
         for sale in good.sales {
             count += sale.units
-            proof.push(good_line(sale.source, sale.item, sale.place, sale.units, sale.amount))
+            proof.push(good_line(.From(sale.source.clone()), gaiap.Spot { item: good.spot.item, place: g.f.find(sale.place) }, sale.units, sale.amount))
         }
-        proof.append_move(chain(good.chain))
+        proof.append_move(chain(g.f, good.chain))
         let home = at(place)
         let where = [at(shop) for shop in shops(good.sales)]
         let shop = listed(where)
         let errand = Errand { before: "sell", after: "$shop that nobody uses${if shop.contains(home) { "" } else { " $home" }}" }
-        own.send(g, Lever { kind: "sell", name: "$item $place", item, place, units: count, proof }, errand)?
+        own.send(g, Lever { kind: .Sell, name: "$item $place", item: .Some(good.spot.item), place: .Some(good.spot.place), units: count, proof }, errand)?
     }
 }
 
-priv fn single(g: Ground, kind: str, open: Open, name: str, says: str) -> Lever {
-    Lever { kind: kind.clone(), name: name.clone(), says: says.clone(), job: g.f.text(open.job), place: g.f.text(open.place), once: .Some(0), proof: [line_of(if kind == "free" { "order" } else { "claim" }, open.amount)] }
+priv fn single(kind: Act, open: Open, move what: Line, move name: str, move says: str) -> Lever {
+    Lever { kind, name, says, job: .Some(open.job), place: .Some(open.place), once: .Some(0), proof: [line_of(what, open.amount)] }
 }
 
 priv fn Yard.settle(mut own: Yard, g: Ground) {
     for open in g.idle.claims {
         let party = g.f.text(open.party)
         let asks = if party.is_empty() { "find out who owes it" } else { "ask ${title(party)} for it" }
-        let claimed = open.kind == gaiap.close.CLAIMED
+        let claimed = open.kind == .Claimed
         let since = if open.due is .Some(due) { "It was due on ${day(due)}" } else if claimed { "You claimed it on ${day(open.since)}" } else { "It has been owed since ${day(open.since)}" }
         let name = "collect ${g.f.text(open.lot)}${if claimed { " claimed" } else { "" }}${if party.is_empty() { "" } else { " from $party" }}"
-        let _ = own.push(g, single(g, "collect", open, name, "$asks. $since."))
+        let _ = own.push(g, single(.Collect, open, .Claim, name, "$asks. $since."))
     }
     let to = g.f.p().period.to
     for open in g.idle.orders {
         let says = "take back the bid ${at(g.f.text(open.place))} that nobody has filled for ${long((to - open.last).to_i64())}."
-        let _ = own.push(g, single(g, "free", open, "free ${g.f.text(open.lot)}", says))
-    }
-}
-
-priv fn Yard.ships(own: Yard, g: Ground, kind: str, ms: i64) -> i64 {
-    let each = if g.jobs.kind(g.f.find(kind)) is .Some(row) { row.each } else { own.whole }
-    let up = gaiap.value.wide(ms.to_u64()).grown(own.whole.to_u64()).grown(2)
-    let down = gaiap.value.wide(each.to_u64()).grown(own.turn.to_u64())
-    let over = down.amount() ?? std.i64.MAX
-    std.num.max(up.heaped(down).down(over.to_u64()).down(2).amount() ?? std.i64.MAX, 1)
-}
-
-priv fn Yard.spots(own: Yard, g: Ground, kind: str) -> Vec<Spare> {
-    let out: Vec<Spare> = [Spare { key: Key { what: "ships", name: kind.clone() }, job: NONE }]
-    for job in own.stops { out.push(Spare { key: crew_key(g.f, job, kind), job }) }
-    out
-}
-
-priv fn Yard.send(mut own: Yard, g: Ground, move it: Lever, errand: Errand) fails { gaiap.Refused } {
-    let need: Vec<Demand> = []
-    for (kind, ms) in hours_of(it.proof).entries() { need.push(Demand { kind: kind.clone(), ships: own.ships(g, kind, ms) }) }
-    let fits = it.units
-    for row in need {
-        let have: i64 = 0
-        for spot in own.spots(g, row.kind) { have += own.count(spot.key) }
-        fits = std.num.min(fits, floored(it.units, std.num.min(have, row.ships), row.ships))
-    }
-    let near = cut_to(it.proof, fits, it.units)?
-    let drawn: Map<Key, i64> = Map.new()
-    if fits > 0 {
-        let ships = [Demand { kind: row.kind.clone(), ships: share(row.ships, fits, it.units) } for row in need]
-        let lever = Lever { name: "${it.kind} ${it.name}", units: fits, proof: near.clone(), says: errand.says(it.item, fits), ..it.clone() }
-        let ready = own.crewed(g, lever, ships, mut drawn)
-        let _ = own.push(g, ready)
-    }
-    if fits < it.units && it.again {
-        let ships = [Demand { kind: row.kind.clone(), ships: row.ships - share(row.ships, fits, it.units) } for row in need]
-        let rest: Vec<Proof> = []
-        for at in 0..near.len() { rest.push(Proof { units: it.proof[at].units - near[at].units, ms: it.proof[at].ms - near[at].ms, amount: it.proof[at].amount - near[at].amount, ..near[at].clone() }) }
-        let lever = Lever { name: "${it.kind} ${it.name} with new ships", units: it.units - fits, proof: rest, says: errand.says(it.item, it.units - fits), ..it.clone() }
-        let ready = own.crewed(g, lever, ships, mut drawn)
-        let _ = own.push(g, ready)
-    }
-    if need.len() == 1 { own.moved(g, it, need[0], errand)? }
-}
-
-priv fn Yard.crewed(own: Yard, g: Ground, move lever: Lever, need: [Demand], mut drawn: Map<Key, i64>) -> Lever {
-    lever.once = .Some(0)
-    lever.says.push(".${bought_for(lever)}")
-    for row in need {
-        let kind = row.kind.clone()
-        let crew = Crew { kind: kind.clone(), ships: row.ships }
-        let left = row.ships
-        for spot in own.spots(g, kind) {
-            let used = drawn.lookup(spot.key) ?? 0
-            let count = std.num.min(left, own.count(spot.key) - used)
-            if count == 0 { continue }
-            drawn.insert(spot.key.clone(), used + count)
-            left -= count
-            lever.uses.push(Used { key: spot.key.clone(), count })
-            if spot.job.is_none() {
-                crew.idle = count
-                let names = g.idle.names(g.f.find(kind))
-                if names.len() <= NAMES {
-                    let calls = [ship(g.f.text(names[at])).to_owned() for at in 0..count.to_u64()]
-                    lever.says.push(" Send ${listed(calls)}.")
-                } else {
-                    lever.says.push(" Send ${units(count)} idle ${many(kind, count)}.")
-                }
-            } else {
-                lever.says.push(" Take ${some(kind, count)} from ${g.f.titled(spot.job)} once you stop it.")
-                joins(mut lever.after, "stop ${g.f.text(spot.job)}")
-                crew.from.push(Loan { job: g.f.text(spot.job), ships: count })
-            }
-        }
-        crew.buy = left
-        if left > 0 {
-            lever.says.push(" It takes ${units(left)} more ${many(kind, left)}")
-            if g.dear(kind) is .Some(price) {
-                if lever.once is .Some(once) { lever.once = .Some(once + price * left) }
-                lever.says.push(" for ${credits(price * left)} once.")
-            } else {
-                lever.once = .None
-                lever.says.push(", and nobody knows the price.")
-            }
-        }
-        lever.crew.push(crew)
-    }
-    let once = lever.once ?? 0
-    if once > 0 && lever.adds() > 0 { lever.says.push(" That is back in ${tenths(once * 10_000 / lever.adds())} ${g.f.turn()}s.") }
-    finished(g, lever)
-}
-
-priv fn bought_for(lever: Lever) -> str {
-    let buys: Map<Named, i64> = Map.new()
-    for row in lever.proof { if row.what == "ask" && row.item != "fuel" { counted(mut buys, Named { item: row.item.clone(), place: row.place.clone() }, row.units) } }
-    let names: Vec<str> = []
-    for (spot, count) in sorted(buys).entries() { names.push("${some(spot.item, count)} ${at(spot.place)}") }
-    if names.is_empty() || names.len() > NAMES { "" } else { " Buy ${listed(names)} for it." }
-}
-
-priv fn finished(g: Ground, move lever: Lever) -> Lever {
-    let costs: i64 = 0
-    let bought: i64 = 0
-    for row in lever.proof {
-        if row.amount < 0 && row.what != "job" { costs -= row.amount }
-        if row.what == "bought" { bought += row.amount }
-    }
-    if bought == 0 { lever.first += costs }
-    let both: Vec<str> = []
-    if bought > 0 { both.push("costs ${credits(costs)} instead of ${credits(bought)}") } else if lever.first > 0 { both.push("needs ${credits(lever.first)} for goods and fees first") }
-    if lever.again { both.push("ends when ${until(lever.ends)}") }
-    if !both.is_empty() { lever.says.push(" It ${std.text.join(both, ", and ")}.") }
-    if lever.first > 0 { lever.uses.push(purse(lever.first)) }
-    lever.uses.append_move(drains(g, lever.proof))
-    lever
-}
-
-priv fn drains(g: Ground, proof: [Proof]) -> Vec<Used> {
-    let out: Vec<Used> = []
-    for row in proof {
-        if row.what == "bid" {
-            let best: Option<i64> = .None
-            let least = std.i64.MAX
-            for own in g.bids {
-                if own.item != row.item || own.place != row.place { continue }
-                let off = (own.price.saturating_mul(row.units) - row.amount).abs()
-                if best.is_none() || off < least {
-                    best = .Some(own.price)
-                    least = off
-                }
-            }
-            if best is .Some(price) { out.push(Used { key: bid_key(row.item, row.place, price), count: row.units }) }
-        } else if row.what == "ask" {
-            out.push(Used { key: Key { what: "ask", name: "${row.item} ${row.place}" }, count: row.units })
-        } else if g.limited.contains(row.what) {
-            out.push(Used { key: Key { what: "way", name: row.what.clone() }, count: row.units })
-        }
-    }
-    out
-}
-
-priv fn Yard.moved(mut own: Yard, g: Ground, it: Lever, need: Demand, errand: Errand) fails { gaiap.Refused } {
-    let kind = need.kind.clone()
-    let pick: Option<u64> = .None
-    let least: (i64, gaiap.ledger.Sym) = (0, NONE)
-    for at in 0..g.jobs.works.len() {
-        let work = g.jobs.works[at].clone()
-        let .Some(above) = work.above() else { continue }
-        if work.is_serving() || !is_spared(work) || own.stops.contains(work.id) || own.count(crew_key(g.f, work.id, kind)) == 0 { continue }
-        if pick.is_none() || (above, work.id) < least {
-            pick = .Some(at)
-            least = (above, work.id)
-        }
-    }
-    let .Some(picked) = pick else { return }
-    let work = g.jobs.works[picked].clone()
-    let key = crew_key(g.f, work.id, kind)
-    let count = std.num.min(own.count(key), need.ships)
-    let fits = floored(it.units, count, need.ships)
-    if fits == 0 { return }
-    let proof = cut_to(it.proof, fits, it.units)?
-    let ms = hours_of(proof).lookup(kind) ?? 0
-    let gone = std.num.min(ms, own.pace(work.ms))
-    let earned = scaled(work.result + work.lost, gone, work.ms)
-    proof.push(Proof { what: "job", item: g.f.text(work.id), amount: -earned })
-    let given: Map<Spot, i64> = Map.new()
-    for row in work.gave { counted(mut given, Spot { item: row.item, place: row.place }, row.units) }
-    let goods: Vec<str> = []
-    let uses: Vec<Used> = [Used { key, count }]
-    let first = -scaled(std.num.max(work.spent - work.kept(), 0), gone, work.ms)
-    for (spot, whole) in sorted(given).entries() {
-        let item = g.f.text(spot.item)
-        let place = g.f.text(spot.place)
-        let units = scaled(whole, gone, work.ms)
-        let sum = g.prices.outside(item, place, units)?
-        first += sum.amount
-        uses.append_move(drains(g, chain(sum.chain)))
-        if units > 0 { goods.push("${some(item, units)} ${at(place)}") }
-    }
-    let names: Vec<str> = []
-    for (name, _) in work.own.hours.entries() {
-        let .Some(own_ship) = g.f.ships.lookup(name) else { continue }
-        if own_ship.here && g.f.text(own_ship.kind) == kind { names.push(ship(g.f.text(name)).to_owned()) }
-    }
-    let who = if names.len().to_i64() == count && names.len() <= NAMES { listed(names) } else { some(kind, count) }
-    let job = g.f.text(work.id)
-    let says = "take $who off ${work.title} for ${long(ms / count)}${if count > 1 { " each" } else { "" }}, which ${if earned < 0 { "lost" } else { "earned" }} ${size(earned)} there, and ${errand.says(it.item, fits)}"
-    let from: Vec<Loan> = [Loan { job: job.clone(), ships: count }]
-    let crew: Vec<Crew> = [Crew { kind, ships: count, from }]
-    let lever = Lever { kind: "move", name: "move $job to ${it.kind} ${it.name}", says, job, units: fits, proof, once: .Some(0), crew, uses, first: std.num.max(first, 0), ..it.clone() }
-    lever.says.push(".${bought_for(lever)}")
-    if !goods.is_empty() && goods.len() <= NAMES { lever.says.push(" Also buy the ${listed(goods)} that $who no longer bring${if count == 1 { "s" } else { "" }}.") }
-    let ready = finished(g, lever)
-    let _ = own.push(g, ready)
-}
-
-priv fn gives(p: gaiap.policy.Policy, item: str) -> bool { p.ways.any({ way => way.gives.item == item }) }
-
-priv fn gives_at(p: gaiap.policy.Policy, item: str, place: str) -> bool { p.ways.any({ way => way.gives.item == item && way.gives.place == place }) }
-
-struct Held { side: str = "", item: str = "", place: str = "" }
-
-priv fn Held.is(own: Held, side: str, item: str, place: str) -> bool { own.side == side && own.item == item && own.place == place }
-
-priv fn held(wheel: gaiap.wire.J) -> Held {
-    let .Some(now) = last(wheel) else { return Held {} }
-    if word(now, "holdsBack.by") == "buyers" { return Held {} }
-    Held { side: word(now, "holdsBack.side"), item: word(now, "holdsBack.item"), place: word(now, "holdsBack.place") }
-}
-
-priv fn Ground.blinds(own: Ground, p: gaiap.policy.Policy, crafts: [gaiap.value.Craft], hold: Held, dear: Option<Spot>) -> Map<Named, str> fails { gaiap.Refused } {
-    let out: Map<Named, str> = Map.new()
-    if dear is .Some(spot) { out.insert(Named { item: own.f.text(spot.item), place: own.f.text(spot.place) }, "way to get ${many(own.f.text(spot.item), 2)}") }
-    let rows: Vec<(Named, str)> = []
-    for way in p.ways { for need in way.needs { rows.push((Named { item: need.item.clone(), place: need.place.clone() }, "price for ${one(need.item)}")) } }
-    for bid in gaiap.value.offers(p, "bid") {
-        let ours = gives(p, bid.item) || crafts.any({ row => row.item == bid.item }) || own.f.sold.contains(own.f.spot(bid.item, bid.place)) || hold.is("bid", bid.item, bid.place)
-        if ours { rows.push((Named { item: bid.item.clone(), place: bid.place.clone() }, "way to get ${many(bid.item, 2)}")) }
-    }
-    for (spot, what) in move rows {
-        if out.contains(spot) || gives_at(p, spot.item, spot.place) { continue }
-        if own.prices.gets(spot.item, spot.place, 1)?.short > 0 { out.insert(spot, what) }
-    }
-    out
-}
-
-priv fn waits(g: Ground, crafts: [gaiap.value.Craft], wheel: gaiap.wire.J) -> Map<Spot, Unknown> fails { gaiap.Refused } {
-    let p = unserved(g)
-    let hold = held(wheel)
-    let dear: Option<Spot> = .None
-    for (spot, _) in g.f.bought.entries() {
-        let item = g.f.text(spot.item)
-        let place = g.f.text(spot.place)
-        if dear.is_none() && hold.is("ask", item, place) && !gives_at(p, item, place) { dear = .Some(spot) }
-    }
-    let blind = g.blinds(p, crafts, hold, dear)?
-    let out: Map<Spot, Unknown> = Map.new()
-    if blind.is_empty() { return out }
-    for (spot, _) in blind.entries() { p.quotes.push(gaiap.policy.Quote { item: spot.item.clone(), place: spot.place.clone(), side: "ask", price: 1, depth: .Some(PLENTY), at: g.f.p().period.to }) }
-    let prices = gaiap.value.prices(g.seen, p)?
-    for row in prices.openings(gaiap.value.offers(p, "bid"), Map.new(), g.cash)? {
-        let known = g.prices.gets(row.item, row.place, 1)?
-        if known.short > 0 || known.amount >= row.price { wait(g.f, blind, row.chain, Wait { worth: row.gain, says: "the bid for ${some(row.item, row.units)} ${at(row.place)} pays" }, mut out) }
-    }
-    for (spot, lump) in g.f.bought.entries() {
-        let item = g.f.text(spot.item)
-        let place = g.f.text(spot.place)
-        let guess = prices.gets(item, place, lump.units)?
-        let named = if dear is .Some(own) { own == spot } else { false }
-        if !is_own(guess) && !named { continue }
-        if !is_own(g.prices.gets(item, place, lump.units)?) { wait(g.f, blind, guess.chain, Wait { worth: lump.cost - guess.amount, says: "you should get ${some(item, lump.units)} ${at(place)} yourself instead of buying" }, mut out) }
-    }
-    let own = sorted(out)
-    let _ = own.for_each_mut({ _, row => row.waits.sort_by({ a, b => b.cmp(a) }) })
-    own
-}
-
-priv fn wait(f: Facts, blind: Map<Named, str>, uses: [gaiap.value.Use], own: Wait, mut out: Map<Spot, Unknown>) {
-    for row in uses {
-        let .Some(what) = blind.lookup(Named { item: row.item.clone(), place: row.place.clone() }) else { continue }
-        let at = out.ensure(f.spot(row.item, row.place), Unknown { what })
-        let rows = out.values_view_mut()
-        rows[at].waits.push(own.clone())
+        let _ = own.push(g, single(.Free, open, .Order, "free ${g.f.text(open.lot)}", says))
     }
 }

@@ -1,6 +1,6 @@
 # Work on GAIAP
 
-[Standard](STANDARD.md) · [Formats](docs/formats.md) · [What is proven](MODEL.md) · [Crates](crates.toml)
+[Standard](STANDARD.md) · [Formats](docs/formats.md) · [What is proven](MODEL.md) · [The program](blood/pkg/gaiap) · [The proofs](crates)
 
 ## Before you write Blood
 
@@ -18,62 +18,79 @@ Read the [Blood style guide](https://github.com/anomalyco/blood/blob/v0.0.19/doc
 
 `mut` on a value that belongs to the program is good Blood. An effect (`needs`) is for what lies outside it, such as a file or a clock.
 
-## Build, try, prove, test
+## Build, try and test the program
 
-`toolchain/tc` is the one command. It fetches the pinned compiler once and runs everything in a jail without network.
+The program is written in Blood. `blood/compiler.sh` fetches the pinned compiler once, checks its digest and prints its folder.
 
-| To | Run |
+```sh
+export PATH="$(bash blood/compiler.sh):$PATH"
+cd blood
+```
+
+| To | Run in `blood/` |
 |---|---|
-| Compile without proofs | `toolchain/tc build` |
-| Use the program you just compiled | `toolchain/tc run book examples/plates/events.ndjson examples/plates/week-1.policy.json` |
-| See the open goals of the crate you edit | `toolchain/tc trial ledger`, or `trial ledger --only PREFIX` for some functions |
-| Prove a crate and all below it | `toolchain/tc prove ledger` |
-| Prove everything and link the checked program | `toolchain/tc verdict` |
-| Run every test on the program linked last | `toolchain/tc check`, or `check --only journal` for one test |
-| Give one test words of its own | `toolchain/tc check --only journal --with WORDS` |
-| Build with rustc as well and compare both programs | `toolchain/tc rust` |
-| Refuse comments, private names, dead links and code without proofs | `toolchain/tc guard` |
-| Measure time and memory on an invented journal of 100,000 entries | `toolchain/tc speed 100000`, or `speed 100000 journal` for one command |
+| Find every error at once | `blood check --all-errors` |
+| Build the program | `blood build gaiap_main.main -o ../build/gaiap` |
+| Run the tests inside the program | `blood test` |
+| Hear what Blood's own style checker says | `blood lint` |
+| Run one test from outside | `python3 -B ../tests/journal.py ../build/gaiap` |
+| Run everything that a pull request needs | `bash gate.sh` |
+| Measure time and memory on an invented journal of 100,000 entries | `python3 ../tests/speed.py ../build/gaiap FOLDER 100000`, or `100000 journal` for one command |
 
-- You need x86-64-v3 Linux, Python 3.11 with pip, curl, zstd and bubblewrap. `toolchain/jail.sh` installs bubblewrap on Ubuntu. `rust` also needs cargo.
-- The program is `build/out/gaiap`. In the jail it can read this repository and the files you name.
-- Set `GAIAP_BUILD` to keep the build in another folder.
+You need Linux on x86-64 or [Blood](https://github.com/anomalyco/blood) 0.0.19 of your own, and Python 3.11.
 
-## The crates
+## The parts of the program
 
-An arrow means "may call", also along several arrows. Nothing calls upwards.
+An arrow means "calls". Every part may call `ledger`, `policy`, `tally` and `wire`.
 
 ```mermaid
 flowchart TD
-  gaiap["<b>gaiap</b><br/>the command line"]
-  subgraph work["One crate for each step"]
+  main["<b>gaiap_main</b><br/>the command line"]
+  subgraph work["One part for each step"]
     direction LR
-    intake["<b>intake</b><br/>rows to events"] ~~~ book["<b>book</b><br/>events to journal"] ~~~ flow["<b>flow</b><br/>journal to origins<br/>and outcomes"]
-    manage["<b>manage</b><br/>the manager's report"] --> close["<b>close</b><br/>journal to statement"]
-    manage --> wheel["<b>wheel</b><br/>surplus, additions,<br/>what they brought"] --> value["<b>value</b><br/>what a good costs to get<br/>and what it brings"]
-    manage --> flow
-    close --> attest["<b>attest</b><br/>our counters beside<br/>the public ones"]
-    attest ~~~ seal["<b>seal</b><br/>commitment and disclosure"]
+    intake["<b>intake</b><br/>rows to events"] --> book["<b>book</b><br/>events to journal"]
+    manage["<b>manage</b><br/>the manager's report"] --> close["<b>close</b><br/>journal to statement"] --> attest["<b>attest</b><br/>our counters beside<br/>the public ones"]
+    manage --> flow["<b>flow</b><br/>journal to origins<br/>and outcomes"]
+    manage --> turns["<b>wheel</b><br/>surplus, additions,<br/>what they brought"] --> worth["<b>value</b><br/>what a good costs to get<br/>and what it brings"]
+    seal["<b>seal</b><br/>commitment and disclosure"]
   end
-  subgraph proven["Proven arithmetic and logic"]
+  subgraph ground["What all of them share"]
     direction LR
-    tally["<b>tally</b><br/>cost and conservation"] --> views["<b>views</b><br/>lines and trees<br/>of totals"] --> posting["<b>posting</b><br/>moves and balances"]
-    judge["<b>judge</b><br/>bounds of a public counter"] ~~~ digest["<b>digest</b><br/>SHA-256 and<br/>sealed trees"]
+    ledger["<b>ledger</b><br/>journal, accounts, chart"] ~~~ policy["<b>policy</b><br/>jobs, prices, limits"] ~~~ sums["<b>tally</b><br/>shares, pools, queues"] ~~~ forms["<b>wire</b><br/>derives that read<br/>and write JSON"]
   end
-  ledger["<b>ledger</b><br/>names, moves, journal, chart, policy"]
-  wire["<b>wire</b><br/>JSON, files, results"]
-  gaiap --> work
-  work --> ledger
-  work --> proven
-  ledger --> wire
-  ledger --> proven
+  main --> work --> ground
+  main --> calls["<b>calls</b><br/>the arithmetic alone, for tests"] --> ground
 ```
 
-- `crates.toml` names every crate and what it may call. The compiler refuses a crate that is not named there.
-- A row with `checkout` names a proven crate from the compiler's own examples. `attest` unpacks gzip files with one of them, `inflate`.
-- `#![dialect(Rust)]` marks a crate as close to plain Rust. Its proofs of memory safety are automatic.
-- The proven crates, `value` and `wheel` state what they compute in `specs/` and prove it in `proofs/`. Calculations that must hold for every input belong there.
-- A new crate needs a folder with `src/lib.rt`, a row in `crates.toml`, a caller and a place on this map. `guard` refuses a file that no crate compiles.
+- A folder in [`blood/pkg/gaiap`](blood/pkg/gaiap) is a namespace: `flow/` is `gaiap.flow`. A public name stands once in it, whatever the file.
+- Each result is a struct. `@derive(gaiap.wire.Write)` prints it and `gaiap.wire.Read` reads it. Files are opened in `gaiap_main` and nowhere else.
+
+## The proofs
+
+[`crates/`](crates) holds the same arithmetic once more in [Rattle](https://github.com/anthropics/rattle), with proofs that hold for every input. [`tests/proofs/arithmetic.py`](tests/proofs/arithmetic.py) holds both programs against Python's integers. [What is proven](MODEL.md) says what that covers.
+
+```mermaid
+flowchart LR
+  proven["<b>proven</b><br/>one command for tests"] --> value["<b>value</b><br/>check of a price"] & wheel["<b>wheel</b><br/>laws of a turn"] & digest["<b>digest</b><br/>SHA-256 and<br/>sealed trees"] & wire["<b>wire</b><br/>JSON"]
+  value & wheel --> tally["<b>tally</b><br/>cost and conservation"] --> views["<b>views</b><br/>lines and trees<br/>of totals"] --> posting["<b>posting</b><br/>moves and balances"]
+```
+
+`toolchain/tc` fetches the pinned compiler once and runs everything in a jail without network.
+
+| To | Run |
+|---|---|
+| Prove everything and link the proven program | `toolchain/tc verdict` |
+| Run the tests in `tests/proofs/` on it | `toolchain/tc check` |
+| See the open goals of the crate you edit | `toolchain/tc trial tally`, or `trial tally --only PREFIX` for some functions |
+| Prove a crate and all below it | `toolchain/tc prove tally` |
+| Compile without proofs | `toolchain/tc build` |
+| Plant mistakes and see that the proofs refuse them | `toolchain/tc check --only arithmetic --with --planted tc` |
+| Refuse comments, private names, dead links and code without proofs, in the whole repository | `toolchain/tc guard` |
+
+- You need x86-64-v3 Linux, Python 3.11, curl, zstd and bubblewrap. `toolchain/jail.sh` installs bubblewrap on Ubuntu.
+- `crates.toml` names every crate and what it may call. Each crate states what it computes in `specs/` and proves it in `proofs/`.
+- When you change arithmetic in the program, change it here too. If a part has no proof, say so in [MODEL.md](MODEL.md).
+- Set `GAIAP_BUILD` to keep the build in another folder.
 
 ## The rules
 
@@ -89,40 +106,34 @@ flowchart TD
 
 ## Tests
 
-`check` runs every file in `tests/` in the jail. Never run one directly.
+`blood/gate.sh` runs the tests in `tests/` on the program it built. `toolchain/tc check` runs those in `tests/proofs/`.
 
 | A test that | Does this |
 |---|---|
-| reads `argv[1]` | gets the program there. In every test the command `gaiap` is that program too. |
-| builds a program of its own | calls `tc build` and then `gaiap` in a copy of the project. It gets no program. |
-| is named after another test, such as `close_reference.py` | is a helper of that test. It runs only when `--only` names it in full. |
-| gets `--with --write` | writes its examples in `examples/` and `docs/` again. |
-| gets `--with --planted` | plants mistakes in a copy of the project and shows that the proofs refuse them. It gets no program. |
-| imports a package | finds Python's own library and [`jsonschema`](toolchain/requirements.txt), which `tc` fetches by digest. |
+| reads `argv[1]` | gets the program there. The command `gaiap` is that program too. |
+| is named after another test, such as `close_reference.py` | is a helper of that test |
+| gets `--write` | writes its examples in `examples/` and `docs/` again |
+| imports a package | finds Python's own library and [`jsonschema`](tests/requirements.txt), pinned by digest |
 
 - Work out the expected numbers by hand before you write them down.
 - Plant a mistake for each new rule and show that the program refuses it.
 - Check calculations on random input against a second calculation in Python.
 
-## The engine in Blood
-
-[`blood/`](blood) holds an engine in [Blood](https://github.com/anomalyco/blood) as a library. It follows the rules of 21 December 2026, with its own copy of their examples and tests. `bash blood/gate.sh` runs them.
-
 ## Before a pull request
 
 ```sh
 toolchain/tc guard
-toolchain/tc verdict
-toolchain/tc check
-toolchain/tc rust
+bash blood/gate.sh
 ```
+
+After a change in `crates/` also `toolchain/tc verdict` and `toolchain/tc check`.
 
 ## In CI
 
 | Workflow | Does |
 |---|---|
-| [`verify.yml`](.github/workflows/verify.yml) | Runs the same commands on every pull request. On `main` and once a week it also proves everything again from an empty cache. |
-| [`compiler.yml`](.github/workflows/compiler.yml) | Builds the compiler from Anthropic's source, compares it with the pinned one and attests it. |
+| [`verify.yml`](.github/workflows/verify.yml) | Runs the guard, the gate and the proofs on every pull request. On `main` and once a week it also proves everything again from an empty cache. |
+| [`compiler.yml`](.github/workflows/compiler.yml) | Builds the Rattle compiler from Anthropic's source, compares it with the pinned one and attests it. |
 | [`rebuild.yml`](.github/workflows/rebuild.yml) | Lets the pinned compiler build its own source, compares the result and attests it. |
 
 The two compiler workflows split the work into jobs that hand on their state. GitHub keeps each state for a week, so a new run goes on where the last one stopped. Start one by hand with `fresh` to build from nothing.

@@ -17,13 +17,13 @@ pub fn Past.spared(own: Past, p: gaiap.policy.Policy, before: Flow, now: Flow) -
 }
 
 pub fn Past.planned(own: Past, p: gaiap.policy.Policy, flow: Flow, ready: [Ready]) -> Option<i64> fails { gaiap.Refused } {
-    let named: Set<gaiap.ledger.Sym> = Set.new()
+    let named: Set<gaiap.Sym> = Set.new()
     for row in ready { if own.aims.lookup(row.lot) is .Some(purpose) { let _ = named.insert(purpose) } }
     let more: Option<i64> = .None
     for purpose in p.purposes {
         if !named.contains(own.find(purpose.id)) { continue }
         for plan in purpose.plan {
-            if plan.measure == "result" { more = .Some((more ?? 0) + scaled(p, flow, plan.amount)? - own.result(p, flow, purpose.id)) }
+            if plan.measure == .Result { more = .Some((more ?? 0) + scaled(p, flow, plan.amount)? - own.result(p, flow, purpose.id)) }
         }
     }
     more

@@ -1,0 +1,62 @@
+namespace gaiap.wire
+
+@deriver(gaiap.wire.derive_choice, uses: [gaiap.wire.payload, gaiap.wire.nothing, gaiap.wire.content])
+pub trait Choice {
+    fn words() -> Vec<str>
+    fn chosen(word: str, row: std.json.DocNode, beside: Vec<str>, mut names: gaiap.Names) -> Option<Self> from {} fails { Bad }
+    fn content(own: Self, names: gaiap.Names, mut out: std.bytes.Bytes)
+}
+
+pub fn payload<T: Read>(row: std.json.DocNode, beside: Vec<str>, mut names: gaiap.Names) -> T fails { Bad } {
+    only(row, [], [Read.keys<T>(), beside.clone()])?
+    Read.fields<T>(row, mut names)?
+}
+
+pub fn nothing(row: std.json.DocNode, beside: Vec<str>) fails { Bad } { only(row, beside, [])? }
+
+pub fn content<T: Write>(own: T, names: gaiap.Names, mut out: std.bytes.Bytes) { Write.fields(own, names, mut out) }
+
+priv struct Arms { words: Vec<std.meta.Expr> = [], chosen: Vec<std.meta.MatchArm> = [], content: Vec<std.meta.MatchArm> = [] }
+
+priv fn Arms.variant(mut own: Arms, mut b: std.meta.Builder, s: std.meta.Schema, variant: std.meta.Variant) fails { std.meta.Refused } {
+    let word = std.text.camel_case(variant.name, '_')
+    own.words.push(quote { $word })
+    let (row, beside, names) = (std.meta.param(mut b, 1), std.meta.param(mut b, 2), std.meta.param(mut b, 3))
+    let made = if variant.fields.is_empty() {
+        let (nothing, unit) = (used(s, "nothing")?, std.meta.enum_unit(mut b, s.target, variant.name))
+        quote { $nothing($row, $beside)?; std.Option.Some { value: $unit } }
+    } else {
+        let (payload, ty) = (used(s, "payload")?, variant.fields[0].ty)
+        let value = quote { $payload::<$(ty)>($row, $beside, mut $names)? }
+        let whole = std.meta.positional_variant(mut b, s.target, variant.name, [std.meta.FieldInit { name: variant.fields[0].name.clone(), value }])
+        quote { std.Option.Some { value: $whole } }
+    }
+    let pat = std.meta.str_pat(mut b, word)
+    own.chosen.push(std.meta.arm(mut b, pat, made))
+    let bound = std.meta.variant_bind_pat(mut b, s.target, variant.name, "v_", variant.fields)
+    let told = if variant.fields.is_empty() {
+        quote { () }
+    } else {
+        let content = used(s, "content")?
+        let (value, names, out) = (std.meta.local(mut b, "v_${variant.fields[0].name}"), std.meta.param(mut b, 1), std.meta.param(mut b, 2))
+        quote { $content($value, $names, mut $out) }
+    }
+    own.content.push(std.meta.arm(mut b, bound, told))
+}
+
+priv fn choice_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let .Enum { variants, .. } = std.meta.def_info(s, s.target).shape else { fail std.meta.Refused { field: "", reason: "a choice is an enum" } }
+    let b = std.meta.builder(s)
+    let arms = Arms {}
+    for variant in variants {
+        if variant.fields.len() > 1 { fail std.meta.Refused { field: variant.name.clone(), reason: "a choice carries at most one struct" } }
+        arms.variant(mut b, s, variant)?
+    }
+    let (first, words, chosen, content) = (std.meta.param(mut b, 0), arms.words, arms.chosen, arms.content)
+    std.meta.emit(b, [planned("words", quote { [..$words] }), planned("chosen", quote { match $first { ..$chosen, _ => std.Option.None } }), planned("content", quote { match $first { ..$content } })])
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_choice(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { choice_plan(s)? } catch { std.meta.Refused { field, reason } => .Refuse { field, reason } }
+}

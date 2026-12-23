@@ -5,22 +5,22 @@ const FINE: i64 = 1_000
 
 pub struct Outlook { pub book: gaiap.policy.Policy, pub prices: gaiap.value.Prices, pub same: gaiap.value.Prices }
 
-struct Run { lot: gaiap.ledger.Sym, gives: i64 = 0, fees: i64 = 0, needs: Map<Spot, i64> }
+struct Run { lot: gaiap.Sym, gives: i64 = 0, fees: i64 = 0, needs: Map<gaiap.Spot, i64> }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Route { to: Spot, from: gaiap.ledger.Sym }
+struct Route { to: gaiap.Spot, from: gaiap.Sym }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Known { spot: Spot, side: gaiap.ledger.Sym }
+struct Known { spot: gaiap.Spot, side: gaiap.policy.Side }
 
 pub fn outlooks(past: Past, p: gaiap.policy.Policy) -> Vec<Outlook> fails { gaiap.Refused } {
-    let paid: Map<Spot, Deal> = Map.new()
+    let paid: Map<gaiap.Spot, Deal> = Map.new()
     let runs: Map<Route, Run> = Map.new()
-    let seen: Set<gaiap.ledger.Sym> = Set.new()
+    let seen: Set<gaiap.Sym> = Set.new()
     let out: Vec<Outlook> = []
     for flow in past.flows {
         for (line, deal) in flow.paid.entries() {
-            if line.name == past.words.goods && deal.is_real() { paid.insert(Spot { item: line.item, place: line.place }, deal) }
+            if line.name == past.words.goods && deal.is_real() { paid.insert(gaiap.Spot { item: line.item, place: line.place }, deal) }
         }
         for lot in flow.done.keys() {
             if seen.contains(lot) { continue }
@@ -29,7 +29,7 @@ pub fn outlooks(past: Past, p: gaiap.policy.Policy) -> Vec<Outlook> fails { gaia
         }
         let asks = quotes(past, p, flow, paid)
         let ways = p.ways.clone()
-        ways.append_move(past.own_ways(p, asks, sorted(copied(runs)).into_entries()))
+        ways.append_move(past.own_ways(p, asks, gaiap.sorted(copied(runs)).into_entries()))
         let last = out.len()
         let same = if last == 0 { dated(p, flow.from, flow.to, asks.clone(), ways.clone()) } else {
             let book = out[last - 1].book.clone()
@@ -64,17 +64,18 @@ pub fn Outlook.priced(own: Outlook, past: Past, flow: Flow, offer: Offer, today:
         let then = part(last.amount, last.units, take)?
         let now = part(deal.amount, deal.units, take)?
         left -= take
-        all = gaiap.tally.sum(all, if offer.bid { std.num.min(then, now) } else { std.num.max(then, now) })?
+        all = gaiap.tally.sum(all, if offer.side == .Bid { std.num.min(then, now) } else { std.num.max(then, now) })?
     }
     .Some(all)
 }
 
 priv fn Outlook.quoted(own: Outlook, past: Past, offer: Offer) -> Option<gaiap.policy.Quote> {
     let best: Option<gaiap.policy.Quote> = .None
-    for side in if offer.bid { ["bid", "sold"] } else { ["ask", "ask"] } {
+    let sides: [gaiap.policy.Side] = if offer.side == .Bid { [.Bid, .Sold] } else { [.Ask] }
+    for side in sides {
         for quote in own.book.quotes {
             if quote.side != side || past.spot(quote.item, quote.place) != offer.spot { continue }
-            let better = if best is .Some(row) { if offer.bid { quote.price > row.price || quote.price == row.price && (quote.depth ?? 1) >= (row.depth ?? 1) } else { quote.price < row.price } } else { true }
+            let better = if best is .Some(row) { if offer.side == .Bid { quote.price > row.price || quote.price == row.price && (quote.depth ?? 1) >= (row.depth ?? 1) } else { quote.price < row.price } } else { true }
             if better { best = .Some(quote.clone()) }
         }
         if best.is_some() { return best }
@@ -105,24 +106,23 @@ pub fn dated(p: gaiap.policy.Policy, from: u64, to: u64, move quotes: Vec<gaiap.
     }
 }
 
-priv fn quotes(past: Past, p: gaiap.policy.Policy, flow: Flow, paid: Map<Spot, Deal>) -> Vec<gaiap.policy.Quote> {
-    let ask = past.find("ask")
+priv fn quotes(past: Past, p: gaiap.policy.Policy, flow: Flow, paid: Map<gaiap.Spot, Deal>) -> Vec<gaiap.policy.Quote> {
     let known: Map<Known, Vec<u64>> = Map.new()
-    for at in 0..p.quotes.len() { known.push_entry(Known { spot: past.spot(p.quotes[at].item, p.quotes[at].place), side: past.find(p.quotes[at].side) }, at) }
-    for spot in paid.keys() { let _ = known.ensure(Known { spot, side: ask }, []) }
+    for at in 0..p.quotes.len() { known.push_entry(Known { spot: past.spot(p.quotes[at].item, p.quotes[at].place), side: p.quotes[at].side }, at) }
+    for spot in paid.keys() { let _ = known.ensure(Known { spot, side: .Ask }, []) }
     let out: Vec<gaiap.policy.Quote> = []
-    for (key, rows) in sorted(known).into_entries() {
+    for (key, rows) in gaiap.sorted(known).into_entries() {
         let near = [p.quotes[at].clone() for at in rows if is_fresh(p, p.quotes[at], flow.to)]
         let bought = flow.paid.lookup(Line { name: past.words.goods, item: key.spot.item, place: key.spot.place }) ?? Deal {}
         if near.is_empty() && !bought.is_real() { near = nearest(p, rows, flow.to) }
-        if key.side == ask && (bought.is_real() || near.is_empty()) {
+        if key.side == .Ask && (bought.is_real() || near.is_empty()) {
             if paid.lookup(key.spot) is .Some(deal) {
                 let last: u64 = if near.is_empty() { flow.to } else { 0 }
                 for quote in near { last = std.num.max(last, quote.at) }
                 near.push(gaiap.policy.Quote {
                     item: past.text(key.spot.item).to_owned(),
                     place: past.text(key.spot.place).to_owned(),
-                    side: "ask",
+                    side: .Ask,
                     price: (deal.amount + deal.units - 1) / deal.units,
                     depth: .Some(PLENTY),
                     at: last,
@@ -152,13 +152,13 @@ priv fn nearest(p: gaiap.policy.Policy, rows: [u64], to: u64) -> Vec<gaiap.polic
 
 priv fn distant(quote: gaiap.policy.Quote, to: u64) -> (u64, u64) { (if quote.at < to { to - quote.at } else { quote.at - to }, quote.at) }
 
-priv fn Past.learn(own: Past, lot: gaiap.ledger.Sym, mut runs: Map<Route, Run>) fails { gaiap.Refused } {
+priv fn Past.learn(own: Past, lot: gaiap.Sym, mut runs: Map<Route, Run>) fails { gaiap.Refused } {
     let .Some(batch) = own.batches.get_view(lot) else { return }
     let outs = over(batch.outs, batch.ins)
     let ins = over(batch.ins, batch.outs)
     let routes: Vec<Route> = []
     for (spot, units) in outs {
-        let from = NONE
+        let from = gaiap.NONE
         for (need, _) in ins { if from.is_none() && need.item == spot.item { from = need.place } }
         let route = Route { to: spot, from }
         routes.push(route)
@@ -177,11 +177,10 @@ priv fn Past.learn(own: Past, lot: gaiap.ledger.Sym, mut runs: Map<Route, Run>) 
             if parts[at] == 0 { continue }
             let row = runs.ensure(routes[at], Run { lot, needs: Map.new() })
             let rows = runs.values_view_mut()
-            counted(mut rows[row].needs, need, parts[at])
+            gaiap.gather(mut rows[row].needs, need, parts[at])
         }
     }
-    let weights: Vec<i64> = []
-    for (_, given) in outs { weights.push(own.fine(lot, given)?) }
+    let weights: Vec<i64> = [own.fine(lot, given)? for (_, given) in outs]
     let parts = gaiap.tally.split(own.fine(lot, std.num.max(batch.fees, 0))?, weights) ?? []
     for at in 0..parts.len() {
         let row = runs.ensure(routes[at], Run { lot, needs: Map.new() })
@@ -190,13 +189,13 @@ priv fn Past.learn(own: Past, lot: gaiap.ledger.Sym, mut runs: Map<Route, Run>) 
     }
 }
 
-priv fn Past.fine(own: Past, lot: gaiap.ledger.Sym, amount: i64) -> i64 fails { gaiap.Refused } {
+priv fn Past.fine(own: Past, lot: gaiap.Sym, amount: i64) -> i64 fails { gaiap.Refused } {
     if amount > std.i64.MAX / FINE / 64 { fail gaiap.refuse("${own.text(lot)} takes or gives $amount, which is too much to share") }
     amount * FINE
 }
 
-priv fn over(one: Map<Spot, i64>, other: Map<Spot, i64>) -> Vec<(Spot, i64)> {
-    let out: Vec<(Spot, i64)> = []
+priv fn over(one: Map<gaiap.Spot, i64>, other: Map<gaiap.Spot, i64>) -> Vec<(gaiap.Spot, i64)> {
+    let out: Vec<(gaiap.Spot, i64)> = []
     for (spot, units) in one.entries() {
         let more = units - (other.lookup(spot) ?? 0)
         if more > 0 { out.push((spot, more)) }
@@ -207,16 +206,15 @@ priv fn over(one: Map<Spot, i64>, other: Map<Spot, i64>) -> Vec<(Spot, i64)> {
 priv fn Run.is_paid(own: Run) -> bool { own.fees > 0 || !own.needs.is_empty() }
 
 priv fn Past.own_ways(own: Past, p: gaiap.policy.Policy, quotes: [gaiap.policy.Quote], move rows: Vec<(Route, Run)>) -> Vec<gaiap.policy.Way> {
-    let given: Set<Spot> = Set.new()
-    for quote in quotes { if quote.side == "ask" { let _ = given.insert(own.spot(quote.item, quote.place)) } }
+    let given: Set<gaiap.Spot> = Set.new()
+    for quote in quotes { if quote.side == .Ask { let _ = given.insert(own.spot(quote.item, quote.place)) } }
     for way in p.ways { let _ = given.insert(own.spot(way.gives.item, way.gives.place)) }
     for (route, run) in rows { if run.is_paid() { let _ = given.insert(route.to) } }
     let out: Vec<gaiap.policy.Way> = []
     for (route, run) in rows {
         if !run.is_paid() && given.contains(route.to) { continue }
         let over = std.num.max(run.gives >> 29, run.fees >> 42) + 1
-        let needs: Vec<gaiap.policy.Goods> = []
-        for (need, units) in sorted(run.needs.clone()).into_entries() { needs.push(own.goods(need, (units + over - 1) / over)) }
+        let needs: Vec<gaiap.policy.Goods> = [own.goods(need, (units + over - 1) / over) for (need, units) in gaiap.sorted(run.needs.clone()).into_entries()]
         let ship: Option<str> = .None
         if own.flown.lookup(run.lot) is .Some(lot) { if own.gear.lookup(lot) is .Some(kind) { ship = .Some(own.text(kind).to_owned()) } }
         out.push(gaiap.policy.Way { id: own.text(run.lot).to_owned(), gives: own.goods(route.to, run.gives / over), needs, fees: (run.fees + over - 1) / over, ship, hours: 0, most: .None })
@@ -224,7 +222,7 @@ priv fn Past.own_ways(own: Past, p: gaiap.policy.Policy, quotes: [gaiap.policy.Q
     out
 }
 
-priv fn Past.goods(own: Past, spot: Spot, units: i64) -> gaiap.policy.Goods { gaiap.policy.Goods { item: own.text(spot.item).to_owned(), place: own.text(spot.place).to_owned(), units } }
+priv fn Past.goods(own: Past, spot: gaiap.Spot, units: i64) -> gaiap.policy.Goods { gaiap.policy.Goods { item: own.text(spot.item).to_owned(), place: own.text(spot.place).to_owned(), units } }
 
 priv fn copied(runs: Map<Route, Run>) -> Map<Route, Run> {
     let out: Map<Route, Run> = Map.new()

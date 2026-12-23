@@ -3,53 +3,24 @@ namespace gaiap.flow
 @derive(Copy, Eq, Ord, Hash)
 pub enum Spot { Outside, Purse, Stock, Job, Plant, Right, Goods, End, Gap, Beside }
 
-@derive(Copy, Eq, Ord, Hash)
-pub enum End { Held, Sold, Used, MadeInto, Given, Taxed, PaidOut, Returned, Wasted, Lost, Unexplained, Overdrawn }
+@derive(Copy, Eq, Ord, Hash, std.Enum, gaiap.wire.Write)
+pub enum End { Given, Held, Lost, @std.Name(text: "made-into") MadeInto, Overdrawn, @std.Name(text: "paid-out") PaidOut, Returned, Sold, Taxed, Unexplained, Used, Wasted }
 
 @derive(Copy, Eq, Ord, Hash)
 pub enum Kind { Money, Goods, Blank, Time, Operator, Metric, Paper }
 
-pub const ENDS: [End; 12] = [.Held, .Sold, .Used, .MadeInto, .Given, .Taxed, .PaidOut, .Returned, .Wasted, .Lost, .Unexplained, .Overdrawn]
-
-pub fn End.name(own: End) -> str {
-    match own {
-        .Held => "held",
-        .Sold => "sold",
-        .Used => "used",
-        .MadeInto => "made-into",
-        .Given => "given",
-        .Taxed => "taxed",
-        .PaidOut => "paid-out",
-        .Returned => "returned",
-        .Wasted => "wasted",
-        .Lost => "lost",
-        .Unexplained => "unexplained",
-        .Overdrawn => "overdrawn",
-    }
-}
-
-pub fn End.named(text: str) -> End fails { gaiap.Refused } {
-    let known = ""
-    for end in ENDS {
-        if end.name() == text { return end }
-        if !known.is_empty() { known.push(", ") }
-        known.push(end.name())
-    }
-    fail gaiap.refuse("Unknown end $text. Known ends: $known")
-}
-
 pub fn End.loses(own: End) -> bool { own == .Lost || own == .Wasted || own == .Unexplained }
 
-pub fn spot(class: gaiap.ledger.Class) -> Spot {
-    match class.code {
-        "asset:stock" => .Stock,
-        "asset:wip" => .Job,
-        "asset:plant" => .Plant,
-        "asset:right" => .Right,
-        "equity:distributed" => .End,
-        "equity:unidentified" | "in:found" | "out:missing" => .Gap,
-        "time:available" | "operator:budget" | "outcome:measured" => .Outside,
-        _ => match class.element {
+pub fn spot(code: gaiap.ledger.Code) -> Spot {
+    match code {
+        .AssetStock => .Stock,
+        .AssetWip => .Job,
+        .AssetPlant => .Plant,
+        .AssetRight => .Right,
+        .EquityDistributed => .End,
+        .EquityUnidentified | .InFound | .OutMissing => .Gap,
+        .TimeAvailable | .OperatorBudget | .OutcomeMeasured => .Outside,
+        _ => match code.element() {
             .Asset | .Liability => .Purse,
             .Equity | .Revenue | .In => .Outside,
             .Expense | .Out | .Time | .Operator | .Outcome => .End,
@@ -59,32 +30,32 @@ pub fn spot(class: gaiap.ledger.Class) -> Spot {
     }
 }
 
-pub fn end_of(class: gaiap.ledger.Class) -> End {
-    match class.code {
-        "expense:goods" | "out:sold" => .Sold,
-        "out:spent" => .MadeInto,
-        "expense:aid" | "out:given" => .Given,
-        "expense:tax" | "expense:penalty" => .Taxed,
-        "expense:interest" | "equity:distributed" => .PaidOut,
-        "expense:waste" => .Wasted,
-        "expense:loss" | "expense:shrinkage" | "expense:impairment" | "expense:credit" | "out:lost" => .Lost,
-        "out:missing" | "equity:unidentified" => .Unexplained,
+pub fn end_of(code: gaiap.ledger.Code) -> End {
+    match code {
+        .ExpenseGoods | .OutSold => .Sold,
+        .OutSpent => .MadeInto,
+        .ExpenseAid | .OutGiven => .Given,
+        .ExpenseTax | .ExpensePenalty => .Taxed,
+        .ExpenseInterest | .EquityDistributed => .PaidOut,
+        .ExpenseWaste => .Wasted,
+        .ExpenseLoss | .ExpenseShrinkage | .ExpenseImpairment | .ExpenseCredit | .OutLost => .Lost,
+        .OutMissing | .EquityUnidentified => .Unexplained,
         _ => .Used,
     }
 }
 
-pub fn line_of(class: gaiap.ledger.Class) -> str {
-    match class.line {
-        "unidentified" | "unexplained-gain" | "unexplained-loss" => "unexplained",
-        "plant" => "equipment",
-        _ => class.line.clone(),
+pub fn line_of(code: gaiap.ledger.Code) -> str {
+    match code.line() {
+        .Unidentified | .UnexplainedGain | .UnexplainedLoss => "unexplained",
+        .Plant => "equipment",
+        line => line.name(),
     }
 }
 
-pub fn kind_of(element: gaiap.ledger.Element, unit: str) -> Kind {
+pub fn kind_of(element: gaiap.ledger.Element, unit: gaiap.ledger.Unit) -> Kind {
     match element {
         .Asset | .Liability | .Equity | .Revenue | .Expense => .Money,
-        .Held | .In | .Out => if unit.starts_with("item:") { .Goods } else { .Blank },
+        .Held | .In | .Out => if unit.is_item() { .Goods } else { .Blank },
         .Time => .Time,
         .Operator => .Operator,
         .Outcome => .Metric,
@@ -92,10 +63,4 @@ pub fn kind_of(element: gaiap.ledger.Element, unit: str) -> Kind {
     }
 }
 
-pub fn cost_class(word: str) -> Option<u64> {
-    for at in 0..gaiap.ledger.CHART.len() {
-        let code = gaiap.ledger.CHART[at].code
-        if code.starts_with("expense:") && gaiap.ledger.after(code) == word { return .Some(at) }
-    }
-    .None
-}
+pub fn cost_code(word: str) -> Option<gaiap.ledger.Code> { std.FromName.from_name<gaiap.ledger.Code>("expense:$word") }

@@ -1,0 +1,44 @@
+namespace gaiap
+
+@deriver(gaiap.derive_plus)
+pub trait Plus { fn absorb(mut own: Self, other: Self) }
+
+impl Plus for i64 { fn absorb(mut own: i64, other: i64) { own += other } }
+
+impl Plus for u64 { fn absorb(mut own: u64, other: u64) { own += other } }
+
+impl Plus for Option<i64> { fn absorb(mut own: Option<i64>, other: Option<i64>) { if other is .Some(more) { own = .Some((own ?? 0) + more) } } }
+
+pub fn gather<K: std.Eq + std.Hash, V: Plus>(mut into: Map<K, V>, move key: K, move value: V) {
+    let .Some(at) = into.index_of_opt(key) else {
+        into.insert(key, value)
+        return
+    }
+    let sums = into.values_view_mut()
+    sums[at].absorb(value)
+}
+
+pub fn sorted<K: std.Eq + std.Hash + std.Ord, V>(move own: Map<K, V>) -> Map<K, V> {
+    let rows = own.into_entries()
+    rows.sort_by({ a, b => a.0.cmp(b.0) })
+    let out: Map<K, V> = Map.with_capacity(rows.len())
+    for (key, value) in move rows { out.insert(key, value) }
+    out
+}
+
+pub fn values<K, V>(move own: Map<K, V>) -> Vec<V> {
+    let out: Vec<V> = Vec.with_capacity(own.len())
+    for (_, value) in move own.into_entries() { out.push(value) }
+    out
+}
+
+priv fn plus_plan(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let .Struct { fields, .. } = std.meta.def_info(s, s.target).shape else { fail std.meta.Refused { field: "", reason: "only a struct is a sum of its fields" } }
+    let b = std.meta.builder(s)
+    let (own, other) = (std.meta.param(mut b, 0), std.meta.param(mut b, 1))
+    let steps: Vec<std.meta.Expr> = [quote { $(s.trait_def).absorb(mut $own.$(field.name), $other.$(field.name)) } for field in fields]
+    std.meta.emit(b, [std.meta.ImplFn { name: "absorb", overflow: .Default, body: quote { ..$steps; () } }])
+}
+
+@budget(max_steps: 1000000)
+pub fn derive_plus(s: std.meta.Schema) -> std.meta.DerivePlan { try { plus_plan(s)? } catch { std.meta.Refused { field, reason } => .Refuse { field, reason } } }

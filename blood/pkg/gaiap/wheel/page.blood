@@ -4,351 +4,189 @@ const ROWS: u64 = 25
 
 pub const USAGE: str = "Usage: gaiap wheel JOURNAL.ndjson POLICY.json"
 
-struct Shown { amount: i64, key: str, row: gaiap.wire.J }
-
-struct Bought { begin: Option<u64>, turn: u64, price: i64 = 0, replaces: i64 = 0 }
-
 @derive(Copy, Eq, Ord, Hash)
-struct Owned { lot: gaiap.ledger.Sym, item: gaiap.ledger.Sym }
+struct Owned { lot: gaiap.Sym, item: gaiap.Sym }
 
-pub fn answer(journal: str, policy: str) -> gaiap.wire.J fails { gaiap.Refused } {
+@derive(Copy)
+struct Purchase { begin: Option<u64>, turn: u64, price: i64 = 0, replaces: i64 = 0 }
+
+pub fn answer(journal: str, policy: str) -> std.bytes.Bytes fails { gaiap.Refused } {
     let p = gaiap.policy.read(policy)?
-    told(gaiap.ledger.journal(journal)?, p)?
+    let past = read(gaiap.ledger.journal(journal)?, p)?
+    gaiap.wire.line(document(past, p)?, past.j.names)
 }
 
-pub fn told(move journal: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> gaiap.wire.J fails { gaiap.Refused } {
-    let past = read(journal, p)?
-    document(past, p, turns(past, p, outlooks(past, p)?)?)?
+pub fn document(past: Past, p: gaiap.policy.Policy) -> Document fails { gaiap.Refused } {
+    Document {
+        entity: past.j.entity.clone(),
+        source: past.j.source.clone(),
+        epoch: past.j.epoch.clone(),
+        period: p.period,
+        turn: past.flows[0].to - past.flows[0].from,
+        wheel: past.wheel(p)?,
+    }
 }
 
-pub fn document(past: Past, p: gaiap.policy.Policy, turns: [Turn]) -> gaiap.wire.J fails { gaiap.Refused } {
-    let out = gaiap.wire.Row {}
-    out.word("format", "gaiap-wheel/1")
-    out.word("entity", past.j.entity)
-    out.word("source", past.j.source)
-    out.word("epoch", past.j.epoch)
-    let period = gaiap.wire.Row {}
-    period.clock("fromMs", .Some(p.period.from))
-    period.clock("toMs", .Some(p.period.to))
-    period.clock("knownByMs", .Some(p.period.known))
-    out.add("period", period.done())
-    out.clock("turnMs", .Some(past.flows[0].to - past.flows[0].from))
-    let rows: Vec<gaiap.wire.J> = []
-    for at in 0..turns.len() { rows.push(past.shown(p, at, turns[at])?) }
-    out.list("turns", rows)
-    out.list("loops", past.circles()?)
-    out.add("target", past.target(p, turns[turns.len() - 1])?)
-    out.add("lots", list(past.lots(turns)))
-    out.done()
+pub fn Wheel.now(own: Wheel) -> view Told from { own } { own.turns[own.turns.len() - 1] }
+
+pub fn Past.wheel(own: Past, p: gaiap.policy.Policy) -> Wheel fails { gaiap.Refused } {
+    let turns = turns(own, p, outlooks(own, p)?)?
+    Wheel {
+        turns: [own.told(p, at, turns[at])? for at in 0..turns.len()],
+        loops: own.circles()?,
+        target: own.target(p, turns[turns.len() - 1])?,
+        lots: heap(own.lots(turns), { lot => lot.price }, { lot => (lot.lot, lot.item) }),
+    }
 }
 
-priv fn Past.word(own: Past, sym: gaiap.ledger.Sym) -> gaiap.wire.J { if sym.is_none() { .Null } else { gaiap.wire.s(own.text(sym)) } }
+priv fn table<T, K: std.Ord>(move rows: Vec<T>, amount: (T) -> i64, key: (T) -> K) -> gaiap.wire.Table<T, gaiap.wire.Amount> {
+    gaiap.wire.largest_first(mut rows, amount, key)
+    gaiap.wire.table(rows, ROWS, { row => gaiap.wire.Amount { amount: amount(row) } })
+}
 
-priv fn named(text: Option<str>) -> gaiap.wire.J { if text is .Some(word) { gaiap.wire.s(word) } else { .Null } }
+priv fn heap<T, K: std.Ord>(move rows: Vec<T>, amount: (T) -> i64, key: (T) -> K) -> Heap<T> { Heap { amount: sum(rows, amount), table: table(rows, amount, key) } }
 
-priv fn given(text: str) -> gaiap.wire.J { if text.is_empty() { .Null } else { gaiap.wire.s(text) } }
-
-priv fn total_of(rows: [Shown]) -> i64 {
+priv fn sum<T>(rows: [T], amount: (T) -> i64) -> i64 {
     let all: i64 = 0
-    for row in rows { all += row.amount }
+    for row in rows { all += amount(row) }
     all
 }
 
-priv fn cut(mut out: gaiap.wire.Row, move rows: Vec<Shown>) {
-    rows.sort_by({ one, other =>
-        let (first, second) = (if one.amount < 0 { -one.amount } else { one.amount }, if other.amount < 0 { -other.amount } else { other.amount })
-        if first == second { one.key.cmp(other.key) } else { second.cmp(first) }
-    })
-    let shown: Vec<gaiap.wire.J> = []
-    let rest = gaiap.wire.Row {}
-    let all: i64 = 0
-    let count = rows.len()
-    let at: u64 = 0
-    for one in move rows {
-        if at < ROWS { shown.push(one.row) } else { all += one.amount }
-        at += 1
-    }
-    out.list("rows", shown)
-    if count <= ROWS {
-        out.add("rest", .Null)
-        return
-    }
-    rest.sum("count", (count - ROWS).to_i64())
-    rest.sum("amount", all)
-    out.add("rest", rest.done())
-}
-
-priv fn list(move rows: Vec<Shown>) -> gaiap.wire.J {
-    let out = gaiap.wire.Row {}
-    out.sum("amount", total_of(rows))
-    cut(mut out, rows)
-    out.done()
-}
-
-priv fn checked(move rows: Vec<Shown>, amount: i64) -> gaiap.wire.J fails { gaiap.Refused } {
-    let all = total_of(rows)
-    if all != amount { fail gaiap.refuse("The rows add up to $all, not to $amount") }
-    list(rows)
-}
-
-priv fn plain(name: view str, move item: gaiap.wire.J, move place: gaiap.wire.J, units: Option<i64>, amount: i64, key: str) -> Shown {
-    let out = gaiap.wire.Row {}
-    out.word("line", name)
-    out.add("item", item)
-    out.add("place", place)
-    out.known("units", units)
-    out.sum("amount", amount)
-    Shown { amount, key: "$name $key", row: out.done() }
-}
-
-priv fn bare(name: view str, amount: i64) -> Shown { plain(name, .Null, .Null, .None, amount, " ") }
-
-priv fn Past.deals(own: Past, lines: Map<Line, Deal>) -> Vec<Shown> {
-    let out: Vec<Shown> = []
-    for (line, deal) in lines.entries() {
-        if deal.units == 0 && deal.amount == 0 { continue }
-        out.push(plain(own.text(line.name), own.word(line.item), own.word(line.place), if deal.units == 0 { .None } else { .Some(deal.units) }, deal.amount, "${own.text(line.item)} ${own.text(line.place)}"))
-    }
+priv fn items(move rows: Vec<Item>, whole: i64) -> Heap<Item> fails { gaiap.Refused } {
+    let out = heap(rows, { row => row.amount }, { row => (row.line.clone(), row.item, row.place) })
+    if out.amount != whole { fail gaiap.refuse("The rows add up to ${out.amount}, not to $whole") }
     out
 }
 
-priv fn Past.things(own: Past, flow: Flow, turn: Turn, kinds: [(Change, str)]) -> Vec<Shown> {
-    let out: Vec<Shown> = []
+priv fn Past.deals(own: Past, lines: Map<Line, Deal>) -> Vec<Item> {
+    [Item { line: own.text(line.name).to_owned(), item: line.item, place: line.place, units: if deal.units == 0 { .None } else { .Some(deal.units) }, amount: deal.amount } for (line, deal) in lines.entries() if deal != Deal {}]
+}
+
+priv fn things(flow: Flow, turn: Turn, kinds: [(Change, str)]) -> Vec<Item> {
+    let out: Vec<Item> = []
     for (thing, worth) in turn.lines.worths.entries() {
         let units = flow.things.lookup(thing) ?? 0
         if units == 0 { continue }
         let sign = if thing.kind == .Missing { -1 } else { 1 }
-        for (kind, name) in kinds {
-            if kind != thing.kind { continue }
-            out.push(plain(name, own.word(thing.spot.item), own.word(thing.spot.place), .Some(sign * units), sign * worth.all(), "${own.text(thing.spot.item)} ${own.text(thing.spot.place)}"))
-        }
+        for (kind, name) in kinds { if kind == thing.kind { out.push(Item { line: name.clone(), item: thing.spot.item, place: thing.spot.place, units: .Some(sign * units), amount: sign * worth.all() }) } }
     }
     out
 }
 
-priv fn Past.shown(own: Past, p: gaiap.policy.Policy, at: u64, turn: Turn) -> gaiap.wire.J fails { gaiap.Refused } {
+priv fn Past.told(own: Past, p: gaiap.policy.Policy, at: u64, turn: Turn) -> Told fails { gaiap.Refused } {
     let flow = own.flows[at]
-    let stock = own.things(flow, turn, [(.Stock, "stock"), (.Raised, "made")])
-    if flow.unfinished != 0 { stock.push(bare("unfinished", flow.unfinished)) }
-    let lost = own.things(flow, turn, [(.Lost, "lost")])
-    if !flow.wasted.is_empty() {
-        let all: i64 = 0
-        for amount in flow.wasted.values() { all += amount }
-        lost.push(bare("given-up", all))
-    }
+    let stock = things(flow, turn, [(.Stock, "stock"), (.Raised, "made")])
+    if flow.unfinished != 0 { stock.push(Item { line: "unfinished", amount: flow.unfinished }) }
+    let lost = things(flow, turn, [(.Lost, "lost")])
+    if !flow.wasted.is_empty() { lost.push(Item { line: "given-up", amount: sum(flow.wasted.values(), { amount => amount }) }) }
     let once = own.deals(flow.once)
-    once.append_move(own.things(flow, turn, [(.Found, "found"), (.Missing, "missing"), (.Given, "given"), (.Apart, "from-equipment")]))
-    if turn.old != 0 { once.push(bare("old-stock", turn.old)) }
-    if turn.traded != 0 { once.push(bare("traded-in", -turn.traded)) }
-    let out = gaiap.wire.Row {}
-    out.clock("fromMs", .Some(flow.from))
-    out.clock("toMs", .Some(flow.to))
-    out.word("verdict", turn.verdict.word())
-    out.word("reason", turn.reason)
-    out.list("missing", own.unpriced(turn.missing))
-    out.add("received", checked(own.deals(flow.received), turn.sum.received)?)
-    out.add("paid", checked(own.deals(flow.paid), turn.sum.paid)?)
-    out.add("stock", checked(stock, turn.sum.stock)?)
-    out.add("lost", checked(lost, turn.sum.lost)?)
-    out.sum("left", turn.left)
-    out.add("once", checked(once, turn.sum.once)?)
-    out.add("outside", checked(own.deals(flow.outside), turn.sum.outside)?)
-    out.add("putIn", own.put_in(p, at, turn))
-    out.sum("paidOut", turn.sum.out)
-    out.add("kept", kept(turn.sum))
-    out.sum("hoursMs", turn.hours)
-    out.add("more", growth(turn))
-    out.known("payback", turn.payback)
-    out.known("forecast", turn.forecast)
-    out.add("holdsBack", held_back(turn))
-    out.list("leaks", [leak_row(name, amount) for (name, amount) in turn.leaks])
-    out.add("idle", list([own.idle_row(row) for row in turn.idle]))
-    out.add("trust", trust(p, flow, turn))
-    out.done()
+    once.append_move(things(flow, turn, [(.Found, "found"), (.Missing, "missing"), (.Given, "given"), (.Apart, "from-equipment")]))
+    if turn.old != 0 { once.push(Item { line: "old-stock", amount: turn.old }) }
+    if turn.traded != 0 { once.push(Item { line: "traded-in", amount: -turn.traded }) }
+    Told {
+        from: flow.from,
+        to: flow.to,
+        verdict: turn.verdict,
+        reason: turn.reason,
+        missing: unpriced(turn.missing),
+        received: items(own.deals(flow.received), turn.sum.received)?,
+        paid: items(own.deals(flow.paid), turn.sum.paid)?,
+        stock: items(stock, turn.sum.stock)?,
+        lost: items(lost, turn.sum.lost)?,
+        left: turn.left,
+        once: items(once, turn.sum.once)?,
+        outside: items(own.deals(flow.outside), turn.sum.outside)?,
+        put_in: own.put_in(p, at, turn),
+        paid_out: turn.sum.out,
+        kept: kept(turn.sum),
+        hours: turn.hours,
+        more: turn.more,
+        payback: turn.payback,
+        forecast: turn.forecast,
+        holds_back: turn.holds,
+        leaks: turn.leaks.clone(),
+        idle: heap(turn.idle.clone(), { row => row.price }, { row => (row.lot, row.item) }),
+        trust: trust(p, flow, turn),
+    }
 }
 
-priv fn Past.unpriced(own: Past, missing: Map<Lack, i64>) -> Vec<gaiap.wire.J> {
-    let rows: Vec<(i64, Lack, i64)> = []
-    for (lack, amount) in missing.entries() { if amount != 0 { rows.push((if amount < 0 { amount } else { -amount }, lack, amount)) } }
-    rows.sort_by_key({ row => (row.0, row.1) })
-    rows.truncate(ROWS)
-    let out: Vec<gaiap.wire.J> = []
-    for (_, lack, amount) in rows {
-        let row = gaiap.wire.Row {}
-        row.word("item", own.text(lack.spot.item))
-        row.word("place", own.text(lack.spot.place))
-        row.word("side", if lack.bid { "bid" } else { "ask" })
-        row.sum("amount", amount)
-        out.push(row.done())
-    }
+priv fn unpriced(missing: Map<Lack, i64>) -> Vec<Unpriced> {
+    let out = [Unpriced { item: lack.spot.item, place: lack.spot.place, side: lack.side, amount } for (lack, amount) in missing.entries() if amount != 0]
+    gaiap.wire.largest_first(mut out, { row => row.amount }, { row => (row.item, row.place, row.side) })
+    out.truncate(ROWS)
     out
 }
 
-priv fn Past.put_in(own: Past, p: gaiap.policy.Policy, at: u64, turn: Turn) -> gaiap.wire.J {
-    let rows: Vec<Shown> = []
-    for one in turn.put {
-        let row = gaiap.wire.Row {}
-        row.add("lot", own.word(one.lot))
-        row.add("item", own.word(one.item))
-        row.clock("atMs", .Some(one.at))
-        row.sum("price", one.price)
-        row.sum("shelf", one.shelf)
-        row.sum("replaces", one.replaces)
-        row.sum("amount", one.more())
-        let works: Option<bool> = if at + 1 < own.flows.len() { own.works(p, one.lot, own.flows[at + 1]) } else { .None }
-        if works is .Some(state) { row.flag("works", state) } else { row.add("works", .Null) }
-        rows.push(Shown { amount: one.more(), key: "${own.text(one.lot)} ${own.text(one.item)}", row: row.done() })
-    }
-    let out = gaiap.wire.Row {}
-    out.sum("amount", turn.put_in)
-    out.sum("own", turn.share.own)
-    out.sum("saved", turn.share.saved)
-    out.sum("pushed", turn.share.pushed)
-    out.sum("unpaid", turn.unpaid)
-    out.sum("ready", amounts(turn.ready))
-    cut(mut out, rows)
-    out.done()
+priv fn Past.put_in(own: Past, p: gaiap.policy.Policy, at: u64, turn: Turn) -> PutIn {
+    let next = own.flows.get_view(at + 1)
+    let rows: Vec<Placed> = [Placed { put, amount: put.more(), works: if next is .Some(flow) { own.works(p, put.lot, flow) } else { .None } } for put in turn.put]
+    PutIn { amount: turn.put_in, share: turn.share, unpaid: turn.unpaid, ready: amounts(turn.ready), table: table(rows, { row => row.amount }, { row => (row.put.lot, row.put.item) }) }
 }
 
-priv fn kept(sum: Sum) -> gaiap.wire.J {
-    let out = gaiap.wire.Row {}
-    out.sum("amount", sum.kept())
-    out.sum("credits", sum.credits)
-    out.sum("claims", sum.claims)
-    out.sum("debts", sum.debts)
-    out.sum("goods", sum.goods)
-    out.sum("toPutBack", -sum.back)
-    out.done()
+priv fn kept(sum: Sum) -> Kept { Kept { amount: sum.kept(), credits: sum.credits, claims: sum.claims, debts: sum.debts, goods: sum.goods, to_put_back: -sum.back } }
+
+priv fn trust(p: gaiap.policy.Policy, flow: Flow, turn: Turn) -> Trust {
+    let gaps = gaiap.value.wide(std.num.max(flow.gaps, 0).to_u64()).grown(gaiap.policy.WHOLE.to_u64())
+    Trust { books: turn.books, gaps: flow.gaps, share: if flow.turnover == 0 { .None } else { gaps.up(flow.turnover.to_u64()).amount() }, limit: p.limits.unexplained }
 }
 
-priv fn growth(turn: Turn) -> gaiap.wire.J {
-    let .Some(more) = turn.more else { return .Null }
-    let out = gaiap.wire.Row {}
-    out.sum("amount", more.total)
-    out.sum("hours", more.parts.hours)
-    out.sum("use", more.parts.usage)
-    out.sum("prices", more.parts.prices)
-    out.sum("spared", more.spared)
-    out.sum("growth", more.steady)
-    out.done()
-}
-
-priv fn held_back(turn: Turn) -> gaiap.wire.J {
-    let .Some(hold) = turn.holds else { return .Null }
-    let out = gaiap.wire.Row {}
-    out.word("by", hold.by)
-    out.add("side", given(hold.side))
-    out.add("item", given(hold.item))
-    out.add("place", given(hold.place))
-    out.sum("units", hold.units)
-    out.known("each", hold.each)
-    out.known("gets", hold.gets)
-    out.add("way", named(hold.way))
-    out.add("ship", named(hold.ship))
-    out.known("idle", hold.idle)
-    out.done()
-}
-
-priv fn leak_row(name: str, amount: i64) -> gaiap.wire.J {
-    let out = gaiap.wire.Row {}
-    out.word("leak", name)
-    out.sum("amount", amount)
-    out.done()
-}
-
-priv fn Past.idle_row(own: Past, one: Idle) -> Shown {
-    let out = gaiap.wire.Row {}
-    out.word("lot", own.text(one.lot))
-    out.add("item", own.word(one.item))
-    out.sum("price", one.price)
-    Shown { amount: one.price, key: "${own.text(one.lot)} ${own.text(one.item)}", row: out.done() }
-}
-
-priv fn trust(p: gaiap.policy.Policy, flow: Flow, turn: Turn) -> gaiap.wire.J {
-    let out = gaiap.wire.Row {}
-    out.word("books", if turn.sound { "sound" } else { "unsure" })
-    out.sum("gaps", flow.gaps)
-    let share = gaiap.value.wide(std.num.max(flow.gaps, 0).to_u64()).grown(gaiap.policy.WHOLE.to_u64())
-    out.known("share", if flow.turnover == 0 { .None } else { share.up(flow.turnover.to_u64()).amount() })
-    out.sum("limit", p.limits.unexplained)
-    out.done()
-}
-
-priv fn Past.circles(own: Past) -> Vec<gaiap.wire.J> fails { gaiap.Refused } {
+priv fn Past.circles(own: Past) -> Vec<Circle> fails { gaiap.Refused } {
     let rows = own.loops()?
     rows.truncate(ROWS)
-    let out: Vec<gaiap.wire.J> = []
-    for one in rows {
-        let row = gaiap.wire.Row {}
-        row.word("item", own.text(one.item))
-        row.sum("made", one.made)
-        row.sum("used", one.used)
-        row.sum("ratio", one.ratio)
-        row.known("before", one.before)
-        row.sum("bought", one.bought.units)
-        row.known("each", if one.bought.units > 0 { .Some((one.bought.amount + one.bought.units - 1) / one.bought.units) } else { .None })
-        row.known("back", one.back)
-        out.push(row.done())
-    }
-    out
+    [
+        Circle {
+            item: row.item,
+            made: row.made,
+            used: row.used,
+            ratio: row.ratio,
+            before: row.before,
+            bought: row.bought.units,
+            each: if row.bought.units > 0 { .Some((row.bought.amount + row.bought.units - 1) / row.bought.units) } else { .None },
+            back: row.back,
+        } for row in rows
+    ]
 }
 
-priv fn Past.target(own: Past, p: gaiap.policy.Policy, last: Turn) -> gaiap.wire.J fails { gaiap.Refused } {
-    let .Some(target) = p.target else { return .Null }
+priv fn Past.target(own: Past, p: gaiap.policy.Policy, last: Turn) -> Option<Aim> fails { gaiap.Refused } {
+    let .Some(target) = p.target else { return .None }
     let prices = gaiap.value.prices(own.j, p)?
-    let fill: i64 = 0
+    let refill: i64 = 0
     for goods in p.keep {
         let held = own.held.lookup(own.spot(goods.item, goods.place)) ?? Deal {}
-        fill = gaiap.tally.sum(fill, prices.gets(goods.item, goods.place, std.num.max(goods.units - std.num.max(held.units, 0), 0))?.amount)?
+        refill = gaiap.tally.sum(refill, prices.gets(goods.item, goods.place, std.num.max(goods.units - std.num.max(held.units, 0), 0))?.amount)?
     }
-    let saved = gaiap.tally.sum(own.cash - own.aside - p.reserve, -fill)?
+    let saved = gaiap.tally.sum(own.cash - own.aside - p.reserve, -refill)?
     let missing = std.num.max(gaiap.tally.sum(target.price, -saved)?, 0)
-    let out = gaiap.wire.Row {}
-    out.word("title", target.title)
-    out.sum("price", target.price)
-    out.sum("saved", saved)
-    out.sum("refill", fill)
-    out.sum("missing", missing)
-    out.known("turnsLeft", if missing == 0 { .Some(0) } else { payback(missing, last.left)? })
-    out.flag("projection", true)
-    out.done()
+    let turns_left: Option<i64> = if missing == 0 { .Some(0) } else { payback(missing, last.left)? }
+    .Some(Aim { title: target.title.clone(), price: target.price, saved, refill, missing, turns_left, projection: true })
 }
 
-priv fn Past.lots(own: Past, turns: [Turn]) -> Vec<Shown> {
-    let all: Map<Owned, Bought> = Map.new()
+priv fn Past.lots(own: Past, turns: [Turn]) -> Vec<Bought> {
+    let all: Map<Owned, Purchase> = Map.new()
     for at in 0..turns.len() {
         for row in turns[at].put {
             if row.lot.is_none() { continue }
-            let begin: Option<u64> = if own.began.lookup(row.lot) is .Some(begin) { .Some(std.num.max(begin, row.at)) } else { .None }
-            let place = all.ensure(Owned { lot: row.lot, item: row.item }, Bought { begin, turn: at })
+            let place = all.ensure(Owned { lot: row.lot, item: row.item }, Purchase { begin: own.began.lookup(row.lot).map({ move begin => std.num.max(begin, row.at) }), turn: at })
             let lots = all.values_view_mut()
             lots[place].price += row.price
             lots[place].replaces += row.replaces
         }
     }
-    let out: Vec<Shown> = []
-    for (name, lot) in sorted(all).into_entries() {
+    let out: Vec<Bought> = []
+    for (name, lot) in all.entries() {
         let hours: i64 = 0
-        for at in lot.turn..own.flows.len() { hours += own.flows[at].hours.lookup(name.lot) ?? 0 }
-        let row = gaiap.wire.Row {}
-        row.word("lot", own.text(name.lot))
-        row.add("item", own.word(name.item))
-        row.clock("atMs", lot.begin)
-        row.sum("price", lot.price)
-        row.sum("replaces", lot.replaces)
-        row.sum("hoursMs", hours)
-        row.known("more", own.since(turns, lot))
-        out.push(Shown { amount: lot.price, key: "${own.text(name.lot)} ${own.text(name.item)}", row: row.done() })
+        for flow in own.flows[lot.turn..] { hours += flow.hours.lookup(name.lot) ?? 0 }
+        out.push(Bought { lot: name.lot, item: name.item, at: lot.begin, price: lot.price, replaces: lot.replaces, hours, more: own.since(turns, lot) })
     }
     out
 }
 
-priv fn Past.since(own: Past, turns: [Turn], lot: Bought) -> Option<i64> {
+priv fn Past.since(own: Past, turns: [Turn], lot: Purchase) -> Option<i64> {
     let .Some(begin) = lot.begin else { return .None }
     let first: u64 = 0
     while first < own.flows.len() && begin > own.flows[first].to { first += 1 }
     if first + 1 >= turns.len() || lot.price <= lot.replaces { return .None }
     let all: i64 = 0
-    for later in first + 1..turns.len() { all += turns[later].left - turns[first].left }
+    for turn in turns[first + 1..] { all += turn.left - turns[first].left }
     .Some(all)
 }

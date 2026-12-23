@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+import source
+
 ROOT = Path(__file__).resolve().parents[1]
 DIMS = ("place", "item", "lot", "purpose", "actor", "party")
 MARKS = "pilqaw"
@@ -32,11 +34,7 @@ def number(value, size):
 
 
 def read_chart():
-    rows = []
-    for kind, code, rest in re.findall(r'^    (row|once)\("([^"]+)", (.*)\),$', (ROOT / "crates/ledger/src/chart.rt").read_text(), re.M):
-        element, line, _, takes = [part.strip(' "') for part in rest.split(",")] + [MARKS] * (kind == "once")
-        rows.append((code, element.lower(), line, takes))
-    return rows
+    return [(row.code, row.element.lower(), row.line, row.takes) for row in source.chart()]
 
 
 CHART = read_chart()

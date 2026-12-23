@@ -1,0 +1,75 @@
+namespace gaiap.manage
+
+const PLENTY: i64 = 1_000_000_000_000
+
+priv fn gives(p: gaiap.policy.Policy, item: str) -> bool { p.ways.any({ way => way.gives.item == item }) }
+
+priv fn gives_at(p: gaiap.policy.Policy, item: str, place: str) -> bool { p.ways.any({ way => way.gives.item == item && way.gives.place == place }) }
+
+@derive(Copy, Eq)
+struct Held { side: gaiap.policy.Side, spot: gaiap.Spot }
+
+priv fn held(wheel: gaiap.wheel.Wheel) -> Option<Held> {
+    let .Some(hold) = wheel.now().holds_back else { return .None }
+    if hold.by == .Buyers { return .None }
+    .Some(Held { side: hold.side?, spot: gaiap.Spot { item: hold.item, place: hold.place } })
+}
+
+priv fn Ground.blinds(own: Ground, p: gaiap.policy.Policy, hold: Option<Held>, dear: Option<gaiap.Spot>) -> Map<gaiap.Spot, str> fails { gaiap.Refused } {
+    let out: Map<gaiap.Spot, str> = Map.new()
+    if dear is .Some(spot) { out.insert(spot, "way to get ${many(own.f.text(spot.item), 2)}") }
+    let rows: Vec<(gaiap.Spot, str)> = []
+    for way in p.ways { for need in way.needs { rows.push((own.f.spot(need.item, need.place), "price for ${one(need.item)}")) } }
+    for bid in gaiap.value.offers(p, .Bid) {
+        let spot = own.f.spot(bid.item, bid.place)
+        let ours = gives(p, bid.item) || own.crafts.any({ row => row.item == bid.item }) || own.f.sold.contains(spot) || hold == .Some(Held { side: .Bid, spot })
+        if ours { rows.push((spot, "way to get ${many(bid.item, 2)}")) }
+    }
+    for (spot, what) in move rows {
+        let (item, place) = (own.f.text(spot.item), own.f.text(spot.place))
+        if out.contains(spot) || gives_at(p, item, place) { continue }
+        if own.prices.gets(item, place, 1)?.short > 0 { out.insert(spot, what) }
+    }
+    out
+}
+
+fn waits(g: Ground, wheel: gaiap.wheel.Wheel) -> Map<gaiap.Spot, Unknown> fails { gaiap.Refused } {
+    let p = unserved(g)
+    let hold = held(wheel)
+    let dear: Option<gaiap.Spot> = .None
+    for (spot, _) in g.f.bought.entries() {
+        let item = g.f.text(spot.item)
+        let place = g.f.text(spot.place)
+        if dear.is_none() && hold == .Some(Held { side: .Ask, spot }) && !gives_at(p, item, place) { dear = .Some(spot) }
+    }
+    let blind = g.blinds(p, hold, dear)?
+    let out: Map<gaiap.Spot, Unknown> = Map.new()
+    if blind.is_empty() { return out }
+    for (spot, _) in blind.entries() { p.quotes.push(gaiap.policy.Quote { item: g.f.text(spot.item), place: g.f.text(spot.place), side: .Ask, price: 1, depth: .Some(PLENTY), at: g.f.p().period.to }) }
+    let prices = gaiap.value.prices(g.seen, p)?
+    for row in prices.openings(gaiap.value.offers(p, .Bid), Map.new(), g.cash)? {
+        let known = g.prices.gets(row.item, row.place, 1)?
+        if known.short > 0 || known.amount >= row.price { wait(g.f, blind, row.chain, Wait { worth: row.gain, says: "the bid for ${some(row.item, row.units)} ${at(row.place)} pays" }, mut out) }
+    }
+    for (spot, lump) in g.f.bought.entries() {
+        let item = g.f.text(spot.item)
+        let place = g.f.text(spot.place)
+        let guess = prices.gets(item, place, lump.units)?
+        let named = if dear is .Some(own) { own == spot } else { false }
+        if !is_own(guess) && !named { continue }
+        if !is_own(g.prices.gets(item, place, lump.units)?) { wait(g.f, blind, guess.chain, Wait { worth: lump.cost - guess.amount, says: "you should get ${some(item, lump.units)} ${at(place)} yourself instead of buying" }, mut out) }
+    }
+    let own = gaiap.sorted(out)
+    let _ = own.for_each_mut({ _, row => row.waits.sort_by({ a, b => b.cmp(a) }) })
+    own
+}
+
+priv fn wait(f: Facts, blind: Map<gaiap.Spot, str>, uses: [gaiap.value.Use], own: Wait, mut out: Map<gaiap.Spot, Unknown>) {
+    for row in uses {
+        let spot = f.spot(row.item, row.place)
+        let .Some(what) = blind.lookup(spot) else { continue }
+        let at = out.ensure(spot, Unknown { what })
+        let rows = out.values_view_mut()
+        rows[at].waits.push(own.clone())
+    }
+}

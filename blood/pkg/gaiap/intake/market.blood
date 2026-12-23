@@ -1,7 +1,7 @@
 namespace gaiap.intake
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Stand { pub unit: gaiap.ledger.Sym, pub station: gaiap.ledger.Sym }
+pub struct Stand { pub unit: gaiap.Sym, pub station: gaiap.Sym }
 
 @derive(Copy)
 pub struct Level { pub price: i64, pub depth: i64, pub at: i64 }
@@ -9,9 +9,9 @@ pub struct Level { pub price: i64, pub depth: i64, pub at: i64 }
 @derive(Copy)
 pub struct Deal { pub units: i64, pub worth: i64, pub at: i64 }
 
-pub struct Levels { pub rows: Map<Stand, Vec<Level>> = Map.new(), priv least: Map<gaiap.ledger.Sym, i64> = Map.new() }
+pub struct Levels { pub rows: Map<Stand, Vec<Level>> = Map.new(), priv least: Map<gaiap.Sym, i64> = Map.new() }
 
-pub struct Deals { pub rows: Map<Stand, Deal> = Map.new(), priv all: Map<gaiap.ledger.Sym, Deal> = Map.new() }
+pub struct Deals { pub rows: Map<Stand, Deal> = Map.new(), priv all: Map<gaiap.Sym, Deal> = Map.new() }
 
 pub struct Market { pub bids: Levels = Levels {}, pub asks: Levels = Levels {}, pub sold: Deals = Deals {}, pub before: Deals = Deals {}, pub bought: Deals = Deals {} }
 
@@ -33,7 +33,7 @@ priv fn Deal.cautious(own: Deal) -> i64
     requires own.units > 0
 { own.worth * 8 / (own.units * 10) }
 
-pub fn Market.brings(own: Market, station: gaiap.ledger.Sym, unit: gaiap.ledger.Sym, units: i64) -> Option<i64> {
+pub fn Market.brings(own: Market, station: gaiap.Sym, unit: gaiap.Sym, units: i64) -> Option<i64> {
     let stand = Stand { unit, station }
     let steps: Vec<Level> = own.bids.rows.lookup(stand) ?? []
     let sold = own.sold.rows.lookup(stand)
@@ -59,7 +59,7 @@ pub fn Market.brings(own: Market, station: gaiap.ledger.Sym, unit: gaiap.ledger.
     .Some(all + left * std.num.min(ask ?? last, last))
 }
 
-priv fn Market.elsewhere(own: Market, unit: gaiap.ledger.Sym) -> Option<i64> {
+priv fn Market.elsewhere(own: Market, unit: gaiap.Sym) -> Option<i64> {
     if own.sold.all.lookup(unit) is .Some(sold) { return .Some(sold.cautious()) }
     if own.bids.least.lookup(unit) is .Some(price) { return .Some(price) }
     if own.asks.least.lookup(unit) is .Some(price) { return .Some(price) }

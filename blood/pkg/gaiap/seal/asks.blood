@@ -1,0 +1,175 @@
+namespace gaiap.seal
+
+pub const USAGE: str = """
+    Use one of
+      seal JOURNAL POLICY --secret FILE [--statement FILE] [--prior SEAL]
+      seal --disclose [ENTRY]... --from JOURNAL --seal SEAL --secret FILE [--all] [--postings] [--cell CELL]... [--line LINE]...
+      seal --disclose [ENTRY]... --face PARTY --from JOURNAL --seal SEAL --secret FILE [--parties]
+      seal --disclose --beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL] --from JOURNAL --seal SEAL --secret FILE
+      seal --check FILE... [--seal SEAL|HEX] [--statement FILE] [--prior SEAL] [--beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL]]
+      seal --match A B [--within MS] [--names B_IN_A,A_IN_B]
+      seal --draw SEAL --beacon HEX --share 1/20 --confidence 19/20 [--by LINE|--since SEAL]
+    """
+
+@derive(Copy, Eq, Hash, std.Enum)
+enum Flag { All, Beacon, By, Cell, Check, Confidence, Disclose, Draw, Face, From, Line, Match, Names, Parties, Postings, Prior, Seal, Secret, Share, Since, Statement, Within }
+
+pub enum Asks { Seal(Asks.Seal), Disclose(Asks.Disclose), Check(Asks.Check), Match(Asks.Match), Draw(Asks.Draw) }
+
+pub struct Asks.Seal { journal: str, policy: str, secret: str, statement: Option<str>, prior: Option<str> }
+
+pub struct Asks.Disclose { entries: Vec<str>, journal: str, seal: str, secret: str, wish: Asks.Wish }
+
+pub enum Asks.Wish { Face(Facing), Parts(Asks.Parts) }
+
+pub struct Asks.Parts { all: bool, postings: bool, cells: Vec<str>, lines: Vec<str>, terms: Option<Asks.Terms> }
+
+pub struct Asks.Check { files: Vec<str>, seal: Option<Asks.Named>, statement: Option<str>, prior: Option<str>, terms: Option<Asks.Terms> }
+
+pub enum Asks.Named { Number(Print), File(str) }
+
+pub struct Asks.Match { a: str, b: str, terms: Terms.Match }
+
+pub struct Asks.Draw { seal: str, terms: Asks.Terms }
+
+pub struct Asks.Terms { beacon: Print, share: Ratio, sure: Ratio, pool: Asks.Pool }
+
+pub enum Asks.Pool { Entries, Since(str), Line(str) }
+
+struct Words { plain: Vec<str> = [], flags: Map<Flag, Vec<str>> = Map.new() }
+
+priv fn Flag.is_mark(own: Flag) -> bool { own is .All | .Check | .Disclose | .Draw | .Match | .Parties | .Postings }
+
+priv fn flag(word: str) -> Option<Flag> { std.FromName.from_name<Flag>((try word.strip_prefix("--")).ok()?) }
+
+priv fn Words.of(args: [str]) -> Words fails { gaiap.Refused } {
+    let own = Words {}
+    let at: u64 = 0
+    while at < args.len() {
+        let word = args[at]
+        at += 1
+        if flag(word) is .Some(flag) {
+            if flag.is_mark() {
+                own.flags.insert(flag, [])
+                continue
+            }
+            gaiap.require(at < args.len(), USAGE)?
+            own.flags.push_entry(flag, args[at].clone())
+            at += 1
+        } else {
+            gaiap.require(!word.starts_with("--"), USAGE)?
+            own.plain.push(word.clone())
+        }
+    }
+    own
+}
+
+priv fn Words.marked(mut own: Words, flag: Flag) -> bool { own.flags.remove(flag).is_some() }
+
+priv fn Words.many(mut own: Words, flag: Flag) -> Vec<str> { own.flags.remove(flag) ?? [] }
+
+priv fn Words.maybe(mut own: Words, flag: Flag) -> Option<str> fails { gaiap.Refused } {
+    let said = own.many(flag)
+    gaiap.require(said.len() <= 1, USAGE)?
+    said.try_pop()
+}
+
+priv fn Words.must(mut own: Words, flag: Flag) -> str fails { gaiap.Refused } { own.maybe(flag)? ?? fail gaiap.refuse("--${flag.name()} is missing\n$USAGE") }
+
+priv fn Words.next(mut own: Words) -> str fails { gaiap.Refused } { own.plain.remove(0) catch { NotFound => fail gaiap.refuse(USAGE) } }
+
+pub fn asks(args: [str]) -> Asks fails { gaiap.Refused } {
+    let own = Words.of(args)?
+    let first: Option<Flag> = if args.is_empty() { .None } else { flag(args[0]) }
+    if first is .Some(mode) && mode is .Check | .Disclose | .Draw | .Match { let _ = own.flags.remove(mode) }
+    let out: Asks = match first {
+        .Some(.Disclose) => .Disclose(own.disclose()?),
+        .Some(.Check) => .Check(own.check()?),
+        .Some(.Match) => .Match(own.pair()?),
+        .Some(.Draw) => .Draw(Asks.Draw { seal: own.next()?, terms: own.terms()? }),
+        _ => .Seal(Asks.Seal { journal: own.next()?, policy: own.next()?, secret: own.must(.Secret)?, statement: own.maybe(.Statement)?, prior: own.maybe(.Prior)? }),
+    }
+    gaiap.require(own.plain.is_empty() && own.flags.is_empty(), USAGE)?
+    out
+}
+
+priv fn Words.disclose(mut own: Words) -> Asks.Disclose fails { gaiap.Refused } {
+    let entries = std.mem.take(mut own.plain)
+    let wish: Asks.Wish = if own.maybe(.Face)? is .Some(party) { .Face(Facing { party, names: own.marked(.Parties) }) } else { .Parts(own.parts()?) }
+    if wish is .Parts(parts) && entries.is_empty() && !parts.all && parts.cells.is_empty() && parts.lines.is_empty() && parts.terms.is_none() { fail gaiap.refuse(USAGE) }
+    Asks.Disclose { entries, journal: own.must(.From)?, seal: own.must(.Seal)?, secret: own.must(.Secret)?, wish }
+}
+
+priv fn Words.parts(mut own: Words) -> Asks.Parts fails { gaiap.Refused } {
+    Asks.Parts { all: own.marked(.All), postings: own.marked(.Postings), cells: own.many(.Cell), lines: own.many(.Line), terms: own.some_terms()? }
+}
+
+priv fn Words.check(mut own: Words) -> Asks.Check fails { gaiap.Refused } {
+    let files = std.mem.take(mut own.plain)
+    gaiap.require(!files.is_empty(), USAGE)?
+    let seal: Option<Asks.Named> = .None
+    if own.maybe(.Seal)? is .Some(named) { seal = .Some(if (try Print.read(named)).ok() is .Some(print) { .Number(print) } else { .File(named) }) }
+    Asks.Check { files, seal, statement: own.maybe(.Statement)?, prior: own.maybe(.Prior)?, terms: own.some_terms()? }
+}
+
+priv fn Words.pair(mut own: Words) -> Asks.Match fails { gaiap.Refused } {
+    let terms = Terms.Match {}
+    if own.maybe(.Within)? is .Some(text) { terms.within = gaiap.ledger.decimal(text) catch { gaiap.Refused { why } => fail gaiap.refuse("--within: $why") } }
+    if own.maybe(.Names)? is .Some(text) {
+        let called = text.split_once(",") catch { NotFound => fail gaiap.refuse(USAGE) }
+        terms.theirs = .Some(called.before)
+        terms.ours = .Some(called.after)
+    }
+    Asks.Match { a: own.next()?, b: own.next()?, terms }
+}
+
+priv fn Words.some_terms(mut own: Words) -> Option<Asks.Terms> fails { gaiap.Refused } {
+    let flags: [Flag; 5] = [.Beacon, .Share, .Confidence, .By, .Since]
+    if flags.any({ flag => own.flags.contains(flag) }) { .Some(own.terms()?) } else { .None }
+}
+
+priv fn Words.terms(mut own: Words) -> Asks.Terms fails { gaiap.Refused } {
+    let beacon = Print.read(own.must(.Beacon)?) catch { gaiap.Refused { why } => fail gaiap.refuse("--beacon: $why") }
+    let (share, sure) = (Ratio.read(own.must(.Share)?)?, Ratio.read(own.must(.Confidence)?)?)
+    let by = own.maybe(.By)?
+    if by == .Some("entries") { by = .None }
+    let pool: Asks.Pool = match (move by, own.maybe(.Since)?) {
+        (.None, .None) => .Entries,
+        (.None, .Some(since)) => .Since(since),
+        (.Some(line), .None) => .Line(line),
+        (.Some(_), .Some(_)) => fail gaiap.refuse("--since draws entries. The amounts of a line are always those of the period"),
+    }
+    Asks.Terms { beacon, share, sure, pool }
+}
+
+pub fn Asks.paths(own: Asks) -> Vec<str> {
+    let out: Vec<str> = []
+    match own {
+        .Seal(asks) => {
+            out = [asks.journal.clone(), asks.policy.clone(), asks.secret.clone()]
+            push(mut out, asks.statement)
+            push(mut out, asks.prior)
+        }
+        .Disclose(asks) => {
+            out = [asks.journal.clone(), asks.seal.clone(), asks.secret.clone()]
+            if asks.wish is .Parts(parts) && parts.terms is .Some(terms) { push(mut out, terms.since()) }
+        }
+        .Check(asks) => {
+            out = asks.files.clone()
+            push(mut out, asks.statement)
+            push(mut out, asks.prior)
+            if asks.seal is .Some(.File(path)) { out.push(path.clone()) }
+            if asks.terms is .Some(terms) { push(mut out, terms.since()) }
+        }
+        .Match(asks) => out = [asks.a.clone(), asks.b.clone()],
+        .Draw(asks) => {
+            out.push(asks.seal.clone())
+            push(mut out, asks.terms.since())
+        }
+    }
+    out
+}
+
+priv fn push(mut paths: Vec<str>, path: Option<str>) { if path is .Some(path) { paths.push(path.clone()) } }
+
+priv fn Asks.Terms.since(own: Asks.Terms) -> Option<str> { if own.pool is .Since(path) { .Some(path.clone()) } else { .None } }

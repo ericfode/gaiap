@@ -1,0 +1,260 @@
+namespace gaiap.book
+
+@derive(Eq, std.Name, gaiap.wire.Choice)
+pub enum Deed {
+    Open(Open), Buy(Buy), Gain(Gain), Collect(Settle), Begin(Begin), Amend(Amend), Move(Move), Use(Use), Spend(Spend), Work(Work), Achieve(Achieve), Post(Post),
+    Yield(Yield), Sell(Sell), Earn(Earn), Pay(Settle), Apply(Settle), Lose(Lose), Close(Close), Impair(Impair), Gap(Gap), Count(Count), Void,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Open {
+    @gaiap.wire.Write(omit: true) pub balances: Vec<Sum> = [],
+    @gaiap.wire.Write(flat: true) pub things: Olds = Olds {},
+    @gaiap.wire.Write(omit: true) pub into: Vec<Cost> = [],
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
+pub struct Buy {
+    @gaiap.wire.Write(flat: true) pub things: Offers = Offers {},
+    @gaiap.wire.Write(omit: true) pub give: Vec<Thing> = [],
+    @gaiap.wire.Write(omit: true) pub charges: Vec<Cost> = [],
+    @gaiap.wire.Write(omit: true) pub by: Vec<Sum> = [],
+    @gaiap.wire.Write(omit: true) pub back: Vec<Sum> = [],
+    @gaiap.wire.Write(omit: true) pub to: Option<Named> = .None,
+    @gaiap.wire.Write(omit: true) pub total: Option<i64> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Gain { pub how: Gained, @gaiap.wire.Write(flat: true) pub things: Olds = Olds {}, @gaiap.wire.Write(omit: true) pub to: Option<Named> = .None }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Settle { pub from: Vec<Sum>, pub to: Vec<Sum> }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
+pub struct Begin {
+    @gaiap.wire.Write(key: "as") pub shell: Shell,
+    @gaiap.wire.Write(omit: true) pub goods: Vec<Thing> = [],
+    @gaiap.wire.Write(omit: true) pub cash: Vec<Till> = [],
+    @gaiap.wire.Write(omit: true) pub from: Option<Named> = .None,
+    @gaiap.wire.Write(omit: true) pub makes: Vec<Made> = [],
+    @gaiap.wire.Write(omit: true) pub recipe: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub with: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(flat: true) pub terms: Terms = Terms {},
+    @gaiap.wire.Write(key: "dueMs", omit: true) pub due: Option<i64> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
+pub struct Amend {
+    @gaiap.wire.Write(omit: true) pub makes: Vec<Made> = [],
+    @gaiap.wire.Write(flat: true) pub terms: Terms = Terms {},
+    @gaiap.wire.Write(key: "dueMs", omit: true) pub due: Option<i64> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Move {
+    @gaiap.wire.Write(flat: true) pub things: Things = Things {},
+    @gaiap.wire.Write(omit: true) pub cash: Vec<Till> = [],
+    @gaiap.wire.Write(omit: true) pub from: Option<Named> = .None,
+    @gaiap.wire.Write(omit: true) pub to: Option<Named> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Use { pub goods: Vec<Thing>, @gaiap.wire.Write(omit: true) pub from: Option<Named> = .None, @gaiap.wire.Write(omit: true) pub into: Vec<Cost> = [] }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Spend { pub by: Vec<Sum>, @gaiap.wire.Write(omit: true) pub into: Vec<Cost> = [], @gaiap.wire.Write(omit: true) pub back: Vec<Sum> = [] }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Work { @gaiap.wire.Write(omit: true) pub time: Vec<Hours> = [], @gaiap.wire.Write(omit: true) pub spent: Vec<Spent> = [] }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Achieve { pub results: Vec<Reached> }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Post { pub moves: Vec<Raw> }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
+pub struct Yield {
+    @gaiap.wire.Write(omit: true) pub how: Option<Way> = .None,
+    @gaiap.wire.Write(flat: true) pub things: Products = Products {},
+    @gaiap.wire.Write(omit: true) pub used: Vec<Thing> = [],
+    @gaiap.wire.Write(omit: true) pub into: Vec<Cost> = [],
+    @gaiap.wire.Write(omit: true) pub left: Option<i64> = .None,
+    @gaiap.wire.Write(key: "final", omit: true) pub last: bool = false,
+    @gaiap.wire.Write(omit: true) pub to: Option<Named> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
+pub struct Sell {
+    @gaiap.wire.Write(flat: true) pub things: Offers = Offers {},
+    @gaiap.wire.Write(omit: true) pub services: Vec<Service> = [],
+    @gaiap.wire.Write(omit: true) pub charges: Vec<Cost> = [],
+    pub by: Vec<Sum>,
+    @gaiap.wire.Write(omit: true) pub from: Option<Named> = .None,
+    @gaiap.wire.Write(omit: true) pub total: Option<i64> = .None,
+}
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
+pub struct Earn { pub services: Vec<Service>, @gaiap.wire.Write(omit: true) pub charges: Vec<Cost> = [], pub by: Vec<Sum>, @gaiap.wire.Write(omit: true) pub total: Option<i64> = .None }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Lose { pub cause: gaiap.Sym, @gaiap.wire.Write(flat: true) pub things: Things = Things {}, @gaiap.wire.Write(omit: true) pub cash: Vec<Till> = [], @gaiap.wire.Write(omit: true) pub from: Option<Named> = .None }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Close { @gaiap.wire.Write(omit: true) pub to: Option<Named> = .None, @gaiap.wire.Write(omit: true) pub cash: Vec<Till.Rest> = [], @gaiap.wire.Write(omit: true) pub into: Vec<Cost> = [] }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Impair { @gaiap.wire.Write(flat: true) pub things: Cuts = Cuts {}, @gaiap.wire.Write(omit: true) pub claims: Vec<Claim> = [], @gaiap.wire.Write(omit: true) pub cause: Option<gaiap.Sym> = .None }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Gap {
+    pub how: Doubted,
+    @gaiap.wire.Write(omit: true) pub goods: Vec<Seen> = [],
+    @gaiap.wire.Write(omit: true) pub plant: Vec<Asset> = [],
+    @gaiap.wire.Write(omit: true) pub cash: Vec<Till.Seen> = [],
+}
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Asset { @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE }
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Count { @gaiap.wire.Write(omit: true) pub goods: Vec<Seen> = [], @gaiap.wire.Write(omit: true) pub cash: Vec<Till.Seen> = [] }
+
+pub fn Deed.rank(own: Deed) -> u8 {
+    match own {
+        .Open(_) => 0,
+        .Buy(_) | .Gain(_) | .Collect(_) => 1,
+        .Begin(_) | .Amend(_) => 2,
+        .Move(_) | .Use(_) | .Spend(_) | .Work(_) | .Achieve(_) | .Post(_) => 3,
+        .Yield(_) => 4,
+        .Sell(_) | .Earn(_) | .Pay(_) | .Apply(_) | .Lose(_) => 5,
+        .Close(_) => 6,
+        .Impair(_) => 7,
+        .Gap(_) => 8,
+        .Count(_) | .Void => 9,
+    }
+}
+
+pub fn Deed.looks(own: Deed) -> bool { own is .Impair(_) | .Gap(_) | .Count(_) | .Void }
+
+pub fn Deed.forgets(own: Deed) -> bool { own is .Gap(gap) && gap.how == .GivenUp }
+
+pub fn Deed.is_final(own: Deed) -> bool { own is .Yield(yield) && yield.last }
+
+pub fn Deed.needs_lot(own: Deed) -> bool { own is .Begin(_) | .Amend(_) | .Yield(_) | .Close(_) }
+
+pub fn Deed.sound(own: Deed) fails { gaiap.Refused } {
+    match own {
+        .Pay(sums) => gaiap.require(all_cash(sums.from) && !all_cash(sums.to), "A payment takes cash and gives it for something else")?,
+        .Collect(sums) => gaiap.require(all_cash(sums.to) && !all_cash(sums.from), "A collection brings cash in from something else")?,
+        .Apply(sums) => gaiap.require(!sums.from.any(is_till) && !sums.to.any(is_till), "Use pay or collect when cash moves")?,
+        _ => {}
+    }
+}
+
+priv fn all_cash(sums: [Sum]) -> bool { sums.all({ sum => sum.purse.account.is_cash() }) }
+
+priv fn is_till(sum: Sum) -> bool { sum.purse.account == gaiap.ledger.Code.AssetCash.plain() }
+
+priv fn says(something: bool) fails { gaiap.Refused } { gaiap.require(something, "The event says nothing")? }
+
+priv fn lands(charge: Cost) -> bool { charge.aim is .Cost(word) && word.account.code is .ExpenseFee | .ExpenseTax | .ExpenseFreight }
+
+impl gaiap.wire.Sound for Open {
+    fn sound(own: Open) fails { gaiap.Refused } {
+        says(!own.balances.is_empty() || !own.things.goods.is_empty() || !own.things.plant.is_empty() || !own.into.is_empty())?
+        for line in own.balances {
+            let code = line.purse.account.code
+            gaiap.require(code != .AssetRestricted && code.element() is .Asset | .Liability, "Only money, claims and debts open")?
+        }
+    }
+}
+
+impl gaiap.wire.Sound for Buy {
+    fn sound(own: Buy) fails { gaiap.Refused } {
+        gaiap.require(!own.things.goods.is_empty() || !own.things.plant.is_empty(), "Say what was bought or sold")?
+        for thing in own.give { if thing.is_asset() { thing.is_plant()? } else { thing.is_goods()? } }
+        gaiap.require(own.charges.all(lands), "Only fees, taxes and freight join the cost of what you buy. Tell the rest as spend")?
+        gaiap.require(own.total != .Some(0), "A total is an amount above zero")?
+    }
+}
+
+impl gaiap.wire.Sound for Gain {
+    fn sound(own: Gain) fails { gaiap.Refused } {
+        let things = own.things.all()
+        says(!things.is_empty())?
+        gaiap.require(own.how == .Contributed || things.all({ one => one.worth().is_none() }), "What nobody paid for costs what its trip cost. Leave the amount out")?
+    }
+}
+
+impl gaiap.wire.Sound for Begin {
+    fn sound(own: Begin) fails { gaiap.Refused } {
+        for thing in own.goods { thing.is_goods()? }
+        gaiap.require(own.with.is_none() || own.shell.is_making() || own.shell == .Run, "Only a job, a trip or a building site has a ship or a machine")?
+        gaiap.require(own.recipe.is_none() || !own.makes.is_empty(), "Say in makes what this recipe gives")?
+        let one = own.goods.len() == 1 && own.goods[0].units == .Some(1) && own.cash.is_empty()
+        gaiap.require(own.shell != .Plant || one, "An asset begins as one unit of one item")?
+    }
+}
+
+impl gaiap.wire.Sound for Amend { fn sound(own: Amend) fails { gaiap.Refused } { says(!own.makes.is_empty() || !own.terms.is_empty() || own.due.is_some())? } }
+
+impl gaiap.wire.Sound for Move { fn sound(own: Move) fails { gaiap.Refused } { says(!own.things.goods.is_empty() || !own.things.plant.is_empty() || !own.cash.is_empty())? } }
+
+impl gaiap.wire.Sound for Use {
+    fn sound(own: Use) fails { gaiap.Refused } {
+        for thing in own.goods { thing.is_goods()? }
+        gaiap.require(own.into.all({ cost => cost.amount.is_none() }), "The books work out this cost. Leave the amount out")?
+    }
+}
+
+impl gaiap.wire.Sound for Work { fn sound(own: Work) fails { gaiap.Refused } { says(!own.time.is_empty() || !own.spent.is_empty())? } }
+
+impl gaiap.wire.Sound for Yield {
+    fn sound(own: Yield) fails { gaiap.Refused } {
+        for thing in own.used { thing.is_goods()? }
+        gaiap.require(own.last != ((own.left ?? 0) > 0), "Say either final or how much is left to come")?
+    }
+}
+
+impl gaiap.wire.Sound for Sell {
+    fn sound(own: Sell) fails { gaiap.Refused } {
+        gaiap.require(!own.things.goods.is_empty() || !own.things.plant.is_empty() || !own.services.is_empty(), "Say what was bought or sold")?
+        gaiap.require(own.total != .Some(0), "A total is an amount above zero")?
+    }
+}
+
+impl gaiap.wire.Sound for Earn { fn sound(own: Earn) fails { gaiap.Refused } { gaiap.require(own.total != .Some(0), "A total is an amount above zero")? } }
+
+impl gaiap.wire.Sound for Lose { fn sound(own: Lose) fails { gaiap.Refused } { says(!own.things.goods.is_empty() || !own.things.plant.is_empty() || !own.cash.is_empty())? } }
+
+impl gaiap.wire.Sound for Impair { fn sound(own: Impair) fails { gaiap.Refused } { says(!own.things.goods.is_empty() || !own.things.plant.is_empty() || !own.claims.is_empty())? } }
+
+impl gaiap.wire.Sound for Count { fn sound(own: Count) fails { gaiap.Refused } { says(!own.goods.is_empty() || !own.cash.is_empty())? } }
+
+impl gaiap.wire.Sound for Gap {
+    fn sound(own: Gap) fails { gaiap.Refused } {
+        says(!own.goods.is_empty() || !own.plant.is_empty() || !own.cash.is_empty())?
+        if own.how == .GivenUp {
+            gaiap.require(own.goods.all({ one => one.units.is_none() }) && own.cash.all({ one => one.amount.is_none() }), "Giving up takes all that is still missing there. Say null")?
+        } else {
+            gaiap.require(own.goods.all({ one => (one.units ?? 0) > 0 }), "Goods need at least one unit")?
+            gaiap.require(own.cash.all({ one => (one.amount ?? 0) > 0 }), "Cash needs a known amount above zero")?
+        }
+    }
+}

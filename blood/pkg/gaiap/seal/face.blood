@@ -1,253 +1,194 @@
 namespace gaiap.seal
 
-const UNIT_AT: u64 = 0
-const AMOUNT_AT: u64 = 1
-const BASIS_AT: u64 = 2
-const FROM_AT: u64 = 4
-const TO_AT: u64 = 11
-const NAMES_PARTY: u64 = 6
-const TIME_AT: u64 = 2
-const ADMITTED_AT: u64 = 4
-const CORRECTS_AT: u64 = 6
-const PLACE_AT: u64 = 7
-const PARTY_AT: u64 = 12
-const ALWAYS: [u64; 7] = [0, 1, TIME_AT, ADMITTED_AT, 5, CORRECTS_AT, PLACE_AT]
-
-@derive(Copy, Eq, Ord, Hash)
+@derive(Copy, Eq, Ord, Hash, std.Enum, gaiap.wire.Write)
 pub enum Kind { Goods, Custody, Money, Claims }
 
 @derive(Eq, Ord, Hash)
 pub struct Thing { pub kind: Kind, pub unit: str }
 
-pub struct Unshown { entry: str, step: Option<u64>, from: Option<str>, to: Option<str>, pub kinds: Vec<Kind> }
+@derive(gaiap.wire.Write)
+pub struct Unshown { entry: str, @gaiap.wire.Write(key: "move") step: Option<u64> = .None, from: Option<str> = .None, to: Option<str> = .None }
 
-pub struct Stakes { pub sums: std.BTreeMap<Thing, std.bigint.BigInt>, pub unshown: Vec<Unshown> }
+pub struct Hidden { pub unshown: Unshown, pub kinds: Vec<Kind> }
 
-pub struct Side {
+pub struct Stakes { pub sums: Map<Thing, std.bigint.BigInt> = Map.new(), pub hidden: Vec<Hidden> = [] }
+
+pub struct Telling {
     pub ids: Vec<str>,
-    pub corrects: str,
+    pub corrects: Option<str>,
     pub time: Option<u64>,
-    pub place: str,
+    pub place: Option<str>,
     pub refs: Vec<str>,
-    pub deal: Stakes,
-    pub fees: Stakes,
-    pub pays: bool,
+    pub deal: Stakes = Stakes {},
+    pub fees: Stakes = Stakes {},
+    pub pays: bool = false,
 }
+
+pub struct Seen { pub place: u64, pub moves: u64, pub values: Vec<Option<str>>, pub full: Option<Full> }
+
+pub struct Full { pub entry: gaiap.ledger.Entry, pub key: Print, pub when: Stage }
 
 @derive(Copy, Eq)
 enum Faces { Yes, No, Unknown }
 
-pub fn Kind.name(own: Kind) -> str {
-    match own {
-        .Goods => "goods",
-        .Custody => "custody",
-        .Money => "money",
-        .Claims => "claims",
-    }
-}
+@derive(Copy)
+struct Stake { kind: Kind, sign: i64 }
 
-priv fn weight(account: str) -> Option<(Kind, i64)> {
-    match gaiap.ledger.code(account).to_owned() {
-        "asset:cash" | "asset:restricted" => .Some((.Money, 1)),
-        "asset:receivable" | "asset:advance" | "asset:lent" => .Some((.Claims, 1)),
-        "liability:payable" | "liability:deposit" | "liability:unearned" | "liability:tax" => .Some((.Claims, 1)),
-        "liability:borrowed" | "liability:interest" | "liability:declared" => .Some((.Claims, 1)),
-        "in:bought" | "in:given" | "out:sold" | "out:given" => .Some((.Goods, -1)),
-        "held:custody" => .Some((.Custody, 1)),
-        "held:away" => .Some((.Custody, -1)),
+impl gaiap.Plus for std.bigint.BigInt { fn absorb(mut own: std.bigint.BigInt, other: std.bigint.BigInt) { own = own.add(other) } }
+
+priv fn Stake.of(account: str) -> Option<Stake> {
+    match code(account)? {
+        .AssetCash | .AssetRestricted => .Some(Stake { kind: .Money, sign: 1 }),
+        .AssetReceivable | .AssetAdvance | .AssetLent => .Some(Stake { kind: .Claims, sign: 1 }),
+        .LiabilityPayable | .LiabilityDeposit | .LiabilityUnearned | .LiabilityTax => .Some(Stake { kind: .Claims, sign: 1 }),
+        .LiabilityBorrowed | .LiabilityInterest | .LiabilityDeclared => .Some(Stake { kind: .Claims, sign: 1 }),
+        .InBought | .InGiven | .OutSold | .OutGiven => .Some(Stake { kind: .Goods, sign: -1 }),
+        .HeldCustody => .Some(Stake { kind: .Custody, sign: 1 }),
+        .HeldAway => .Some(Stake { kind: .Custody, sign: -1 }),
         _ => .None,
     }
 }
 
-priv fn is_fee(from: str, to: str) -> bool {
-    let (a, b) = (gaiap.ledger.code(from), gaiap.ledger.code(to))
-    a == "expense:fee" || a == "expense:tax" || b == "expense:fee" || b == "expense:tax"
+priv fn code(account: str) -> Option<gaiap.ledger.Code> { .Some(gaiap.ledger.coded(account)?.0) }
+
+priv fn is_fee(from: str, to: str) -> bool { code(from) is .Some(.ExpenseFee | .ExpenseTax) || code(to) is .Some(.ExpenseFee | .ExpenseTax) }
+
+priv fn takes_party(account: str) -> bool { if code(account) is .Some(code) { code.takes().contains("w") } else { true } }
+
+pub fn Form.seen(own: Form, place: u64) -> Seen { Seen { place, moves: own.moves, values: [.Some(slot.clone()) for slot in own.slots], full: .None } }
+
+pub fn Seen.value(own: Seen, slot: Slot) -> Option<view str> from { own } {
+    if own.values[slot.place(own.moves)] is .Some(value) { .Some(value) } else { .None }
 }
 
-priv fn takes_party(account: str) -> bool {
-    let class = gaiap.ledger.class(account) catch { gaiap.Refused { .. } => return true }
-    gaiap.ledger.CHART[class].takes.contains("w")
+pub fn Seen.id(own: Seen) -> str { if own.value(.Id) is .Some(id) { id.to_owned() } else { "entry at ${own.place}" } }
+
+pub fn Seen.corrects(own: Seen) -> Option<str> { own.named(.Corrects) }
+
+priv fn Seen.named(own: Seen, slot: Slot) -> Option<str> { if own.value(slot) is .Some(name) && !name.is_empty() { .Some(name.to_owned()) } else { .None } }
+
+priv fn Seen.clock(own: Seen, slot: Slot) -> Option<u64> { number(own.value(slot)?) }
+
+pub fn Seen.known(own: Seen) -> Option<u64> { own.clock(.Admitted) }
+
+pub fn Seen.stage(own: Seen, period: gaiap.policy.Period) -> Option<Stage> {
+    if own.value(.Effective) is .None || own.value(.Admitted) is .None { return .None }
+    .Some(Stage.of(own.clock(.Effective), own.clock(.Admitted), period))
 }
 
-pub fn seen_of(place: u64, form: Form) -> Seen {
-    Seen { place, moves: form.moves, values: [.Some(slot.clone()) for slot in form.slots], full: .None }
-}
+priv fn Faces.of(name: view str, party: str) -> Faces { if name == party { .Yes } else { .No } }
 
-priv fn Seen.part(own: Seen, step: u64, part: u64) -> Option<str> { own.values[of_move(step, part)].clone() }
-
-pub fn Seen.id(own: Seen) -> str { own.values[0].clone() ?? "entry at ${own.place}" }
-
-pub fn Seen.corrects(own: Seen) -> Option<str> { own.values[CORRECTS_AT].clone() }
-
-pub fn Seen.known(own: Seen) -> Option<u64> { number_of(own.values[ADMITTED_AT]) }
-
-pub fn Seen.stage(own: Seen, from: u64, to: u64) -> Option<Stage> {
-    if own.values[TIME_AT] is .None || own.values[ADMITTED_AT] is .None { return .None }
-    .Some(gaiap.seal.stage(number_of(own.values[TIME_AT]), number_of(own.values[ADMITTED_AT]), from, to))
-}
-
-priv fn number_of(value: Option<str>) -> Option<u64> { (try gaiap.ledger.decimal(value ?? "")).ok() }
-
-priv fn faces_as(name: str, party: str) -> Faces { if name == party { .Yes } else { .No } }
-
-priv fn Seen.faces(own: Seen, step: u64, end: u64, party: str) -> Faces {
+priv fn Seen.faces(own: Seen, step: u64, side: Side, party: str) -> Faces {
     let takes = false
-    for at in [end, FROM_AT + TO_AT - end] {
-        if own.part(step, at) is .Some(account) && !takes_party(account) { continue }
+    for at in [side, if side == .From { Side.To } else { .From }] {
+        if own.value(.Account(step, at)) is .Some(account) && !takes_party(account) { continue }
         takes = true
-        let .Some(name) = own.part(step, at + NAMES_PARTY) else { return .Unknown }
-        if !name.is_empty() { return faces_as(name, party) }
+        let .Some(name) = own.value(.Name(step, at, .Party)) else { return .Unknown }
+        if !name.is_empty() { return Faces.of(name, party) }
     }
     if takes { return .No }
-    let .Some(name) = own.values[PARTY_AT] else { return .Unknown }
-    faces_as(name, party)
+    if own.value(.At(.Party)) is .Some(name) { Faces.of(name, party) } else { .Unknown }
 }
 
-priv fn Seen.stakes(own: Seen, step: u64, from: str, to: str, party: str, wanted: Faces) -> Vec<(Kind, i64)> {
-    let out: Vec<(Kind, i64)> = []
-    for (end, account, turn) in [(FROM_AT, from.clone(), -1i64), (TO_AT, to.clone(), 1i64)] {
-        let .Some((kind, sign)) = weight(account) else { continue }
-        if own.faces(step, end, party) != wanted { continue }
-        match out.find_index({ row => row.0 == kind }) {
-            .None => out.push((kind, turn * sign)),
-            .Some(at) => out[at].1 += turn * sign,
-        }
+priv fn Seen.stakes(own: Seen, step: u64, from: str, to: str, party: str, wanted: Faces) -> Vec<Stake> {
+    let out: Vec<Stake> = []
+    for side in std.Variants.values<Side>() {
+        let .Some(stake) = Stake.of(if side == .From { from } else { to }) else { continue }
+        if own.faces(step, side, party) != wanted { continue }
+        if side == .From { stake.sign = -stake.sign }
+        if out.find_index({ old => old.kind == stake.kind }) is .Some(at) { out[at].sign += stake.sign } else { out.push(stake) }
     }
-    out.retain({ row => row.1 != 0 })
+    out.retain({ stake => stake.sign != 0 })
     out
 }
 
-pub fn Seen.side(own: Seen, party: str) -> Side fails { gaiap.Refused } {
+pub fn Seen.telling(own: Seen, party: str) -> Telling {
     let id = own.id()
-    let side = Side {
-        ids: [id.clone()],
-        corrects: own.corrects() ?? "",
-        time: number_of(own.values[TIME_AT]),
-        place: own.values[PLACE_AT].clone() ?? "",
-        refs: [],
-        deal: Stakes.new(),
-        fees: Stakes.new(),
-        pays: false,
-    }
-    if own.values[0] is .None || own.corrects() is .None || own.values[TIME_AT] is .None {
-        side.deal.miss(id, .None, .None, .None, [.Goods, .Custody, .Money, .Claims])
-    }
-    for at in of_move(own.moves, 0)..own.values.len() {
-        if own.values[at] is .Some(text) { side.refs.push(text.clone()) }
+    let out = Telling { ids: [id.clone()], corrects: own.corrects(), time: own.clock(.Effective), place: own.named(.At(.Place)), refs: [] }
+    if own.value(.Id) is .None || own.value(.Corrects) is .None || own.value(.Effective) is .None { out.deal.miss(Unshown { entry: id.clone() }, std.Variants.values<Kind>()) }
+    for at in Slot.Evidence(0).place(own.moves)..own.values.len() {
+        if own.values[at] is .Some(text) { out.refs.push(text.clone()) }
     }
     for step in 0..own.moves {
-        let (from, to) = (own.part(step, FROM_AT), own.part(step, TO_AT))
+        let (from, to) = (own.value(.Account(step, .From)), own.value(.Account(step, .To)))
         if from is .Some(start) && to is .Some(stop) {
-            if is_fee(start, stop) {
-                side.pays = true
-                own.gather(id, step, start, stop, party, mut side.fees)
-            } else {
-                own.gather(id, step, start, stop, party, mut side.deal)
-            }
-            continue
+            let fee = is_fee(start, stop)
+            out.pays = out.pays || fee
+            if fee { own.gather(id, step, start, stop, party, mut out.fees) } else { own.gather(id, step, start, stop, party, mut out.deal) }
+        } else {
+            out.deal.miss(Unshown { entry: id.clone(), step: .Some(step), from: owned(from), to: owned(to) }, std.Variants.values<Kind>())
         }
-        side.deal.miss(id, .Some(step), from, to, [.Goods, .Custody, .Money, .Claims])
     }
-    side
+    out
 }
+
+priv fn owned(text: Option<view str>) -> Option<str> { if text is .Some(text) { .Some(text.to_owned()) } else { .None } }
 
 priv fn Seen.gather(own: Seen, id: str, step: u64, from: str, to: str, party: str, mut stakes: Stakes) {
     let facing = own.stakes(step, from, to, party, .Yes)
-    let hidden: Vec<Kind> = [row.0 for row in own.stakes(step, from, to, party, .Unknown)]
-    let (unit, amount) = (own.part(step, UNIT_AT), own.part(step, AMOUNT_AT))
-    if unit is .Some(unit) && amount is .Some(amount) {
-        let size = std.bigint.BigInt.from_u64(gaiap.ledger.decimal(amount) ?? 0)
-        let back = size.neg()
-        for (kind, sign) in facing { stakes.count(Thing { kind, unit: unit.clone() }, if sign > 0 { size } else { back }) }
+    let hidden: Vec<Kind> = [stake.kind for stake in own.stakes(step, from, to, party, .Unknown)]
+    if own.value(.Unit(step)) is .Some(unit) && own.value(.Amount(step)) is .Some(amount) {
+        let size = std.bigint.BigInt.from_u64(number(amount) ?? 0)
+        for stake in facing { stakes.count(Thing { kind: stake.kind, unit: unit.to_owned() }, if stake.sign > 0 { size.clone() } else { size.neg() }) }
     } else {
-        for (kind, _) in facing { hidden.push(kind) }
+        for stake in facing { hidden.push(stake.kind) }
     }
-    if !hidden.is_empty() { stakes.miss(id, .Some(step), .Some(from.clone()), .Some(to.clone()), hidden) }
+    if !hidden.is_empty() { stakes.miss(Unshown { entry: id.clone(), step: .Some(step), from: .Some(from.clone()), to: .Some(to.clone()) }, hidden) }
 }
 
-pub fn Stakes.new() -> Stakes { Stakes { sums: std.BTreeMap.new(), unshown: [] } }
+pub fn Stakes.is_empty(own: Stakes) -> bool { own.sums.is_empty() && own.hidden.is_empty() }
 
-pub fn Stakes.is_empty(own: Stakes) -> bool { own.sums.is_empty() && own.unshown.is_empty() }
+priv fn Stakes.miss(mut own: Stakes, move unshown: Unshown, move kinds: Vec<Kind>) { own.hidden.push(Hidden { unshown, kinds }) }
 
-priv fn Stakes.miss(mut own: Stakes, entry: str, step: Option<u64>, from: Option<str>, to: Option<str>, kinds: [Kind]) {
-    own.unshown.push(Unshown { entry: entry.clone(), step, from: from.clone(), to: to.clone(), kinds: kinds.to_vec() })
-}
-
-priv fn Stakes.count(mut own: Stakes, thing: Thing, more: std.bigint.BigInt) {
-    let sum = more.clone()
-    if own.sums.get_cloned(thing) is .Some(old) { sum = old.add(more) }
-    if sum.is_zero() {
-        let _ = own.sums.remove(thing)
-    } else {
-        own.sums.insert(thing.clone(), sum)
-    }
+priv fn Stakes.count(mut own: Stakes, move thing: Thing, move more: std.bigint.BigInt) {
+    gaiap.gather(mut own.sums, thing.clone(), more)
+    if own.sums.get_view(thing) is .Some(sum) && sum.is_zero() { let _ = own.sums.remove(thing) }
 }
 
 priv fn Stakes.join(mut own: Stakes, move other: Stakes) {
-    for (thing, sum) in other.sums.entries_cloned() { own.count(thing, sum) }
-    own.unshown.append_move(other.unshown)
+    for (thing, sum) in move other.sums.into_entries() { own.count(thing, sum) }
+    own.hidden.append_move(other.hidden)
 }
 
-pub fn Side.join(mut own: Side, move other: Side) {
+pub fn Telling.join(mut own: Telling, move other: Telling) {
     own.ids.append_move(other.ids)
-    for one in move other.refs {
-        if !own.refs.contains(one) { own.refs.push(one) }
-    }
+    for one in move other.refs { if !own.refs.contains(one) { own.refs.push(one) } }
     own.deal.join(other.deal)
     own.fees.join(other.fees)
     own.pays = own.pays || other.pays
 }
 
-pub fn Side.settle(mut own: Side) {
-    if own.deal.is_empty() { own.deal = std.mem.replace(mut own.fees, Stakes.new()) }
-}
-
-pub fn Unshown.page(own: Unshown, side: str) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.word("side", side)
-    row.word("entry", own.entry)
-    row.clock("move", own.step)
-    row.add("from", maybe_text(own.from))
-    row.add("to", maybe_text(own.to))
-    row.done()
-}
+pub fn Telling.settle(mut own: Telling) { if own.deal.is_empty() { own.deal = std.mem.replace(mut own.fees, Stakes {}) } }
 
 pub fn Form.deals(own: Form, party: str) -> bool {
-    let seen = seen_of(0, own)
+    let seen = own.seen(0)
     for step in 0..own.moves {
-        let (from, to) = (own.slots[of_move(step, FROM_AT)].clone(), own.slots[of_move(step, TO_AT)].clone())
+        let (from, to) = (own.at(.Account(step, .From)), own.at(.Account(step, .To)))
         if !is_fee(from, to) && !seen.stakes(step, from, to, party, .Yes).is_empty() { return true }
     }
     false
 }
 
-pub fn Form.facing(own: Form, party: str, names: bool, fees: bool) -> Vec<bool> {
-    let seen = seen_of(0, own)
-    let open = [false for _ in 0..own.slots.len()]
-    for at in ALWAYS { open[at] = true }
-    open[PARTY_AT] = own.near(PARTY_AT, party, names)
-    for at in of_move(own.moves, 0)..own.slots.len() { open[at] = true }
+pub fn Form.shows(own: Form, facing: Facing, fees: bool) -> Vec<bool> {
+    let seen = own.seen(0)
+    let paid: Vec<bool> = []
     for step in 0..own.moves {
-        let base = of_move(step, 0)
-        for end in [FROM_AT, TO_AT] {
-            open[base + end] = true
-            open[base + end + NAMES_PARTY] = own.near(base + end + NAMES_PARTY, party, names)
-        }
-        let (from, to) = (own.slots[base + FROM_AT].clone(), own.slots[base + TO_AT].clone())
-        if seen.stakes(step, from, to, party, .Yes).is_empty() || (is_fee(from, to) && !fees) { continue }
-        for part in [UNIT_AT, AMOUNT_AT, BASIS_AT] { open[base + part] = true }
+        let (from, to) = (own.at(.Account(step, .From)), own.at(.Account(step, .To)))
+        paid.push((fees || !is_fee(from, to)) && !seen.stakes(step, from, to, facing.party, .Yes).is_empty())
+    }
+    let open: Vec<bool> = Vec.with_capacity(own.slots.len())
+    for place in 0..own.slots.len() {
+        open.push(match Slot.at(place, own.moves) {
+            .Id | .Kind | .Effective | .Admitted | .Revision | .Corrects | .At(.Place) | .Account(_, _) | .Evidence(_) => true,
+            .At(.Party) | .Name(_, _, .Party) => facing.names || own.slots[place].is_empty() || own.slots[place] == facing.party,
+            .Unit(step) | .Amount(step) | .Basis(step) => paid[step],
+            .Observed | .Clears(_) | .At(_) | .Name(_, _, _) => false,
+        })
     }
     open
 }
 
-priv fn Form.near(own: Form, at: u64, party: str, names: bool) -> bool { names || own.slots[at].is_empty() || own.slots[at] == party }
-
 pub fn Form.touches(own: Form, party: str) -> bool {
-    if own.slots[PARTY_AT] == party { return true }
-    for step in 0..own.moves {
-        for end in [FROM_AT, TO_AT] {
-            if own.slots[of_move(step, end + NAMES_PARTY)] == party { return true }
-        }
-    }
+    for place in 0..own.slots.len() { if Slot.at(place, own.moves) is .At(.Party) | .Name(_, _, .Party) && own.slots[place] == party { return true } }
     false
 }

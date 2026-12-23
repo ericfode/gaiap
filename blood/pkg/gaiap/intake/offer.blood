@@ -6,7 +6,7 @@ const SHARED: str = "one price for several goods, shared by what each would brin
 
 pub fn Story.offers(mut own: Story) {
     for flow in pick(mut own.flows, { flow => flow.word == .Levy }) {
-        let lot = own.desk.stall(flow.unit, flow.from, NONE)
+        let lot = own.desk.stall(flow.unit, flow.from, gaiap.NONE)
         own.tax.insert(lot.name, own.taxed(lot.name) + flow.amount)
         own.flows.push(moved(flow.unit, flow.amount, flow.from, lot))
     }
@@ -16,9 +16,9 @@ pub fn Story.offers(mut own: Story) {
     for flow in pick(mut own.flows, { flow => flow.word == .Unset }) { own.unset(flow) }
 }
 
-priv fn Story.taxed(own: Story, lot: gaiap.ledger.Sym) -> i64 { own.tax.lookup(lot) ?? 0 }
+priv fn Story.taxed(own: Story, lot: gaiap.Sym) -> i64 { own.tax.lookup(lot) ?? 0 }
 
-priv fn Story.waits(own: Story, lot: Spot, unit: gaiap.ledger.Sym) -> i64 { own.has(lot.name, unit) + sum(own.flows, { one => one.enters(lot, unit) }) - sum(own.flows, { one => one.leaves(lot, unit) }) }
+priv fn Story.waits(own: Story, lot: Spot, unit: gaiap.Sym) -> i64 { own.has(lot.name, unit) + sum(own.flows, { one => one.enters(lot, unit) }) - sum(own.flows, { one => one.leaves(lot, unit) }) }
 
 pub fn part_of(amount: i64, part: i64, all: i64) -> i64 {
     if amount <= 0 || part <= 0 || all <= 0 { return 0 }
@@ -74,7 +74,7 @@ pub fn Story.trades(mut own: Story, told: Told) {
     }
 }
 
-pub fn Desk.venue(own: Desk, flows: [Flow], here: gaiap.ledger.Sym) -> gaiap.ledger.Sym {
+pub fn Desk.venue(own: Desk, flows: [Flow], here: gaiap.Sym) -> gaiap.Sym {
     for flow in flows {
         let name = own.station(flow.own().name)
         if !name.is_empty() { return own.names.find(name) ?? here }
@@ -82,7 +82,7 @@ pub fn Desk.venue(own: Desk, flows: [Flow], here: gaiap.ledger.Sym) -> gaiap.led
     here
 }
 
-priv fn Story.trade(mut own: Story, told: Told, move flows: Vec<Flow>, party: gaiap.ledger.Sym) {
+priv fn Story.trade(mut own: Story, told: Told, move flows: Vec<Flow>, party: gaiap.Sym) {
     let cr = own.desk.cr
     let gets = pick(mut flows, { flow => flow.unit != cr && flow.comes() })
     let gives = pick(mut flows, { flow => flow.unit != cr })
@@ -91,24 +91,17 @@ priv fn Story.trade(mut own: Story, told: Told, move flows: Vec<Flow>, party: ga
     if gets.is_empty() && !flows.is_empty() { gets = own.named_goods(told, flows[0].own(), false) }
     if !gets.is_empty() && !(flows.is_empty() && gives.is_empty()) {
         let goods = own.shared(gets, true)
-        let data = gaiap.wire.Row {}
-        listed(mut data, "give", own.goods(gives, false))
-        listed(mut data, "by", own.money(flows, false))
-        listed(mut data, "back", own.money(got, true))
-        data.join(goods)
-        own.put("buy", "buy", NONE, party, data)
+        let buy = gaiap.book.Buy { things: goods.offers(), give: own.goods(gives, false), by: own.money(flows, false), back: own.money(got, true) }
+        own.put(Record { slot: "buy", party, deed: .Buy(buy), aside: goods.aside })
         return
     }
     if !gives.is_empty() && !got.is_empty() {
-        let data = own.shared(gives, false)
-        data.list("by", own.money(got, true))
-        own.put("sell", "sell", NONE, party, data)
+        let goods = own.shared(gives, false)
+        own.put(Record { slot: "sell", party, deed: .Sell(gaiap.book.Sell { things: goods.offers(), by: own.money(got, true) }), aside: goods.aside })
     } else if !got.is_empty() {
         own.ask(UNNAMED, own.now.place, cr, total(got))
-        let data = gaiap.wire.Row {}
-        data.list("services", single("as", "sale"))
-        data.list("by", own.money(got, true))
-        own.put("earn", "earn", NONE, party, data)
+        let services = own.desk.served("sale")
+        own.put(Record { slot: "earn", party, deed: .Earn(gaiap.book.Earn { services, by: own.money(got, true) }) })
     } else {
         if told.did.contains("refuel") { for flow in mut flows { flow.word = .SpendFuel } }
         flows.append_move(gets)
@@ -121,11 +114,10 @@ priv fn Story.named_goods(mut own: Story, told: Told, purse: Spot, sells: bool) 
     let who = own.desk.owner(purse)
     let out: Vec<Flow> = []
     for one in told.results {
-        let item = said(one, "item_id")
-        let count = sold(one)
-        if count <= 0 || item.is_empty() { continue }
-        let unit = own.desk.intern("item:$item")
-        let hold = own.desk.spot(.Goods, "hold:${own.text(who)}")
+        let count = one.sold()
+        if count <= 0 || one.item_id.is_none() { continue }
+        let unit = own.desk.intern(one.unit())
+        let hold = own.desk.hold(who)
         let shelf = own.shelf(who)
         if sells {
             let from = if own.has(hold.name, unit) >= count { hold } else { shelf }
@@ -140,25 +132,20 @@ priv fn Story.named_goods(mut own: Story, told: Told, purse: Spot, sells: bool) 
     out
 }
 
-pub fn Story.shared(mut own: Story, flows: [Flow], into: bool) -> gaiap.wire.Row {
+pub struct Shared { priv lines: Vec<gaiap.book.Offer>, pub aside: gaiap.book.Aside }
+
+pub fn Shared.offers(own: Shared) -> gaiap.book.Offers { gaiap.book.Offers { goods: own.lines.clone() } }
+
+pub fn Shared.products(own: Shared) -> gaiap.book.Products { gaiap.book.Products { goods: [gaiap.book.Product { thing: one.thing, weight: one.weight } for one in own.lines] } }
+
+pub fn Desk.served(mut own: Desk, text: str) -> Vec<gaiap.book.Service> { [gaiap.book.Service { served: gaiap.book.Served.named(text, mut own.names) }] }
+
+pub fn Story.shared(mut own: Story, flows: [Flow], into: bool) -> Shared {
     let lumps = merged(flows, into)
-    let goods = own.lines(flows, into).0
-    let data = gaiap.wire.Row {}
-    let unit = if lumps.is_empty() { NONE } else { lumps[0].unit }
-    if !lumps.any({ one => one.unit != unit }) {
-        listed(mut data, "goods", closed(goods))
-        return data
-    }
+    let goods = own.goods(flows, into)
+    if !lumps.any({ one => one.unit != lumps[0].unit }) { return Shared { lines: [gaiap.book.Offer { thing } for thing in goods], aside: gaiap.book.Aside {} } }
     let worths: Vec<i64> = [own.market.brings(own.desk.stationed(one.spot.name).or(own.now.place), one.unit, one.amount) ?? 0 for one in lumps]
-    let known = !worths.any({ worth => worth <= 0 })
-    let lines: Vec<gaiap.wire.J> = []
-    for line in move goods {
-        let at = lines.len()
-        line.sum("weight", if known { worths[at] } else { lumps[at].amount })
-        lines.push(line.done())
-    }
-    data.list("goods", lines)
-    data.word("basis", "estimated")
-    data.word("note", SHARED)
-    data
+    let weights = if worths.any({ worth => worth <= 0 }) { [one.amount for one in lumps] } else { worths }
+    let lines = [gaiap.book.Offer { thing: goods[at], weight: .Some(weights[at]) } for at in 0..goods.len()]
+    Shared { lines, aside: gaiap.book.Aside { basis: .Some(.Estimated), note: .Some(gaiap.wire.Prose { text: SHARED.clone() }) } }
 }

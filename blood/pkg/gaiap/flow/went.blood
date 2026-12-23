@@ -1,35 +1,35 @@
 namespace gaiap.flow
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Arrow { pub unit: gaiap.ledger.Sym, pub out: bool, pub named: Named, pub job: gaiap.ledger.Sym }
+pub struct Arrow { pub unit: gaiap.ledger.Unit, pub out: bool, pub named: Named, pub job: gaiap.Sym }
 
 @derive(Copy, Eq, Ord, Hash)
-pub struct Hour { pub job: gaiap.ledger.Sym, pub ship: gaiap.ledger.Sym, pub state: gaiap.ledger.Sym }
+pub struct Hour { pub job: gaiap.Sym, pub ship: gaiap.Sym, pub state: gaiap.Sym }
 
 @derive(Copy, Eq, Hash)
-pub struct Unsaid { pub unit: gaiap.ledger.Sym, pub name: gaiap.ledger.Sym }
+pub struct Unsaid { pub unit: gaiap.ledger.Unit, pub name: gaiap.Sym }
 
 @derive(Copy, Eq, Hash)
-pub struct Reach { pub job: gaiap.ledger.Sym, pub metric: gaiap.ledger.Sym }
+pub struct Reach { pub job: gaiap.Sym, pub metric: gaiap.Sym }
 
 @derive(Copy, Eq, Hash)
-pub struct Acted { pub job: gaiap.ledger.Sym, pub actor: gaiap.ledger.Sym }
+pub struct Acted { pub job: gaiap.Sym, pub actor: gaiap.Sym }
 
 @derive(Copy, Eq, Hash)
-pub struct Spent { pub item: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym, pub job: gaiap.ledger.Sym }
+pub struct Spent { pub item: gaiap.Sym, pub place: gaiap.Sym, pub job: gaiap.Sym }
 
 pub struct Went {
     pub arrows: Map<Arrow, Sum>,
     pub opening: i64 = 0,
     pub closing: i64 = 0,
     pub hours: Map<Hour, i64>,
-    pub latest: Map<gaiap.ledger.Sym, u64>,
-    pub idle: Map<gaiap.ledger.Sym, Sum>,
+    pub latest: Map<gaiap.Sym, u64>,
+    pub idle: Map<gaiap.Sym, Sum>,
     pub aimless: Map<Unsaid, Sum>,
     pub metrics: Map<Reach, i64>,
     pub actors: Set<Acted>,
     pub used: Map<Spent, i64>,
-    pub names: Map<gaiap.ledger.Sym, Vec<gaiap.ledger.Sym>>,
+    pub names: Map<gaiap.Sym, Vec<gaiap.Sym>>,
 }
 
 pub fn went(s: Scope) -> Went {
@@ -59,13 +59,13 @@ pub fn went(s: Scope) -> Went {
     own
 }
 
-pub fn serves(s: Scope, cell: u32) -> bool { s.is(cell, "held:service") }
+pub fn serves(s: Scope, cell: u32) -> bool { s.is(cell, .HeldService) }
 
 priv fn touches(s: Scope, cell: u32) -> i64 { if s.side(cell).credits { 1 } else { 0 } }
 
-priv fn Went.point(mut own: Went, s: Scope, rank: u64, cell: u32, job: gaiap.ledger.Sym, out: bool, amount: i64) {
+priv fn Went.point(mut own: Went, s: Scope, rank: u64, cell: u32, job: gaiap.Sym, out: bool, amount: i64) {
     let side = s.side(cell)
-    let named = if side.spot != .Purse { side.named } else { Named { name: s.find(if side.element == .Liability { "debts" } else { "claims" }), what: s.find(gaiap.ledger.CHART[side.class].line) } }
+    let named = if side.spot != .Purse { side.named } else { Named { name: s.find(if side.element == .Liability { "debts" } else { "claims" }), what: s.find(side.code.line().name()) } }
     noted(mut own.arrows, Arrow { unit: side.unit, out, named, job }, rank, amount)
     if out && side.spot != .Purse && side.element != .Equity && job.is_none() { noted(mut own.aimless, Unsaid { unit: side.unit, name: named.name }, rank, amount) }
 }
@@ -106,7 +106,7 @@ priv fn Went.pay(mut own: Went, s: Scope, rank: u64, index: u64) {
 
 priv fn shelf(s: Scope, cell: u32) -> Option<Spent> {
     let side = s.side(cell)
-    if side.spot == .Goods && !serves(s, cell) { .Some(Spent { item: side.item, place: side.at.place, job: NONE }) } else { .None }
+    if side.spot == .Goods && !serves(s, cell) { .Some(Spent { item: side.item, place: side.at.place, job: gaiap.NONE }) } else { .None }
 }
 
 priv fn gone(s: Scope, cell: u32) -> bool { s.side(cell).element == .Out && !s.side(cell).end.loses() }
@@ -119,26 +119,26 @@ priv fn Went.take(mut own: Went, s: Scope, rank: u64, index: u64) {
     let came = shelf(s, to)
     if left == came { return }
     if left is .Some(at) {
-        if s.side(to).spot == .Goods || gone(s, to) { counted(mut own.used, Spent { job: s.job(entry, m), ..at }, m.amount) }
+        if s.side(to).spot == .Goods || gone(s, to) { gaiap.gather(mut own.used, Spent { job: s.job(entry, m), ..at }, m.amount) }
         return
     }
-    if came is .Some(at) { if gone(s, from) { counted(mut own.used, Spent { job: s.job(entry, m), ..at }, -m.amount) } }
+    if came is .Some(at) { if gone(s, from) { gaiap.gather(mut own.used, Spent { job: s.job(entry, m), ..at }, -m.amount) } }
 }
 
 priv fn Went.spend(mut own: Went, s: Scope, rank: u64, m: gaiap.ledger.Move) {
     let entry = s.entry(rank)
     for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
-        if s.is(cell, "time:available") { continue }
+        if s.is(cell, .TimeAvailable) { continue }
         let side = s.side(cell)
         let named = side.at.lot.or(entry.at.lot)
-        let ship = if s.works.lookup(named) is .Some(work) { work.ship } else { named }
-        let state = s.roles[side.class].word
-        let idle = s.is(cell, "time:idle")
-        let rests = idle || s.is(cell, "time:offline")
+        let ship = if s.works.lookup(named) is .Some(work) { work.run.ship } else { named }
+        let state = s.role(side.code).word
+        let idle = s.is(cell, .TimeIdle)
+        let rests = idle || s.is(cell, .TimeOffline)
         let job = s.job(entry, m)
         if amount > 0 && !rests && !ship.is_none() { own.latest.insert(ship, rank) }
         if !s.inside(rank) { continue }
-        counted(mut own.hours, Hour { job, ship, state }, amount)
+        gaiap.gather(mut own.hours, Hour { job, ship, state }, amount)
         if idle { noted(mut own.idle, job, rank, amount) }
         if !rests && job.is_none() { noted(mut own.aimless, Unsaid { unit: side.unit, name: state }, rank, amount) }
     }
@@ -155,14 +155,14 @@ priv fn Went.call(mut own: Went, s: Scope, cell: u32) {
 
 priv fn Went.think(mut own: Went, s: Scope, rank: u64, m: gaiap.ledger.Move) {
     let unit = s.side(m.to).unit
-    if s.text(unit) != "tokens" && s.text(unit) != "micro_usd" { return }
+    if unit != .Tokens && unit != .MicroUsd { return }
     for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
-        if s.is(cell, "operator:spent") { noted(mut own.arrows, Arrow { unit, out: true, named: Named { name: s.find("spent"), what: NONE }, job: s.job(s.entry(rank), m) }, rank, amount) }
+        if s.is(cell, .OperatorSpent) { noted(mut own.arrows, Arrow { unit, out: true, named: Named { name: s.find("spent"), what: gaiap.NONE }, job: s.job(s.entry(rank), m) }, rank, amount) }
     }
 }
 
 priv fn Went.reach(mut own: Went, s: Scope, rank: u64, m: gaiap.ledger.Move) {
     for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
-        if s.is(cell, "outcome:achieved") { counted(mut own.metrics, Reach { job: s.job(s.entry(rank), m), metric: s.find(gaiap.ledger.after(s.text(s.side(cell).unit))) }, amount) }
+        if s.is(cell, .OutcomeAchieved) { gaiap.gather(mut own.metrics, Reach { job: s.job(s.entry(rank), m), metric: s.side(cell).unit.about() ?? gaiap.NONE }, amount) }
     }
 }

@@ -1,9 +1,0 @@
-Package {
-    name: "gaiap_program"
-    version: "0.1.0"
-    entry: "gaiap_program.main"
-    caps: [.Fs, .Env, .Stdio]
-    deps: [
-        Dep { name: "gaiap", caps: [] },
-    ]
-}

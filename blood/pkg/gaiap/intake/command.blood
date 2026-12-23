@@ -29,11 +29,27 @@ const SHOWN: u64 = 5
 
 pub struct Asked { pub files: Vec<str> = [], pub entity: str = "", pub out: str = "", pub policy: str = "" }
 
-pub struct Made { pub events: std.bytes.Bytes, pub policy: str, pub questions: str, pub said: str }
+pub struct Made { pub events: std.bytes.Bytes, pub policy: std.bytes.Bytes, pub questions: std.bytes.Bytes, pub said: str }
 
-pub struct Import { priv story: Story, priv rows: u64 = 0, priv policy: gaiap.wire.Row = gaiap.wire.Row {} }
+pub struct Import { priv story: Story, priv rows: u64 = 0, priv policy: Option<gaiap.policy.Policy> = .None }
 
-struct Asking { worth: i64, row: gaiap.wire.J, says: str }
+@derive(gaiap.wire.Write)
+struct Asking {
+    what: gaiap.wire.Prose,
+    @gaiap.wire.Write(flat: true) measure: Uncounted,
+    times: i64,
+    worth: Option<i64>,
+    @gaiap.wire.Write(key: "sinceMs") since: i64,
+    whom: gaiap.Sym,
+    first: gaiap.Sym,
+}
+
+@derive(Copy, gaiap.wire.Write)
+struct Uncounted { place: gaiap.Sym, item: gaiap.Sym, units: Option<i64>, amount: Option<i64> }
+
+@derive(gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-ecdysis-questions/1")
+struct Questions { questions: Vec<Asking>, not_counted_yet: Vec<Uncounted> }
 
 pub fn asks(args: [str]) -> Asked fails { gaiap.Refused } {
     let asked = Asked {}
@@ -55,7 +71,7 @@ pub fn asks(args: [str]) -> Asked fails { gaiap.Refused } {
         }
         at += 2
     }
-    if asked.files.is_empty() || !gaiap.ledger.valid(asked.entity) || asked.out.is_empty() { fail gaiap.refuse("Usage: gaiap import ROWS... --entity NAME --out FOLDER. See gaiap import --help") }
+    if asked.files.is_empty() || !gaiap.is_name(asked.entity) || asked.out.is_empty() { fail gaiap.refuse("Usage: gaiap import ROWS... --entity NAME --out FOLDER. See gaiap import --help") }
     asked
 }
 
@@ -64,55 +80,32 @@ pub fn Import.new(entity: str) -> Import { Import { story: Story.new(entity) } }
 pub fn Import.read(mut own: Import, move text: str) fails { gaiap.Refused } {
     let rows = Rows.new(text)?
     own.story.file(rows)?
-    own.rows += rows.count("events") + rows.count("postings")
-    own.policy = own.story.policy(rows)?
+    own.rows += rows.count(.Events) + rows.count(.Postings)
+    own.policy = .Some(own.story.policy(rows)?)
 }
 
-pub fn Import.finish(move own: Import, given: gaiap.wire.J, out: str) -> Made fails { gaiap.Refused } {
-    let fields: Vec<(str, gaiap.wire.J)> = []
-    if own.policy.done() is .Obj(all) { fields = all.clone() }
-    if given is .Obj(theirs) {
-        fields.retain({ one => given.get(one.0).is_none() })
-        for one in theirs { fields.push(one.clone()) }
-    }
-    let policy = page(fields)
-    let read = gaiap.policy.read(policy) catch { gaiap.Refused { why } => fail gaiap.refuse("the policy: $why") }
+pub fn Import.finish(move own: Import, own_policy: Option<str>, out: str) -> Made fails { gaiap.Refused } {
+    let .Some(policy) = own.policy else { fail gaiap.refuse("There are no rows") }
+    if own_policy is .Some(text) { own.story.wishes(text)?.over(mut policy) }
+    gaiap.wire.Sound.sound(policy) catch { gaiap.Refused { why } => fail gaiap.refuse("the policy: $why") }
     let asked = own.story.asking()
-    let rows: Vec<gaiap.wire.J> = [one.row.clone() for one in asked]
-    let questions = page([("format", gaiap.wire.s("gaiap-ecdysis-questions/1")), ("questions", .Arr(rows)), ("notCountedYet", .Arr(own.story.uncounted()))])
-    let said = "${own.story.entity}: ${own.rows} rows of ecdysis became ${own.story.events} events.\n  $out/events.ndjson\n"
-    said.push("  $out/policy.json: ${read.purposes.len()} jobs, ${read.places.len()} places, ${read.quotes.len()} prices, ${read.ways.len()} ways\n")
+    let story = own.story
+    let said = "${story.entity}: ${own.rows} rows of ecdysis became ${story.events} events.\n  $out/events.ndjson\n"
+    said.push("  $out/policy.json: ${policy.purposes.len()} jobs, ${policy.places.len()} places, ${policy.quotes.len()} prices, ${policy.ways.len()} ways\n")
     said.push("  $out/questions.json: ${asked.len()} questions that the books cannot show\n")
-    for one in asked[0..std.num.min(SHOWN, asked.len())] { said.push("    ${one.says}\n") }
+    for one in asked[0..std.num.min(SHOWN, asked.len())] { said.push("    ${one.says(story.desk.names)}\n") }
     said.push("Next:\n  gaiap book $out/events.ndjson $out/policy.json > $out/journal.ndjson\n  gaiap report $out/journal.ndjson $out/policy.json\n")
-    Made { events: std.mem.replace(mut own.story.out, std.bytes.Bytes.new()), policy, questions, said }
+    let questions = page(Questions { questions: asked, not_counted_yet: story.uncounted() }, story.desk.names)?
+    Made { events: std.mem.replace(mut story.out, std.bytes.Bytes.new()), policy: page(policy, story.desk.names)?, questions, said }
 }
 
-priv fn page(fields: [(str, gaiap.wire.J)]) -> str {
+priv fn Story.wishes(mut own: Story, text: str) -> Wishes fails { gaiap.Refused } { gaiap.wire.read<Wishes>(text, mut own.desk.names) catch { gaiap.Refused { why } => fail gaiap.refuse("your own policy: $why") } }
+
+priv fn page<T: gaiap.wire.Write>(own: T, names: gaiap.Names) -> std.bytes.Bytes fails { gaiap.Refused } {
     let out = std.bytes.Bytes.new()
-    out.push_str("{\n")
-    for at in 0..fields.len() {
-        let (key, value) = fields[at]
-        out.push_str("  \"$key\": ")
-        listing(mut out, value)
-        out.push_str(if at + 1 < fields.len() { ",\n" } else { "\n" })
-    }
-    out.push_str("}\n")
-    out.to_str() ?? ""
-}
-
-priv fn listing(mut out: std.bytes.Bytes, value: gaiap.wire.J) {
-    let rows = value.list() ?? []
-    if rows.is_empty() {
-        value.write(mut out)
-        return
-    }
-    out.push_str("[\n    ")
-    for at in 0..rows.len() {
-        if at > 0 { out.push_str(",\n    ") }
-        rows[at].write(mut out)
-    }
-    out.push_str("\n  ]")
+    std.json.format_pretty_into(gaiap.wire.written(own, names).into_vec(), std.json.PrettyOptions { indent: 1 }, mut out) catch { bad => fail gaiap.refuse("Expected ${bad.expected}") }
+    out.push_byte('\n')
+    out
 }
 
 priv fn credits(amount: i64) -> str {
@@ -120,47 +113,36 @@ priv fn credits(amount: i64) -> str {
     "${amount / 100}.${rest / 10}${rest % 10} cr"
 }
 
-priv fn Story.asking(own: Story) -> Vec<Asking> {
-    let rows: Vec<Asking> = []
-    for (topic, one) in own.questions.entries_cloned() {
-        let cash = topic.unit == own.desk.cr
-        let station = own.desk.names.find(own.desk.station(topic.place)) ?? topic.place
-        let worth: Option<i64> = if cash { .Some(one.amount) } else { own.market.brings(station, topic.unit, one.amount) }
-        let row = gaiap.wire.Row {}
-        row.word("what", topic.what)
-        own.measure(mut row, topic.place, topic.unit, one.amount)
-        row.sum("times", one.count)
-        row.known("worth", worth)
-        row.sum("sinceMs", one.since)
-        row.add("whom", own.named_or_null(one.who))
-        row.add("first", own.named_or_null(one.id))
-        let goods = if cash { "" } else { ", ${one.amount} ${own.bare(topic.unit)}" }
-        let whom = if one.who.is_none() { "" } else { ", ask ${own.text(one.who)}" }
-        let times = if one.count == 1 { "once" } else { "${one.count} times" }
-        let value = if worth is .Some(worth) { credits(worth) } else { "worth unknown" }
-        rows.push(Asking { worth: worth ?? -1, row: row.done(), says: "$value: ${topic.what} (${own.text(topic.place)}$goods, $times$whom)" })
-    }
-    rows.sort_by_key({ row => -row.worth })
+priv fn Story.asking(mut own: Story) -> Vec<Asking> {
+    let rows = [own.asked_once(topic, one) for (topic, one) in own.questions.entries_cloned()]
+    rows.sort_by_key({ row => -(row.worth ?? -1) })
     rows
 }
 
-priv fn Story.uncounted(own: Story) -> Vec<gaiap.wire.J> {
-    let rows: Vec<gaiap.wire.J> = []
-    for (stock, amount) in own.ahead.entries_cloned() {
-        if amount == 0 { continue }
-        let row = gaiap.wire.Row {}
-        own.measure(mut row, stock.name, stock.unit, amount)
-        rows.push(row.done())
+priv fn Story.asked_once(mut own: Story, topic: Topic, one: Question) -> Asking {
+    let station = own.desk.names.find(own.desk.station(topic.place)) ?? topic.place
+    Asking {
+        what: gaiap.wire.Prose { text: topic.what.clone() },
+        measure: own.measured(topic.place, topic.unit, one.amount),
+        times: one.count,
+        worth: if topic.unit == own.desk.cr { .Some(one.amount) } else { own.market.brings(station, topic.unit, one.amount) },
+        since: one.since,
+        whom: one.who,
+        first: one.id,
     }
-    rows
 }
 
-priv fn Story.measure(own: Story, mut row: gaiap.wire.Row, place: gaiap.ledger.Sym, unit: gaiap.ledger.Sym, amount: i64) {
-    let cash = unit == own.desk.cr
-    row.add("place", own.named_or_null(place))
-    row.add("item", if cash { .Null } else { .Str(own.bare(unit)) })
-    row.known("units", if cash { .None } else { .Some(amount) })
-    row.known("amount", if cash { .Some(amount) } else { .None })
+priv fn Story.uncounted(mut own: Story) -> Vec<Uncounted> { [own.measured(stock.name, stock.unit, amount) for (stock, amount) in own.ahead.entries_cloned() if amount != 0] }
+
+priv fn Story.measured(mut own: Story, place: gaiap.Sym, unit: gaiap.Sym, amount: i64) -> Uncounted {
+    if unit == own.desk.cr { return Uncounted { place, item: gaiap.NONE, units: .None, amount: .Some(amount) } }
+    Uncounted { place, item: own.desk.bare(unit), units: .Some(amount), amount: .None }
 }
 
-priv fn Story.named_or_null(own: Story, name: gaiap.ledger.Sym) -> gaiap.wire.J { if name.is_none() { .Null } else { gaiap.wire.s(own.text(name)) } }
+priv fn Asking.says(own: Asking, names: gaiap.Names) -> str {
+    let goods = if own.measure.units is .Some(units) { ", $units ${names.text(own.measure.item)}" } else { "" }
+    let whom = if own.whom.is_none() { "" } else { ", ask ${names.text(own.whom)}" }
+    let times = if own.times == 1 { "once" } else { "${own.times} times" }
+    let value = if own.worth is .Some(worth) { credits(worth) } else { "worth unknown" }
+    "$value: ${own.what.text} (${names.text(own.measure.place)}$goods, $times$whom)"
+}

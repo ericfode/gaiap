@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import '../engine.js'
 
 const { gaiap } = globalThis.G
-const cases = JSON.parse(readFileSync(new URL('../../../examples/cases.json', import.meta.url)))
+const cases = JSON.parse(readFileSync(new URL('cases.json', import.meta.url)))
 for (const { id, input, expected } of cases) assert.deepEqual(gaiap.answer(input), expected, id)
 
 const start = gaiap.run(gaiap.books(), [{ capital: { amount: 20000 } }, { buy: { units: 10, landed: 10000 } }])

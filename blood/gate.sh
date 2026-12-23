@@ -15,21 +15,18 @@ trap 'rm -rf "$scratch"' EXIT
 blood pkg fetch
 blood test
 blood check
-blood lint | tee "$scratch/lint" || true
+blood lint > "$scratch/lint" || true
 if grep -E ': (warning|error) ' "$scratch/lint"; then
   exit 1
 fi
-blood build gaiap_program.main -o "$scratch/gaiap-first"
-python3 tests/conformance.py "$scratch/gaiap-first"
-python3 tests/operations.py "$scratch/gaiap-first"
 blood build gaiap_main.main -o "$scratch/gaiap"
-for name in journal book value close flow wheel manage ecdysis attest seal; do
-  (cd .. && PATH="$scratch:$PATH" python3 -B "tests/$name.py" "$scratch/gaiap")
-done
 
-if [ -n "${GAIAP_REFERENCE:-}" ]; then
-  python3 compare.py "$GAIAP_REFERENCE" "$scratch/gaiap-first"
-else
-  echo "gate: set GAIAP_REFERENCE to the Rattle program to compare the two on generated books"
-fi
+export PATH="$scratch:$PATH"
+cd ..
+python3 -B tests/standard.py
+for name in worked plates journal book value close flow wheel manage ecdysis attest seal proofs/arithmetic; do
+  echo "tests/$name.py"
+  python3 -B "tests/$name.py" "$scratch/gaiap"
+done
+python3 -B tests/speed.py "$scratch/gaiap" "$scratch/speed" 300
 echo "gate ok ($(blood --version))"

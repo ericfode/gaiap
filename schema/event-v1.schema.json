@@ -158,7 +158,13 @@
    "properties": {"as": {"$ref": "#/$defs/name"}, "amount": {"$ref": "#/$defs/positive"}, "weight": {"$ref": "#/$defs/natural"}},
    "unevaluatedProperties": false
   },
-  "till": {"type": "object", "additionalProperties": false, "properties": {"place": {"$ref": "#/$defs/maybe"}, "lot": {"$ref": "#/$defs/maybe"}, "amount": {"$ref": "#/$defs/positive"}}},
+  "till": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["amount"],
+   "properties": {"place": {"$ref": "#/$defs/maybe"}, "lot": {"$ref": "#/$defs/maybe"}, "amount": {"$ref": "#/$defs/positive"}}
+  },
+  "restTill": {"type": "object", "additionalProperties": false, "properties": {"place": {"$ref": "#/$defs/maybe"}, "lot": {"$ref": "#/$defs/maybe"}, "amount": {"$ref": "#/$defs/positive"}}},
   "seenTill": {
    "type": "object",
    "additionalProperties": false,
@@ -368,7 +374,7 @@
   },
   "closeData": {
    "$ref": "#/$defs/told",
-   "properties": {"to": {"$ref": "#/$defs/hold"}, "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/till"}}, "into": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}}},
+   "properties": {"to": {"$ref": "#/$defs/hold"}, "cash": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/restTill"}}, "into": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/cost"}}},
    "unevaluatedProperties": false
   },
   "impairData": {

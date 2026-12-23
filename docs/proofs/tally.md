@@ -2,7 +2,7 @@
 
 [Standard](../../STANDARD.md) · [Formats](../formats.md) · [What every proof rests on](../../MODEL.md#trusted-base)
 
-These functions divide, close and group amounts. Nothing is created or lost in them. Each promise on this page is proven for every input that the types allow, not for a sample.
+These functions divide, close and group amounts. Nothing is created or lost in them. Each promise on this page is proven for every input that the types allow, not for a sample. The program has [its own copy in Blood](../../blood/pkg/gaiap/tally/tally.blood), and tests hold it to the same numbers.
 
 | Question | Answer | Details |
 |---|---|---|
@@ -188,7 +188,8 @@ A move is written as its amount, the cell it leaves and the cell it enters. In `
 | Open point | What covers it |
 |---|---|
 | A program passes the right amounts, weights, order, cells, times and lines | Tests of that program |
-| Every program calls these functions when it divides an amount | `grep -rlE "(tally\|posting)::" crates` lists the files that use them |
+| The program in Blood calculates as these functions do | [The same questions](../../tests/proofs/arithmetic.py) to both, random and extreme |
+| The program calls its own copy of them when it divides an amount | `grep -rl "gaiap.tally." blood/pkg/gaiap` lists the files that do |
 | Files are read and written correctly | Tests |
 | There is enough memory. A program that runs out stops without an answer. | Nothing |
 | The compiler, the proof checker and the machine are right | [Trusted base](../../MODEL.md#trusted-base) |
@@ -200,6 +201,6 @@ A move is written as its amount, the cell it leaves and the cell it enters. In `
 | Command | Shows |
 |---|---|
 | `toolchain/tc prove tally` | Every proof on this page holds |
-| `toolchain/tc build` | The program links |
-| `toolchain/tc check --only tally` | The compiled functions agree with Python's integers on worked, random and extreme numbers. Every number and every proof name on this page is right. |
-| `toolchain/tc check --only tally --with --planted tc` | Each mistake planted in the code still compiles, and a proof refuses it |
+| `toolchain/tc build` | The proven program links |
+| `toolchain/tc check --only arithmetic` | The compiled functions agree with Python's integers on worked, random and extreme numbers. Every number and every proof name on this page is right. |
+| `toolchain/tc check --only arithmetic --with --planted tc` | Each mistake planted in the code still compiles, and a proof refuses it |

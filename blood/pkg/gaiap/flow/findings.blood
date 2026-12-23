@@ -1,37 +1,59 @@
 namespace gaiap.flow
 
-pub struct Finding {
-    pub kind: str,
-    pub what: str = "",
-    pub job: gaiap.ledger.Sym = gaiap.ledger.NONE,
-    pub item: gaiap.ledger.Sym = gaiap.ledger.NONE,
-    pub place: gaiap.ledger.Sym = gaiap.ledger.NONE,
-    pub party: gaiap.ledger.Sym = gaiap.ledger.NONE,
-    pub lots: Seen = Seen {},
-    pub unit: str = "cr",
-    pub amount: Option<i64>,
-    pub since: Option<u64>,
-    pub seen: Seen,
+@derive(Copy, Eq, Ord, std.Enum, gaiap.wire.Write)
+pub enum Cause {
+    @std.Name(text: "better-bid") BetterBid,
+    @std.Name(text: "cheaper-source") CheaperSource,
+    @std.Name(text: "idle-ship") IdleShip,
+    @std.Name(text: "idle-time") IdleTime,
+    @std.Name(text: "losing-route") LosingRoute,
+    Loss,
+    @std.Name(text: "no-purpose") NoPurpose,
+    @std.Name(text: "old-claim") OldClaim,
+    @std.Name(text: "over-budget") OverBudget,
+    @std.Name(text: "still-credits") StillCredits,
+    @std.Name(text: "still-stock") StillStock,
+    Unexplained,
+    @std.Name(text: "unfinished-job") UnfinishedJob,
+    @std.Name(text: "unpriced-input") UnpricedInput,
+    Unresolved,
 }
 
-pub fn asks_for(kind: str) -> str {
-    match kind {
-        "better-bid" => "Why was it not sold to this bid?",
-        "cheaper-source" => "What does it give to bring or make it here, when it is sold here for less?",
-        "idle-ship" => "Which job needs it, or what would it bring if you sold it?",
-        "idle-time" => "What were these pilots waiting for?",
-        "losing-route" => "Is it the price, the load or the way that makes this route lose?",
-        "loss" => "What happened, and can any of it still be recovered?",
-        "no-purpose" => "What was this for?",
-        "old-claim" => "Why has this not come in yet, and who asks for it?",
-        "over-budget" => "Who agreed to go past the ceiling?",
-        "still-credits" => "Would these credits do more elsewhere?",
-        "still-stock" => "Who is this for, and by when?",
-        "unexplained" => "Which receipt or count explains this?",
-        "unfinished-job" => "What does it still need before it can finish?",
-        "unpriced-input" => "What had these cost?",
-        "unresolved" => "Did this happen? Which record or count would show it?",
-        _ => "",
+@derive(gaiap.wire.Write)
+pub struct Lots { pub count: u64, pub names: Vec<gaiap.Sym> }
+
+@derive(gaiap.wire.Write)
+pub struct Finding {
+    pub kind: Cause,
+    pub what: Option<str> = .None,
+    pub job: gaiap.Sym = gaiap.NONE,
+    pub item: gaiap.Sym = gaiap.NONE,
+    pub place: gaiap.Sym = gaiap.NONE,
+    pub party: gaiap.Sym = gaiap.NONE,
+    pub unit: gaiap.ledger.Unit = .Credits,
+    pub amount: Option<i64>,
+    @gaiap.wire.Write(key: "sinceMs") pub since: Option<u64>,
+    pub lots: Option<Lots> = .None,
+    @gaiap.wire.Write(flat: true) pub seen: Seen,
+}
+
+pub fn Cause.asks(own: Cause) -> str {
+    match own {
+        .BetterBid => "Why was it not sold to this bid?",
+        .CheaperSource => "What does it give to bring or make it here, when it is sold here for less?",
+        .IdleShip => "Which job needs it, or what would it bring if you sold it?",
+        .IdleTime => "What were these pilots waiting for?",
+        .LosingRoute => "Is it the price, the load or the way that makes this route lose?",
+        .Loss => "What happened, and can any of it still be recovered?",
+        .NoPurpose => "What was this for?",
+        .OldClaim => "Why has this not come in yet, and who asks for it?",
+        .OverBudget => "Who agreed to go past the ceiling?",
+        .StillCredits => "Would these credits do more elsewhere?",
+        .StillStock => "Who is this for, and by when?",
+        .Unexplained => "Which receipt or count explains this?",
+        .UnfinishedJob => "What does it still need before it can finish?",
+        .UnpricedInput => "What had these cost?",
+        .Unresolved => "Did this happen? Which record or count would show it?",
     }
 }
 
@@ -41,25 +63,28 @@ const QUARTER: i64 = 4
 struct Finder { now: u64, rest: u64, out: Vec<Finding> = [] }
 
 @derive(Copy, Eq, Ord)
-struct GapAt { place: gaiap.ledger.Sym, item: gaiap.ledger.Sym, missing: bool }
+struct GapAt { place: gaiap.Sym, item: gaiap.Sym, missing: bool }
 
 @derive(Copy, Eq, Ord)
-struct Where { job: gaiap.ledger.Sym, item: gaiap.ledger.Sym, place: gaiap.ledger.Sym }
+struct Where { job: gaiap.Sym, item: gaiap.Sym, place: gaiap.Sym }
+
+@derive(Eq, Ord)
+struct Order { other: bool, size: i64, kind: Cause, at: Where, lots: Vec<gaiap.Sym>, party: gaiap.Sym, what: str }
 
 @derive(Copy)
 struct Unknown { hole: Hole, part: Amounts }
 
 @derive(Copy, Eq, Ord)
-struct ShipRest { kind: gaiap.ledger.Sym, place: gaiap.ledger.Sym, job: gaiap.ledger.Sym }
+struct ShipRest { kind: gaiap.Sym, place: gaiap.Sym, job: gaiap.Sym }
 
 @derive(Copy, Eq, Ord, Hash)
-struct Late { kind: gaiap.ledger.Sym, job: gaiap.ledger.Sym }
+struct Late { kind: gaiap.Sym, job: gaiap.Sym }
 
 @derive(Copy)
 struct Done { count: u64 = 0, longest: u64 = 0 }
 
 @derive(Eq, Ord)
-struct Route { job: gaiap.ledger.Sym, way: Vec<gaiap.ledger.Sym> }
+struct Route { job: gaiap.Sym, way: Vec<gaiap.Sym> }
 
 struct Trip { received: i64 = 0, loss: i64 = 0, since: u64 = 0xffff_ffff_ffff_ffff, entries: Vec<Sized> = [], lots: Vec<Sized> = [] }
 
@@ -77,33 +102,34 @@ fn findings(f: Facts, table: Table) -> Vec<Finding> fails { gaiap.Refused } {
     own.aimless(f)
     own.budgets(f)
     own.prices(f)?
-    own.out.sort_by({ a, b => order(a, b) })
+    own.out.sort_by_key({ one => one.order() })
     own.out
 }
 
-priv fn order(a: Finding, b: Finding) -> std.Ordering {
-    let by = (a.unit != "cr").cmp(b.unit != "cr")
-    if by != .Equal { return by }
-    let by = weight(a.amount).cmp(weight(b.amount))
-    if by != .Equal { return by }
-    let by = a.kind.cmp(b.kind)
-    if by != .Equal { return by }
-    let by = Where { job: a.job, item: a.item, place: a.place }.cmp(Where { job: b.job, item: b.item, place: b.place })
-    if by != .Equal { return by }
-    let by = a.lots.entries.cmp(b.lots.entries)
-    if by != .Equal { return by }
-    let by = a.party.cmp(b.party)
-    if by != .Equal { return by }
-    a.what.cmp(b.what)
+priv fn Finding.order(own: Finding) -> Order {
+    Order {
+        other: own.unit != .Credits,
+        size: weight(own.amount),
+        kind: own.kind,
+        at: Where { job: own.job, item: own.item, place: own.place },
+        lots: own.named(),
+        party: own.party,
+        what: (own.what ?? "").clone(),
+    }
 }
 
-priv fn weight(amount: Option<i64>) -> i64 { if amount is .Some(amount) { -amount } else { 0x7fff_ffff_ffff_ffff } }
+priv fn Finding.named(own: Finding) -> Vec<gaiap.Sym> { if own.lots is .Some(lots) { lots.names.clone() } else { [] } }
 
-priv fn told(f: Facts, kind: str, sum: Sum) -> Finding { Finding { kind: kind.clone(), amount: .Some(sum.amount), since: .Some(f.s.time(sum.refs.first())), seen: sum.refs.seen(f.s) } }
+priv fn weight(amount: Option<i64>) -> i64 { if amount is .Some(amount) { -amount } else { std.i64.MAX } }
+
+priv fn Scope.known(own: Scope, name: gaiap.Sym) -> Option<str> { if name.is_none() { .None } else { .Some(own.text(name).to_owned()) } }
+
+priv fn shown(move seen: Seen) -> Option<Lots> { if seen.count == 0 { .None } else { .Some(Lots { count: seen.count, names: seen.entries }) } }
+
+priv fn told(f: Facts, kind: Cause, sum: Sum) -> Finding { Finding { kind, amount: .Some(sum.amount), since: .Some(f.s.time(sum.refs.first())), seen: sum.refs.seen(f.s) } }
 
 priv fn Finder.gaps(mut own: Finder, f: Facts) {
-    let holes: Vec<Unknown> = []
-    for (hole, load) in f.labels.holes.entries() { if load.part.cost > 0 || load.part.units > 0 { holes.push(Unknown { hole, part: load.part }) } }
+    let holes: Vec<Unknown> = [Unknown { hole, part: load.part } for (hole, load) in f.labels.holes.entries() if load.part.cost > 0 || load.part.units > 0]
     holes.sort_by_key({ one => one.hole })
     let gaps: std.BTreeMap<GapAt, Vec<Unknown>> = std.BTreeMap.new()
     for one in holes {
@@ -114,25 +140,25 @@ priv fn Finder.gaps(mut own: Finder, f: Facts) {
     }
     while gaps.pop_first() is .Some((key, rows)) {
         let priced = rows.any({ one => one.part.cost > 0 })
-        let jobs: Map<gaiap.ledger.Sym, i64> = Map.new()
+        let jobs: Map<gaiap.Sym, i64> = Map.new()
         let entries: Vec<Sized> = []
         let lots: Vec<Sized> = []
         let all: i64 = 0
         for one in rows {
             let size = std.num.max(if priced { one.part.cost } else { one.part.units }, 0)
             all += size
-            counted(mut jobs, one.hole.job, size)
+            gaiap.gather(mut jobs, one.hole.job, size)
             entries.push(Sized { name: f.s.id(one.hole.at), size })
             if !one.hole.lot.is_none() { lots.push(Sized { name: one.hole.lot, size }) }
         }
         own.out.push(Finding {
-            kind: "unexplained",
-            what: if key.missing { "missing" } else { "found" },
+            kind: .Unexplained,
+            what: .Some(if key.missing { "missing" } else { "found" }),
             job: most(jobs),
             item: key.item,
             place: key.place,
-            lots: seen(lots),
-            unit: if priced { "cr" } else { "item:${f.s.text(key.item)}" },
+            lots: shown(seen(lots)),
+            unit: if priced { .Credits } else { .Item(key.item) },
             amount: .Some(all),
             since: .Some(f.s.time(rows[0].hole.at)),
             seen: seen(entries),
@@ -143,23 +169,21 @@ priv fn Finder.gaps(mut own: Finder, f: Facts) {
 priv fn Finder.books(mut own: Finder, f: Facts) {
     for (line, sum) in f.labels.books.entries() {
         if sum.amount <= 0 { continue }
-        let role = f.s.roles[line.class]
-        let unit = f.s.text(line.unit)
+        let role = f.s.role(line.code)
         let name = f.s.text(role.line)
-        if unit == "cr" && (role.end == .Lost || role.end == .Wasted) {
-            own.out.push(Finding { job: line.job, what: if line.what.is_none() { name.to_owned() } else { "$name: ${f.s.text(line.what)}" }, ..told(f, "loss", sum) })
-        } else if unit.starts_with("unpriced:") && role.element == .Out && (role.end == .Sold || role.end == .Used || role.end == .MadeInto) {
-            let item = f.s.find(gaiap.ledger.after(unit))
-            own.out.push(Finding { unit: "item:${f.s.text(item)}", job: line.job, item, what: name.to_owned(), ..told(f, "unpriced-input", sum) })
+        if line.unit == .Credits && (role.end == .Lost || role.end == .Wasted) {
+            own.out.push(Finding { job: line.job, what: .Some(if line.what.is_none() { name.to_owned() } else { "$name: ${f.s.text(line.what)}" }), ..told(f, .Loss, sum) })
+        } else if line.unit is .Unpriced(item) && role.element == .Out && (role.end == .Sold || role.end == .Used || role.end == .MadeInto) {
+            own.out.push(Finding { unit: .Item(item), job: line.job, item, what: .Some(name.to_owned()), ..told(f, .UnpricedInput, sum) })
         }
     }
 }
 
 priv fn Finder.ships(mut own: Finder, f: Facts, table: Table) {
-    let busy: Set<gaiap.ledger.Sym> = Set.new()
-    for work in f.s.works.values() { let _ = busy.insert(work.ship) }
+    let busy: Set<gaiap.Sym> = Set.new()
+    for work in f.s.works.values() { let _ = busy.insert(work.run.ship) }
     for ship in f.went.latest.keys() { let _ = busy.insert(ship) }
-    let kinds: Set<gaiap.ledger.Sym> = Set.new()
+    let kinds: Set<gaiap.Sym> = Set.new()
     for (lot, kind) in f.kinds().entries() { if busy.contains(lot) { let _ = kinds.insert(kind) } }
     let rests: std.BTreeMap<ShipRest, Vec<Asset>> = std.BTreeMap.new()
     for ship in table.assets {
@@ -179,20 +203,20 @@ priv fn Finder.ships(mut own: Finder, f: Facts, table: Table) {
         }
         let last: Vec<Sized> = [Sized { name: ship.last, size: ship.cost } for ship in ships]
         let ids: Vec<Sized> = [Sized { name: ship.id, size: ship.cost } for ship in ships]
-        own.out.push(Finding { kind: "idle-ship", what: f.s.text(key.kind).to_owned(), place: key.place, job: key.job, lots: seen(ids), amount: .Some(all), since: .Some(since), seen: seen(last) })
+        own.out.push(Finding { kind: .IdleShip, what: f.s.known(key.kind), place: key.place, job: key.job, lots: shown(seen(ids)), amount: .Some(all), since: .Some(since), seen: seen(last) })
     }
 }
 
 priv fn Finder.waiting(mut own: Finder, f: Facts) {
-    let whole: Map<gaiap.ledger.Sym, i64> = Map.new()
+    let whole: Map<gaiap.Sym, i64> = Map.new()
     for (hour, ms) in f.went.hours.entries() {
         if f.s.text(hour.state) == "offline" { continue }
-        counted(mut whole, hour.job, ms)
-        if !hour.job.is_none() { counted(mut whole, NONE, ms) }
+        gaiap.gather(mut whole, hour.job, ms)
+        if !hour.job.is_none() { gaiap.gather(mut whole, gaiap.NONE, ms) }
     }
     for (job, sum) in f.went.idle.entries() {
         if sum.amount <= 0 || sum.amount * QUARTER < (whole.lookup(job) ?? 0) { continue }
-        own.out.push(Finding { unit: "ms", job, ..told(f, "idle-time", sum) })
+        own.out.push(Finding { unit: .Ms, job, ..told(f, .IdleTime, sum) })
     }
 }
 
@@ -200,7 +224,7 @@ priv fn Finder.shelves(mut own: Finder, f: Facts, table: Table) {
     let open = open_contracts(f.s)
     for row in table.stock {
         if !row.lot.is_none() {
-            if open.lookup(Contract { lot: row.lot, party: NONE }) is .Some(open) { if open.live() && (open.works || open.doubt()) { continue } }
+            if open.lookup(Contract { lot: row.lot, party: gaiap.NONE }) is .Some(open) { if open.live() && (open.works || open.doubt()) { continue } }
         }
         if own.now - row.since < own.rest { continue }
         let keep: i64 = 0
@@ -211,12 +235,12 @@ priv fn Finder.shelves(mut own: Finder, f: Facts, table: Table) {
         if spare <= 0 { continue }
         let cost = part_of_whole(row.cost ?? 0, spare, row.units)
         own.out.push(Finding {
-            kind: "still-stock",
-            unit: if cost > 0 { "cr" } else { "item:${f.s.text(row.item)}" },
+            kind: .StillStock,
+            unit: if cost > 0 { .Credits } else { .Item(row.item) },
             item: row.item,
             place: row.place,
             job: row.job,
-            lots: one(row.lot),
+            lots: shown(one(row.lot)),
             amount: .Some(if cost > 0 { cost } else { spare }),
             since: .Some(row.since),
             seen: one(row.last),
@@ -225,26 +249,26 @@ priv fn Finder.shelves(mut own: Finder, f: Facts, table: Table) {
 }
 
 priv fn Finder.contracts(mut own: Finder, f: Facts, table: Table) {
-    let held: Map<gaiap.ledger.Sym, i64> = Map.new()
-    for stock in table.stock { if !stock.lot.is_none() { counted(mut held, stock.lot, stock.cost ?? 0) } }
+    let held: Map<gaiap.Sym, i64> = Map.new()
+    for stock in table.stock { if !stock.lot.is_none() { gaiap.gather(mut held, stock.lot, stock.cost ?? 0) } }
     for (key, row) in open_contracts(f.s).entries() {
         let claim = if row.owed > 0 { row.owed } else { row.noted }
         let late = if row.due > 0 { row.due.to_u64() <= own.now } else { own.now - row.since >= f.s.p.limits.idle }
         let doubt = row.doubt()
         let goods = held.lookup(key.lot) ?? 0
-        if doubt { own.wait(f, "unresolved", key, row, row.aside + goods, row.since) }
-        if !doubt && row.aside > 0 && !row.works && own.now - row.moved >= own.rest { own.wait(f, "still-credits", key, row, row.aside, row.moved) }
-        if claim > 0 && late { own.wait(f, "old-claim", key, row, claim, row.since) }
+        if doubt { own.wait(f, .Unresolved, key, row, row.aside + goods, row.since) }
+        if !doubt && row.aside > 0 && !row.works && own.now - row.moved >= own.rest { own.wait(f, .StillCredits, key, row, row.aside, row.moved) }
+        if claim > 0 && late { own.wait(f, .OldClaim, key, row, claim, row.since) }
     }
 }
 
-priv fn Finder.wait(mut own: Finder, f: Facts, kind: str, key: Contract, row: Open, amount: i64, since: u64) {
+priv fn Finder.wait(mut own: Finder, f: Facts, kind: Cause, key: Contract, row: Open, amount: i64, since: u64) {
     own.out.push(Finding {
-        kind: kind.clone(),
-        what: f.s.text(row.kind).to_owned(),
+        kind,
+        what: f.s.known(row.kind),
         job: row.job,
         party: row.party,
-        lots: one(key.lot),
+        lots: shown(one(key.lot)),
         amount: if amount > 0 { .Some(amount) } else { .None },
         since: .Some(since),
         seen: row.refs.seen(f.s),
@@ -255,42 +279,41 @@ priv fn Finder.trips(mut own: Finder, f: Facts, table: Table) {
     let idle = f.s.p.limits.idle
     let done: Map<Late, Done> = Map.new()
     for work in f.s.works.values() {
-        let .Some(ended) = work.ended else { continue }
-        let key = Late { kind: work.kind, job: work.job }
+        let .Some(ended) = work.run.ended else { continue }
+        let key = Late { kind: work.run.kind, job: work.run.job }
         let row = done.lookup(key) ?? Done {}
-        done.insert(key, Done { count: row.count + 1, longest: std.num.max(row.longest, ended - work.begun) })
+        done.insert(key, Done { count: row.count + 1, longest: std.num.max(row.longest, ended - work.run.begun) })
     }
     let late: std.BTreeMap<Late, Trip> = std.BTreeMap.new()
     for lot in table.lots {
-        if lot.work.ended.is_some() { continue }
-        let key = Late { kind: lot.work.kind, job: lot.work.job }
+        if lot.run.ended.is_some() { continue }
+        let key = Late { kind: lot.run.kind, job: lot.run.job }
         let before = done.lookup(key) ?? Done {}
-        let age = own.now - lot.work.begun
+        let age = own.now - lot.run.begun
         if age < idle && (before.count < FEW || age / 2 <= before.longest) { continue }
         let row = late.remove(key) ?? Trip { since: 0 }
         row.loss += lot.holds
-        row.since = std.num.max(row.since, lot.work.begun)
-        row.entries.push(Sized { name: f.s.id(lot.work.first), size: lot.holds })
+        row.since = std.num.max(row.since, lot.run.begun)
+        row.entries.push(Sized { name: f.s.begins(lot.id), size: lot.holds })
         row.lots.push(Sized { name: lot.id, size: lot.holds })
         late.insert(key, row)
     }
     while late.pop_first() is .Some((key, row)) {
-        own.out.push(Finding { kind: "unfinished-job", what: f.s.text(key.kind).to_owned(), job: key.job, lots: seen(row.lots), amount: .Some(row.loss), since: .Some(row.since), seen: seen(row.entries) })
+        own.out.push(Finding { kind: .UnfinishedJob, what: f.s.known(key.kind), job: key.job, lots: shown(seen(row.lots)), amount: .Some(row.loss), since: .Some(row.since), seen: seen(row.entries) })
     }
 }
 
 priv fn Finder.routes(mut own: Finder, f: Facts, table: Table) {
     let ways: std.BTreeMap<Route, Trip> = std.BTreeMap.new()
     for lot in table.lots {
-        if lot.work.ended.is_none() || lot.route.len() < 2 { continue }
-        let key = Route { job: lot.work.job, way: lot.route.clone() }
+        if lot.run.ended.is_none() || lot.route.len() < 2 { continue }
+        let key = Route { job: lot.run.job, way: lot.route.clone() }
         let row = ways.remove(key) ?? Trip {}
-        let loss = -lot.result - total(lot.lost)
-        row.received += total(lot.received)
-        for gave in lot.gave { row.received += gave.received }
+        let loss = -lot.result - lot.lost_all()
+        row.received += lot.received_all()
         row.loss += loss
-        row.since = std.num.min(row.since, lot.work.begun)
-        row.entries.push(Sized { name: f.s.id(lot.work.first), size: loss })
+        row.since = std.num.min(row.since, lot.run.begun)
+        row.entries.push(Sized { name: f.s.begins(lot.id), size: loss })
         row.lots.push(Sized { name: lot.id, size: loss })
         ways.insert(key, row)
     }
@@ -301,12 +324,12 @@ priv fn Finder.routes(mut own: Finder, f: Facts, table: Table) {
             if at > 0 { what.push(" > ") }
             what.push(f.s.text(key.way[at]))
         }
-        own.out.push(Finding { kind: "losing-route", what, job: key.job, lots: seen(row.lots), amount: .Some(row.loss), since: .Some(row.since), seen: seen(row.entries) })
+        own.out.push(Finding { kind: .LosingRoute, what: .Some(what), job: key.job, lots: shown(seen(row.lots)), amount: .Some(row.loss), since: .Some(row.since), seen: seen(row.entries) })
     }
 }
 
 priv fn Finder.aimless(mut own: Finder, f: Facts) {
     for (key, sum) in f.went.aimless.entries() {
-        if sum.amount > 0 { own.out.push(Finding { unit: f.s.text(key.unit).to_owned(), what: f.s.text(key.name).to_owned(), ..told(f, "no-purpose", sum) }) }
+        if sum.amount > 0 { own.out.push(Finding { unit: key.unit, what: f.s.known(key.name), ..told(f, .NoPurpose, sum) }) }
     }
 }

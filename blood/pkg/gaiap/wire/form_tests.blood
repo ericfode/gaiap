@@ -1,0 +1,45 @@
+namespace gaiap.wire
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Write, gaiap.wire.Read)
+enum Colour { Red, @std.Name(text: "dark-blue") DarkBlue }
+
+@derive(Copy, Eq, gaiap.wire.Write, gaiap.wire.Read)
+struct Spot { place: Option<gaiap.Sym>, @gaiap.wire.Write(omit: true) lot: Option<gaiap.Sym> }
+
+@derive(Eq, gaiap.wire.Write, gaiap.wire.Read)
+@gaiap.wire.Write(format: "box/1", checked: true)
+struct Box {
+    id: str,
+    @gaiap.wire.Write(flat: true) spot: Spot,
+    colour: Colour,
+    @gaiap.wire.Write(key: "bornMs") born: Option<u64>,
+    in_use: bool,
+    @gaiap.wire.Write(omit: true) left: i64 = 7,
+    @gaiap.wire.Write(omit: true) boxes: Vec<Box>,
+}
+
+impl Sound for Box { fn sound(own: Box) fails { gaiap.Refused } { gaiap.require(own.left < 100, "It holds less than 100")? } }
+
+const FULL: str = "{\"format\":\"box/1\",\"id\":\"b-1\",\"place\":\"Aurora\",\"lot\":\"l-1\",\"colour\":\"dark-blue\",\"bornMs\":null,\"inUse\":true,\"left\":\"9\",\"boxes\":[{\"format\":\"box/1\",\"id\":\"b-2\",\"place\":null,\"colour\":\"red\",\"bornMs\":\"5\",\"inUse\":false,\"left\":\"7\"}]}"
+
+fn answer(text: str) -> str {
+    let names = gaiap.Names.new()
+    let box = read<Box>(text, mut names) catch { gaiap.Refused { why } => return why }
+    written(box, names).to_str() ?? ""
+}
+
+test "a struct reads back what it wrote" { assert answer(FULL) == FULL }
+
+test "a field that may be left out takes its default" { assert answer(FULL.replace(",\"left\":\"7\"", "")) == FULL }
+
+test "a refusal says where and why" {
+    assert answer(FULL.replace("\"red\"", "\"green\"")) == "boxes 1 b-2: colour: green is not one of red, dark-blue"
+    assert answer(FULL.replace("\"bornMs\":\"5\",", "")) == "boxes 1 b-2: Missing field bornMs"
+    assert answer(FULL.replace("\"5\"", "\"05\"")) == "boxes 1 b-2: bornMs: Noncanonical decimal string"
+    assert answer(FULL.replace("\"left\":\"7\"", "\"left\":\"700\"")) == "boxes 1 b-2: It holds less than 100"
+    assert answer(FULL.replace("\"left\":\"9\"", "\"right\":\"9\"")) == "Unexpected field right"
+    assert answer(FULL.replace("\"left\":\"9\"", "\"id\":\"9\"")) == "id stands twice"
+    assert answer(FULL.replace("Aurora", "Aurora B")) == "place: Invalid public identifier"
+    assert answer(FULL.replace("box/1\",\"id\":\"b-1", "box/2\",\"id\":\"b-1")) == "format: box/1 belongs here, not box/2"
+    assert answer("[1") == "This is no JSON: expected `,` or `]` at byte 2"
+}

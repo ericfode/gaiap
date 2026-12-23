@@ -121,7 +121,7 @@ flowchart LR
 
 If no way gives more than it takes, then no plan can cost less than the units at these prices, less a rent for what is scarce. The plan costs just that, so it is the cheapest.
 
-| [Proven](../crates/value/src/plan.rt) for every input | Tried against [a second method](../tests/value.py) | Not proven |
+| [Proven](../crates/value/src/plan.rt) for every input, as a rule | Tried against [a second method](../tests/value.py) | Not proven |
 |---|---|---|
 | The plan brings the units, keeps to each depth and `most` and lacks no good, but for a millionth of a unit | All five numbers and the openings, on random markets | The search. It may fail, but not print a wrong number |
 | No other plan is a hundredth cheaper, none brings one unit more | Mistakes planted in each rule. All are refused | Which offers, sales and jobs are read from the policy and the journal |

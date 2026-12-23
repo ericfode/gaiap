@@ -1,5 +1,5 @@
 {
- "format":"gaiap-report/1",
+ "format":"gaiap-report/2",
  "entity":"lantern",
  "source":"books",
  "epoch":"s1",
@@ -19,13 +19,17 @@
  },
  "result":{
   "status":"sound",
-  "result":"3572885",
+  "revenue":"49354585",
+  "expenses":"45781700",
+  "netIncome":"3572885",
   "repeats":"12287885",
   "once":"-8715000",
   "before":null,
   "more":null,
-  "credits":{"start":"20548960","received":"49354585","paid":"45781700","unexplained":"-121845","end":"24000000","setAside":"0","reserve":"12000000","free":"12000000"},
-  "owns":{"start":"587008960","result":"3572885","owners":"0","unexplained":"-121845","end":"590460000"},
+  "cash":{"start":"20548960","received":"49354585","paid":"45781700","unexplained":"-121845","end":"24000000","setAside":"0","reserve":"12000000","free":"12000000"},
+  "assets":"590460000",
+  "liabilities":"0",
+  "equity":{"start":"587008960","netIncome":"3572885","contributions":"0","unexplained":"-121845","end":"590460000"},
   "stock":{"cost":"0","brings":"0","unknown":"0"}
  },
  "went":{
@@ -1802,7 +1806,7 @@
    "rest":null,
    "adds":"11486225",
    "once":"0",
-   "result":"15059110"
+   "netIncome":"15059110"
   }
  },
  "wheel":{
@@ -1910,11 +1914,13 @@
  },
  "ask":{"rows":[{"kind":"missing","says":"1,218.45 is missing at Treasury, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?","worth":"121845","place":"treasury","names":["count"],"sinceMs":null,"whom":["pilot-118","pilot-1","pilot-44"]}],"rest":null},
  "checks":[
-  {"says":"The jobs together earned what you earned","left":"3572885","right":"3572885"},
+  {"says":"Revenue less expenses is the net income","left":"3572885","right":"3572885"},
+  {"says":"The results of all jobs make the net income","left":"3572885","right":"3572885"},
   {"says":"What one job gives, another takes at the same price","left":"2394000","right":"2394000"},
   {"says":"Above and below the usual hour cancel out","left":"0","right":"0"},
   {"says":"Credits at the start, in, out and unexplained make the credits at the end","left":"24000000","right":"24000000"},
-  {"says":"What you owned, earned, shared out and cannot explain makes what you own","left":"590460000","right":"590460000"},
+  {"says":"Assets less liabilities are the equity","left":"590460000","right":"590460000"},
+  {"says":"Equity at the start, net income, contributions and gaps make the equity at the end","left":"590460000","right":"590460000"},
   {"says":"Goods at the start, in and out make the goods on the shelves and in service","left":"0","right":"0"},
   {"says":"The shelves cost what their trail says","left":"0","right":"0"},
   {"says":"What nobody can explain is the same in the trail","left":"-121845","right":"-121845"},

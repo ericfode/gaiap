@@ -1,0 +1,36 @@
+#![dialect(Rust)]
+
+mod laws;
+mod plans;
+mod read;
+mod sums;
+mod trees;
+
+use wire::{J, R, file, parse};
+
+fn answer(call: &[J]) -> R<J> {
+    if call.is_empty() { return Err("A call needs a name".to_string()); }
+    let (name, args) = (call[0].text()?, &call[1..]);
+    for part in [sums::answer, plans::answer, laws::answer, trees::answer] {
+        if let Some(told) = part(name, args)? { return Ok(told); }
+    }
+    Err(format!("No call {name} with {} arguments", args.len()))
+}
+
+fn cli(args: &[String]) -> R<String> {
+    if args.len() != 3 || args[1].as_str() != "tally" { return Err("Usage: proven tally CALLS.json".to_string()); }
+    let mut answers = Vec::new();
+    for call in parse(&file(&args[2])?)?.list()? { answers.push(answer(call.list()?)?); }
+    Ok(format!("{}\n", J::Arr(answers).render()))
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    match cli(&args) {
+        Ok(text) => print!("{text}"),
+        Err(e) => {
+            eprintln!("GAIAP: {e}");
+            std::process::exit(1);
+        }
+    }
+}

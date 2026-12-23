@@ -61,7 +61,7 @@ The check prints one line of JSON, or the reason why it refuses the file.
 
 | Field | Says |
 |---|---|
-| `checked` | What was compared. If `chart` is missing, the seal was made with another [chart of accounts](../crates/ledger/src/chart.rt) |
+| `checked` | What was compared. If `chart` is missing, the seal was made with another [chart of accounts](../blood/pkg/gaiap/ledger/chart.blood) |
 | `seal` | The seal. Its number must be the published one |
 | `lines` `cells` | The open lines and balances. Here: cash of 2,000.00 + 2,400.00 in − 1,900.00 out = 2,500.00 |
 | `entries` | The open entries: the whole `entry`, or what is `known` of it and what is `hidden` |
@@ -160,14 +160,14 @@ For whoever writes a program of their own. [tests/seal_reference.py](../tests/se
 | Tree | The left side takes the largest power of two below the number of leaves, as in RFC 6962 |
 | `shut` `growth` | The closed nodes from left to right. In `growth` they are cut where the last seal ended |
 | `journal` `ledger` | The hash of the tree of all entries, and of all units |
-| `chart` | H of one line `code\|element\|line\|takes` with a line feed for each account of the [chart](../crates/ledger/src/chart.rt) |
+| `chart` | H of one line `code\|element\|line\|takes` with a line feed for each account of the [chart](../blood/pkg/gaiap/ledger/chart.blood) |
 | `statement` `prior` | H of the file of the statement. The number of the last seal |
 | Number of a seal | H of `gaiap-seal/1` and `entity=` `source=` `epoch=` `fromMs=` `toMs=` `knownByMs=` `entries=` `postings=` `journal=` `units=` `ledger=` `chart=` `statement=` `prior=`, each with its value and a line feed |
 | Draw `k` of `n` | For each turn from n − k to n − 1: the first 16 bytes of H(`08` ‖ seal ‖ public number ‖ turn n8), modulo turn + 1. If that is drawn already, the turn itself. With `--by`, the numbers count what moved in the period, end after end in the order of the line |
 
 ## What is proven
 
-The proofs in [crates/digest](../crates/digest) hold for all input.
+The proofs in [crates/digest](../crates/digest) hold for all input. They are about the rule. The program follows the same rule [in Blood](../blood/pkg/gaiap/seal), and [tests](../MODEL.md) hold it to that.
 
 | In words | Function |
 |---|---|

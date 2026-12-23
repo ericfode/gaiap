@@ -1,6 +1,6 @@
 namespace gaiap.book
 
-struct Act {
+struct Done {
     chain: u64,
     event: u64,
     own: u64,
@@ -9,7 +9,7 @@ struct Act {
     facts: Vec<Fact>,
 }
 
-struct Round { time: u64, looks: bool, in_turn: bool, acts: Vec<Act> }
+struct Round { time: u64, looks: bool, in_turn: bool, acts: Vec<Done> }
 
 struct Moved { chain: u64, steps: Vec<Step> }
 
@@ -21,8 +21,8 @@ struct Fold {
     times: Map<u64, Vec<u64>>,
     rounds: Vec<Round>,
     held: std.BTreeMap<u64, str>,
-    gaps: Map<u32, Vec<Gap>>,
-    roots: Map<gaiap.ledger.Sym, u64>,
+    gaps: Map<u32, Vec<Unsolved>>,
+    roots: Map<gaiap.Sym, u64>,
 }
 
 pub fn fold(move books: Books, events: [Event]) -> gaiap.ledger.Journal fails { gaiap.Refused } {
@@ -30,7 +30,7 @@ pub fn fold(move books: Books, events: [Event]) -> gaiap.ledger.Journal fails { 
     let order = admission(own.books.j, events)
     let from: u64 = 0
     for at in 0..order.len() {
-        if at + 1 < order.len() && events[order[at + 1]].admitted == events[order[at]].admitted { continue }
+        if at + 1 < order.len() && events[order[at + 1]].head.admitted == events[order[at]].head.admitted { continue }
         own.batch(events, order[from..at + 1])?
         from = at + 1
     }
@@ -41,8 +41,8 @@ pub fn fold(move books: Books, events: [Event]) -> gaiap.ledger.Journal fails { 
 priv fn admission(j: gaiap.ledger.Journal, events: [Event]) -> Vec<u64> {
     let queue: Vec<Turnstile> = Vec.with_capacity(events.len())
     for at in 0..events.len() {
-        let e = events[at]
-        queue.push(Turnstile { admitted: e.admitted, effective: e.effective, revision: e.revision, id: j.text(e.id).to_owned(), at })
+        let head = events[at].head
+        queue.push(Turnstile { admitted: head.admitted, effective: head.effective, revision: head.revision.value, id: j.text(head.id).to_owned(), at })
     }
     queue.sort()
     [one.at for one in queue]
@@ -56,7 +56,7 @@ priv fn Fold.complete(own: Fold, events: [Event]) fails { gaiap.Refused } {
         first = .Some(place)
     }
     let .Some(place) = first else { return }
-    fail gaiap.refuse("${own.books.text(own.event(events, place.chain).id)}: ${own.held.get_cloned(place.chain) ?? ""}")
+    fail gaiap.refuse("${own.books.text(own.event(events, place.chain).head.id)}: ${own.held.get_cloned(place.chain) ?? ""}")
 }
 
 @derive(Eq, Ord)
@@ -67,20 +67,20 @@ struct Place { effective: u64, forgets: bool, rank: u8, last: bool, root: str, c
 
 priv fn Fold.place(own: Fold, events: [Event], chain: u64) -> Place {
     let e = own.event(events, chain)
-    Place { effective: e.effective, forgets: e.forgets(own.books.j), rank: e.rank, last: e.deed.last, root: own.books.text(e.root).to_owned(), chain }
+    Place { effective: e.head.effective, forgets: e.deed.forgets(), rank: e.deed.rank(), last: e.deed.is_final(), root: own.books.text(own.chains[chain].root).to_owned(), chain }
 }
 
 priv fn Fold.event(own: Fold, events: [Event], chain: u64) -> view Event from { events } { events[own.chains[chain].event] }
 
 priv fn Fold.batch(mut own: Fold, events: [Event], new: [u64]) fails { gaiap.Refused } {
-    let since = events[new[0]].effective
+    let since = events[new[0]].head.effective
     let late: Vec<Late> = []
     let unsettled: std.BTreeSet<u64> = std.BTreeSet.new()
     for at in new {
-        let e = events[at]
-        own.chain(at, e.root, e.effective)
-        late.push(Late { effective: e.effective, id: e.id })
-        unsettled.insert(e.effective)
+        let head = events[at].head
+        own.chain(at, head)
+        late.push(Late { effective: head.effective, id: head.id })
+        unsettled.insert(head.effective)
     }
     let old: Vec<Round> = []
     while !own.rounds.is_empty() && own.rounds[own.rounds.len() - 1].time >= since {
@@ -89,7 +89,7 @@ priv fn Fold.batch(mut own: Fold, events: [Event], new: [u64]) fails { gaiap.Ref
         old.push(round)
     }
     for chain in own.held.keys_cloned() {
-        let time = own.event(events, chain).effective
+        let time = own.event(events, chain).head.effective
         if time >= since { unsettled.insert(time) }
     }
     let news = News { stale: Set.new(), moved: [], gone: std.BTreeSet.new() }
@@ -113,7 +113,7 @@ priv fn Fold.batch(mut own: Fold, events: [Event], new: [u64]) fails { gaiap.Ref
             }
         }
     }
-    let admitted = events[new[0]].admitted
+    let admitted = events[new[0]].head.admitted
     for moved in move news.moved {
         own.chains[moved.chain].issue(mut own.books.j, mut own.gaps, own.event(events, moved.chain), moved.steps, admitted, late)?
     }
@@ -122,19 +122,20 @@ priv fn Fold.batch(mut own: Fold, events: [Event], new: [u64]) fails { gaiap.Ref
     }
 }
 
-priv fn Fold.chain(mut own: Fold, at: u64, root: gaiap.ledger.Sym, effective: u64) {
-    if own.roots.lookup(root) is .Some(chain) {
+priv fn Fold.chain(mut own: Fold, at: u64, head: Head) {
+    if head.corrects is .Some(old) && own.roots.lookup(old) is .Some(chain) {
+        own.roots.insert(head.id, chain)
         own.chains[chain].event = at
         own.chains[chain].fresh = true
         return
     }
     let chain = own.chains.len()
-    own.roots.insert(root, chain)
-    own.times.push_entry(effective, chain)
-    own.chains.push(Chain.new(at, root))
+    own.roots.insert(head.id, chain)
+    own.times.push_entry(head.effective, chain)
+    own.chains.push(Chain.new(at, head.id))
 }
 
-priv fn Fold.back(mut own: Fold, acts: [Act]) {
+priv fn Fold.back(mut own: Fold, acts: [Done]) {
     let at = acts.len()
     while at > 0 {
         at -= 1
@@ -164,11 +165,11 @@ priv fn Fold.stands(mut own: Fold, was: Round, stale: Set<Fact>) -> bool {
 priv fn Fold.round(mut own: Fold, events: [Event], time: u64, looks: bool, move was: Option<Round>, mut news: News) fails { gaiap.Refused } {
     let places: Vec<Place> = []
     for chain in own.times.get_cloned(time) ?? [] {
-        if (own.event(events, chain).rank >= LOOKS) == looks { places.push(own.place(events, chain)) }
+        if own.event(events, chain).deed.looks() == looks { places.push(own.place(events, chain)) }
     }
     places.sort()
     let repeats = false
-    let old: Map<u64, Act> = Map.new()
+    let old: Map<u64, Done> = Map.new()
     let evened: Vec<Step> = []
     if move was is .Some(round) {
         repeats = round.in_turn
@@ -178,16 +179,16 @@ priv fn Fold.round(mut own: Fold, events: [Event], time: u64, looks: bool, move 
             if act.event == own.chains[act.chain].event { old.insert(act.chain, act) } else { own.differ(act.chain, act.steps, act.turns, [], [], mut news)? }
         }
     }
-    let acts: Vec<Act> = []
+    let acts: Vec<Done> = []
     let waits: std.BTreeMap<u64, Wait> = std.BTreeMap.new()
     let in_turn = true
     let ready: std.BTreeSet<u64> = std.BTreeSet.new()
     for at in 0..places.len() { ready.insert(at) }
     loop {
-        let strict = !ready.is_empty()
-        let .Some(at) = (if strict { ready.pop_first() } else { short(waits) }) else { break }
+        let short: Short = if ready.is_empty() { .IsFound } else { .Waits }
+        let .Some(at) = (if short == .Waits { ready.pop_first() } else { first_short(waits) }) else { break }
         let chain = places[at].chain
-        let done = try own.turn(events, chain, strict, old.remove(chain), repeats, mut news)
+        let done = own.turn(events, chain, short, old.remove(chain), repeats, mut news)?
         match move done {
             .Ok(act) => {
                 waits.remove(at)
@@ -197,10 +198,10 @@ priv fn Fold.round(mut own: Fold, events: [Event], time: u64, looks: bool, move 
                 }
                 acts.push(act)
             }
-            .Err(refused) => {
+            .Err(stopped) => {
                 in_turn = false
-                waits.insert(at, own.books.wait)
-                own.held.insert(chain, refused.why)
+                waits.insert(at, stopped.on)
+                if stopped.why is .Some(why) { own.held.insert(chain, why.clone()) }
             }
         }
     }
@@ -212,7 +213,7 @@ priv fn Fold.round(mut own: Fold, events: [Event], time: u64, looks: bool, move 
     if !acts.is_empty() { own.rounds.push(Round { time, looks, in_turn, acts }) }
 }
 
-priv fn short(waits: std.BTreeMap<u64, Wait>) -> Option<u64> {
+priv fn first_short(waits: std.BTreeMap<u64, Wait>) -> Option<u64> {
     for (at, wait) in waits.entries_cloned() {
         if wait is .Goods { .. } { return .Some(at) }
     }
@@ -220,11 +221,10 @@ priv fn short(waits: std.BTreeMap<u64, Wait>) -> Option<u64> {
 }
 
 priv fn Fold.turn(
-    mut own: Fold, events: [Event], chain: u64, strict: bool, move was: Option<Act>, repeats: bool, mut news: News,
-) -> Act fails { gaiap.Refused } {
+    mut own: Fold, events: [Event], chain: u64, short: Short, move was: Option<Done>, repeats: bool, mut news: News,
+) -> Result<Done, Waits> fails { gaiap.Refused } {
     if was is .Some(act) && repeats && !act.reads(news.stale) && own.books.redo(act.steps, act.turns) {
-        let .Some(act) = move was else { fail gaiap.refuse("") }
-        return act
+        return .Ok(act.clone())
     }
     let steps: Vec<Step> = []
     let turns: Vec<Turn> = []
@@ -232,36 +232,31 @@ priv fn Fold.turn(
         steps = act.steps.clone()
         turns = act.turns.clone()
     }
-    let done = try own.attempt(events, chain, strict)
-    match move done {
-        .Ok(act) => {
-            own.differ(chain, steps, turns, act.steps, act.turns, mut news)?
-            let _ = news.gone.remove(chain)
-            act
-        }
-        .Err(refused) => {
-            if was.is_some() { own.differ(chain, steps, turns, [], [], mut news)? }
-            fail refused
-        }
+    let done = try own.attempt(events, chain, short)
+    if done is .Ok(act) {
+        own.differ(chain, steps, turns, act.steps, act.turns, mut news)?
+        let _ = news.gone.remove(chain)
+    } else if was.is_some() {
+        own.differ(chain, steps, turns, [], [], mut news)?
     }
+    done
 }
 
-priv fn Fold.attempt(mut own: Fold, events: [Event], chain: u64, strict: bool) -> Act fails { gaiap.Refused } {
+priv fn Fold.attempt(mut own: Fold, events: [Event], chain: u64, short: Short) -> Done fails { Waits } {
     let e = own.event(events, chain)
-    let basis = e.deed.basis ?? if e.evidence.is_empty() { gaiap.ledger.Basis.Asserted } else { gaiap.ledger.Basis.Observed }
-    own.books.start(e.at, e.effective, basis, strict)
-    let done = try own.books.act(e)
+    let basis = e.aside.basis ?? if e.head.evidence.is_empty() { gaiap.ledger.Basis.Asserted } else { gaiap.ledger.Basis.Observed }
+    let done = try own.books.act(Act { at: e.head.at, now: e.head.effective.to_i64(), basis, short }, e.deed)
     let steps = std.mem.take(mut own.books.steps)
     let turns = std.mem.take(mut own.books.turns)
     let facts = own.books.noted()
-    if done is .Err(refused) {
+    if done is .Err(stopped) {
         own.books.undo(steps, turns)
-        fail gaiap.refuse(refused.why)
+        fail Waits { on: stopped.on, why: stopped.why.clone() }
     }
-    Act { chain, event: own.chains[chain].event, own: steps.len(), steps, turns, facts }
+    Done { chain, event: own.chains[chain].event, own: steps.len(), steps, turns, facts }
 }
 
-priv fn Fold.even(mut own: Fold, mut acts: Vec<Act>) fails { gaiap.Refused } {
+priv fn Fold.even(mut own: Fold, mut acts: Vec<Done>) fails { gaiap.Refused } {
     let last = acts.len()
     while last > 0 {
         last -= 1
@@ -269,7 +264,7 @@ priv fn Fold.even(mut own: Fold, mut acts: Vec<Act>) fails { gaiap.Refused } {
             for cell in [acts[last].steps[at].from, acts[last].steps[at].to] {
                 let short = own.books.overdrawn(cell)
                 if short == 0 { continue }
-                own.books.gap(cell, short, own.books.has(cell) == 0)?
+                if own.books.has(cell) == 0 { own.books.turns_up(cell, short)? } else { own.books.goes_missing(cell, short)? }
                 acts[last].steps.append_copy(std.mem.take(mut own.books.steps))
                 acts[last].facts.append_copy(own.books.noted())
             }
@@ -281,7 +276,7 @@ priv fn Fold.differ(
     own: Fold, chain: u64, before: [Step], one: [Turn], after: [Step], other: [Turn], mut news: News,
 ) fails { gaiap.Refused } {
     own.stain(before, after, mut news)?
-    if !alike(one, other) {
+    if one != other {
         for turn in one { own.books.turned(turn.id, mut news.stale) }
         for turn in other { own.books.turned(turn.id, mut news.stale) }
     }
@@ -295,62 +290,48 @@ priv fn Fold.stain(own: Fold, old: [Step], new: [Step], mut news: News) fails { 
     }
 }
 
-priv fn alike(one: [Turn], other: [Turn]) -> bool {
-    if one.len() != other.len() { return false }
-    for at in 0..one.len() {
-        if one[at] != other[at] { return false }
-    }
-    true
-}
+priv fn Done.reads(own: Done, stale: Set<Fact>) -> bool { !stale.is_empty() && own.facts.any({ fact => stale.contains(fact) }) }
 
-priv fn Act.reads(own: Act, stale: Set<Fact>) -> bool {
-    if stale.is_empty() { return false }
-    for fact in own.facts {
-        if stale.contains(fact) { return true }
-    }
-    false
-}
-
-priv fn Act.wakes(own: Act, wait: Wait) -> bool {
+priv fn Done.wakes(own: Done, wait: Wait) -> bool {
     match wait {
-        .Goods { cell, lot } => {
-            for step in own.steps {
-                if step.to == cell { return true }
-            }
-            own.turns_to(lot)
-        }
+        .Goods { cell, lot } => own.steps.any({ step => step.to == cell }) || own.turns_to(lot),
         .Lot(lot) => own.turns_to(lot),
-        .Other => true,
+        .Any => true,
     }
 }
 
-priv fn Act.turns_to(own: Act, lot: gaiap.ledger.Sym) -> bool {
-    for turn in own.turns {
-        if turn.id == lot { return true }
+priv fn Done.turns_to(own: Done, lot: gaiap.Sym) -> bool { own.turns.any({ turn => turn.id == lot }) }
+
+pub fn Books.act(mut b: Books, a: Act, deed: Deed) fails { Waits } {
+    b.told_as(a, deed) catch {
+        gaiap.Refused { why } => fail Waits { on: .Any, why: .Some(why) }
+        waits => fail waits
     }
-    false
 }
 
-pub fn Books.act(mut b: Books, e: Event) fails { gaiap.Refused } {
-    match e.kind {
-        .Open => b.open(e)?,
-        .Buy => b.buy(e)?,
-        .Gain => b.gain(e)?,
-        .Move => b.shift_goods(e)?,
-        .Sell | .Earn => b.sell(e)?,
-        .Begin => b.begin(e)?,
-        .Amend => b.amend(e)?,
-        .Use => b.consume(e)?,
-        .Yield => b.finish(e)?,
-        .Close => b.close(e)?,
-        .Spend => b.spend(e)?,
-        .Pay | .Collect | .Apply => b.settle(e)?,
-        .Lose => b.lose(e)?,
-        .Impair => b.impair(e)?,
-        .Work | .Achieve | .Post => b.record(e)?,
-        .Gap => b.missing(e)?,
-        .Count => b.count(e)?,
+priv fn Books.told_as(mut b: Books, a: Act, deed: Deed) fails { gaiap.Refused, Waits } {
+    match deed {
+        .Open(d) => b.open(a, d)?,
+        .Buy(d) => b.buy(a, d)?,
+        .Gain(d) => b.gain(a, d)?,
+        .Move(d) => b.shift_goods(a, d)?,
+        .Sell(d) => b.sell(a, d)?,
+        .Earn(d) => b.earn(a, d)?,
+        .Begin(d) => b.begin(a, d)?,
+        .Amend(d) => b.amend(a, d)?,
+        .Use(d) => b.consume(a, d)?,
+        .Yield(d) => b.finish(a, d)?,
+        .Close(d) => b.close(a, d)?,
+        .Spend(d) => b.spend(a, d)?,
+        .Pay(d) | .Collect(d) | .Apply(d) => b.settle(a, d)?,
+        .Lose(d) => b.lose(a, d)?,
+        .Impair(d) => b.impair(a, d)?,
+        .Work(d) => b.work(a, d)?,
+        .Achieve(d) => b.achieve(a, d)?,
+        .Post(d) => b.post(a, d)?,
+        .Gap(d) => b.notice(a, d)?,
+        .Count(d) => b.count(a, d)?,
         .Void => {}
     }
-    b.settled()?
+    b.settled(a)?
 }

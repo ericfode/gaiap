@@ -1,433 +1,181 @@
 namespace gaiap.book
 
-pub struct Event {
-    pub id: gaiap.ledger.Sym,
-    pub root: gaiap.ledger.Sym,
-    pub kind: Kind,
-    pub name: gaiap.ledger.Sym,
-    pub rank: u8,
-    pub effective: u64,
-    pub observed: Option<u64>,
-    pub admitted: u64,
-    pub revision: u64,
-    pub corrects: gaiap.ledger.Sym,
-    pub evidence: Vec<gaiap.ledger.Sym>,
-    pub at: gaiap.ledger.Dims,
-    pub deed: Deed,
+const FORMAT: str = "gaiap-event/1"
+const AMOUNTS: [str; 9] = ["amount", "claimed", "committed", "exposed", "left", "promised", "total", "units", "weight"]
+const LONGEST_NAME: u64 = 180
+
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Head {
+    pub entity: str,
+    pub source: str,
+    pub epoch: str,
+    pub id: gaiap.Sym,
+    @gaiap.wire.Write(key: "effectiveMs") pub effective: u64,
+    @gaiap.wire.Write(key: "observedMs") pub observed: Option<u64>,
+    @gaiap.wire.Write(key: "admittedMs") pub admitted: u64,
+    pub revision: gaiap.wire.Number,
+    pub corrects: Option<gaiap.Sym> = .None,
+    pub evidence: Vec<gaiap.Sym>,
+    @gaiap.wire.Write(lenient: true) pub at: gaiap.ledger.Dims = gaiap.ledger.NOWHERE,
 }
 
-pub struct Deed {
-    pub word: gaiap.ledger.Sym,
-    pub basis: Option<gaiap.ledger.Basis>,
-    pub things: Vec<Thing>,
-    pub used: Vec<Thing>,
-    pub give: Vec<Thing>,
-    pub makes: Vec<Thing>,
-    pub balances: Vec<Line>,
-    pub services: Vec<Line>,
-    pub charges: Vec<Line>,
-    pub claims: Vec<Line>,
-    pub by: Vec<Line>,
-    pub back: Vec<Line>,
-    pub into: Vec<Line>,
-    pub cash: Vec<Line>,
-    pub raws: Vec<Raw>,
-    pub with: gaiap.ledger.Sym,
-    pub recipe: gaiap.ledger.Sym,
-    pub from: Option<Hold>,
-    pub to: Option<Hold>,
-    pub total: Option<i64>,
-    pub left: Option<i64>,
-    pub last: bool,
-    pub terms: [Option<i64>; 4],
-    pub due: Option<i64>,
-}
+@derive(Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Aside { @gaiap.wire.Write(omit: true) pub basis: Option<gaiap.ledger.Basis> = .None, @gaiap.wire.Write(omit: true) pub note: Option<gaiap.wire.Prose> = .None }
 
-@derive(Copy, Eq)
-pub struct Hold { pub place: gaiap.ledger.Sym, pub lot: gaiap.ledger.Sym }
+@derive(Eq)
+pub struct Event { pub head: Head, pub deed: Deed, pub aside: Aside }
 
-@derive(Copy)
-pub struct Thing {
-    pub asset: bool,
-    pub item: gaiap.ledger.Sym,
-    pub units: Option<i64>,
-    pub amount: Option<i64>,
-    pub blank: bool,
-    pub weight: Option<i64>,
-    pub how: gaiap.ledger.Sym,
-    pub own: gaiap.ledger.Dims,
-}
-
-@derive(Copy, Eq)
-pub enum Aim { Account, Stock, Kind, Lot }
-
-@derive(Copy)
-pub struct Line {
-    pub aim: Aim,
-    pub account: gaiap.ledger.Sym,
-    pub word: gaiap.ledger.Sym,
-    pub to: gaiap.ledger.Sym,
-    pub amount: Option<i64>,
-    pub weight: Option<i64>,
-    pub due: Option<i64>,
-    pub own: gaiap.ledger.Dims,
-}
-
-@derive(Copy)
-pub struct End { pub account: gaiap.ledger.Sym, pub own: gaiap.ledger.Dims }
-
-@derive(Copy)
-pub struct Raw {
-    pub amount: i64,
-    pub unit: gaiap.ledger.Sym,
-    pub from: End,
-    pub to: End,
-    pub basis: Option<gaiap.ledger.Basis>,
-}
-
-pub const TERMS: [str; 4] = ["committed", "promised", "claimed", "exposed"]
-
-const ROW: [str; 14] = [
-    "format", "entity", "source", "epoch", "id", "kind", "effectiveMs", "observedMs", "admittedMs", "revision", "corrects", "evidence", "at", "data",
-]
-const DIMS: [str; 6] = ["place", "item", "lot", "purpose", "actor", "party"]
-const WORDS: [str; 3] = ["as", "how", "cause"]
-
-pub struct Desk {
-    pub j: gaiap.ledger.Journal,
-    priv places: Set<gaiap.ledger.Sym>,
-    priv purposes: Set<gaiap.ledger.Sym>,
-    priv at: gaiap.ledger.Dims,
-}
-
-pub fn Desk.new(text: str, policy: gaiap.policy.Policy) -> Desk fails { gaiap.Refused } {
-    let lines = std.text.lines_views(text)
-    if lines.is_empty() { fail gaiap.refuse("No events") }
-    let j = opened(lines[0]) catch { gaiap.Refused { why } => fail gaiap.refuse("Line 1: $why") }
-    if j.entity != policy.entity { fail gaiap.refuse("The policy is for another entity") }
-    let places: Set<gaiap.ledger.Sym> = Set.new()
-    let purposes: Set<gaiap.ledger.Sym> = Set.new()
-    for row in policy.places { places.insert(j.names.intern(row.id)) }
-    for row in policy.purposes { purposes.insert(j.names.intern(row.id)) }
-    Desk { j, places, purposes, at: gaiap.ledger.NOWHERE }
-}
-
-pub fn Desk.events(mut own: Desk, text: str) -> Vec<Event> fails { gaiap.Refused } {
-    let lines = std.text.lines_views(text)
-    let sheet = gaiap.wire.Sheet.new()
-    let out: Vec<Event> = []
-    let first: Vec<u64> = []
-    let seen: Map<gaiap.ledger.Sym, u64> = Map.new()
-    for at in 0..lines.len() {
-        own.line(mut out, mut first, mut seen, mut sheet, lines, at) catch { gaiap.Refused { why } => fail gaiap.refuse("Line ${at + 1}: $why") }
+impl gaiap.wire.Sound for Head {
+    fn sound(own: Head) fails { gaiap.Refused } {
+        let ordered = own.effective <= own.admitted && gaiap.ledger.before(.Some(own.effective), own.observed) && gaiap.ledger.before(own.observed, .Some(own.admitted))
+        gaiap.require(ordered, "Impossible clocks")?
+        gaiap.require((own.revision.value == 1) == own.corrects.is_none(), "Invalid revision link")?
+        gaiap.ledger.distinct(own.evidence)?
     }
-    let roots = linked(out, seen, own.j)?
-    for at in 0..out.len() { out[at].root = roots[at] }
+}
+
+impl gaiap.wire.Sound for Aside {
+    fn sound(own: Aside) fails { gaiap.Refused } { gaiap.require(own.basis != .Some(.Unexplained), "Only the books can call something unexplained")? }
+}
+
+impl gaiap.wire.Read for Event {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Event fails { gaiap.wire.Bad } {
+        gaiap.wire.versioned(row, FORMAT)?
+        gaiap.wire.only(row, ["format", "kind", "data"], [gaiap.wire.Read.keys<Head>()])?
+        if row.get("effectiveMs") is .Some(when) && when.is_null() { fail gaiap.wire.Bad { why: "Say when it happened. If nobody knows, say when you learned of it" } }
+        let head = gaiap.wire.Read.fields<Head>(row, mut names)?
+        let kind = gaiap.wire.part<str>(row, "kind", mut names)?
+        let data = gaiap.wire.inner(row, "data")?
+        let (deed, aside) = try { told(data, kind, mut names)? } catch { bad => fail bad.under(.Field(kind)) }
+        deed.sound() catch { gaiap.Refused { why } => fail gaiap.wire.Bad { why } }
+        if deed.needs_lot() && head.at.lot.is_none() { fail gaiap.wire.Bad { why: "A $kind event names its lot in at" } }
+        Event { head, deed, aside }
+    }
+}
+
+priv fn told(data: std.json.DocNode, kind: str, mut names: gaiap.Names) -> (Deed, Aside) fails { gaiap.wire.Bad } {
+    if !data.is_object() { fail gaiap.wire.Bad { why: "Expected an object" } }
+    gaiap.wire.filled(data)?
+    let deed = gaiap.wire.Choice.chosen<Deed>(kind, data, gaiap.wire.Read.keys<Aside>(), mut names)?
+    (deed ?? fail gaiap.wire.Bad { why: "Unknown kind of event" }, gaiap.wire.Read.fields<Aside>(data, mut names)?)
+}
+
+impl gaiap.wire.Write for Event {
+    fn write(own: Event, names: gaiap.Names, mut out: std.bytes.Bytes) {
+        gaiap.wire.open(mut out)
+        gaiap.wire.key(mut out, "format")
+        gaiap.wire.word(mut out, FORMAT)
+        gaiap.wire.Write.fields(own.head, names, mut out)
+        gaiap.wire.key(mut out, "kind")
+        gaiap.wire.word(mut out, own.deed.name())
+        gaiap.wire.key(mut out, "data")
+        gaiap.wire.open(mut out)
+        own.deed.content(names, mut out)
+        gaiap.wire.Write.fields(own.aside, names, mut out)
+        gaiap.wire.close(mut out)
+        gaiap.wire.close(mut out)
+    }
+}
+
+struct Listed { places: Set<gaiap.Sym>, purposes: Set<gaiap.Sym> }
+
+pub fn events(text: str, policy: gaiap.policy.Policy, mut names: gaiap.Names) -> Vec<Event> fails { gaiap.Refused } {
+    let places = [names.intern(row.id) for row in policy.places]
+    let purposes = [names.intern(row.id) for row in policy.purposes]
+    let listed = Listed { places: gaiap.together(places), purposes: gaiap.together(purposes) }
+    let doc = std.json.Doc.new()
+    let out: Vec<Event> = []
+    let seen: Map<gaiap.Sym, u64> = Map.new()
+    let at: u64 = 0
+    for line in std.text.lines_views(text) {
+        at += 1
+        try {
+            gaiap.wire.load(mut doc, line)?
+            admit(doc.root(), listed, mut names, mut seen, mut out)?
+        } catch { gaiap.Refused { why } => fail gaiap.refuse("Line $at: $why") }
+    }
+    gaiap.require(!out.is_empty(), "No events")?
+    if out[0].head.entity != policy.entity { fail gaiap.refuse("The policy is for another entity") }
+    linked(out, seen, names)?
     out
 }
 
-pub fn Event.forgets(own: Event, j: gaiap.ledger.Journal) -> bool { own.kind == .Gap && j.text(own.deed.word) == "given-up" }
-
-priv fn opened(line: view str) -> gaiap.ledger.Journal fails { gaiap.Refused } {
-    let sheet = gaiap.wire.Sheet.new()
-    sheet.read(line)?
-    let row = sheet.top(line)
-    gaiap.ledger.Journal.new(gaiap.ledger.word(row, "entity")?, gaiap.ledger.word(row, "source")?, gaiap.ledger.word(row, "epoch")?)
-}
-
-priv fn Desk.line(
-    mut own: Desk, mut out: Vec<Event>, mut first: Vec<u64>, mut seen: Map<gaiap.ledger.Sym, u64>, mut sheet: gaiap.wire.Sheet, lines: [view str], at: u64,
-) fails { gaiap.Refused } {
-    sheet.read(lines[at])?
-    let row = sheet.top(lines[at])
-    let id = gaiap.ledger.known(mut own.j, row.at("id")?)?
-    if seen.lookup(id) is .Some(old) {
-        if gaiap.wire.parse(lines[first[old]])?.same(row.tree()) { return }
-        fail gaiap.refuse("${own.j.text(id)}: the same identity tells two stories")
+priv fn admit(row: std.json.DocNode, listed: Listed, mut names: gaiap.Names, mut seen: Map<gaiap.Sym, u64>, mut out: Vec<Event>) fails { gaiap.Refused } {
+    let event = gaiap.wire.heard<Event>(row, mut names) catch { gaiap.Refused { why } => fail gaiap.refuse("${label(row)}$why") }
+    let id = names.text(event.head.id).to_owned()
+    if seen.lookup(event.head.id) is .Some(old) {
+        if out[old] == event { return }
+        fail gaiap.refuse("$id: the same identity tells two stories")
     }
-    let event = own.event(id, row) catch { gaiap.Refused { why } => fail gaiap.refuse("${own.j.text(id)}: $why") }
-    seen.insert(id, out.len())
+    let same = out.is_empty() || event.head.entity == out[0].head.entity && event.head.source == out[0].head.source && event.head.epoch == out[0].head.epoch
+    gaiap.require(same, "$id: Mixed scope")?
+    gaiap.require(!revises(id), "$id: An identity cannot end like a correction of the books")?
+    try {
+        listed.knows(row, mut names)?
+        gaiap.require(heaped(row, 0) is .Some(_), "These numbers add up to more than the books can keep")?
+    } catch { gaiap.Refused { why } => fail gaiap.refuse("$id: $why") }
+    seen.insert(event.head.id, out.len())
     out.push(event)
-    first.push(at)
 }
 
-priv fn linked(events: [Event], seen: Map<gaiap.ledger.Sym, u64>, j: gaiap.ledger.Journal) -> Vec<gaiap.ledger.Sym> fails { gaiap.Refused } {
-    let revised: Set<gaiap.ledger.Sym> = Set.new()
-    let roots: Vec<gaiap.ledger.Sym> = Vec.with_capacity(events.len())
-    for at in 0..events.len() {
-        let first = at
-        for _ in 1..events[at].revision {
-            let .Some(old) = seen.lookup(events[first].corrects) else { break }
-            first = old
+priv fn label(row: std.json.DocNode) -> str {
+    if !row.is_object() { return "" }
+    if row.get("id") is .Some(value) && value.as_str() is .Some(id) && gaiap.is_name(id) { "$id: " } else { "" }
+}
+
+priv fn Listed.knows(own: Listed, row: std.json.DocNode, mut names: gaiap.Names) fails { gaiap.Refused } {
+    let elems = row.elems()
+    while row.is_array() && elems.next(row) is .Some(one) { own.knows(one, mut names)? }
+    let fields = row.fields()
+    while row.is_object() && fields.next(row) is .Some(field) {
+        own.knows(field.value, mut names)?
+        let .Some(text) = field.value.as_str() else { continue }
+        match field.key_str() {
+            "place" => own.has(own.places, "Place", names.intern(text), text)?,
+            "purpose" => own.has(own.purposes, "Purpose", names.intern(text), text)?,
+            "item" | "metric" => gaiap.require(text.len() <= LONGEST_NAME, "The name of ${if field.key_str() == "item" { "an item" } else { "a result" }} is too long")?,
+            _ => {}
         }
-        roots.push(events[first].id)
-        follows(events, seen, events[at], mut revised) catch { gaiap.Refused { why } => fail gaiap.refuse("${j.text(events[at].id)}: $why") }
     }
-    roots
 }
 
-priv fn follows(events: [Event], seen: Map<gaiap.ledger.Sym, u64>, e: Event, mut revised: Set<gaiap.ledger.Sym>) fails { gaiap.Refused } {
-    let voids = e.kind == .Void
-    if e.corrects.is_none() {
-        gaiap.require(!voids, "A void takes back an earlier event and names it in corrects")?
-        return
+priv fn heaped(row: std.json.DocNode, move sum: i64) -> Option<i64> {
+    let elems = row.elems()
+    while row.is_array() && elems.next(row) is .Some(one) { sum = heaped(one, sum)? }
+    let fields = row.fields()
+    while row.is_object() && fields.next(row) is .Some(field) {
+        sum = if AMOUNTS[..].any({ key => field.key_eq(key) }) { gaiap.tally.sum(sum, (field.value.as_str() ?? "0").parse_i64() ?? 0) ?? return .None } else { heaped(field.value, sum)? }
     }
-    let .Some(place) = seen.lookup(e.corrects) else { fail gaiap.refuse("The corrected event is missing") }
-    let old = events[place]
-    gaiap.require(old.revision + 1 == e.revision && old.admitted <= e.admitted, "Correction out of order")?
-    gaiap.require(old.kind != .Void, "A void is final")?
-    let same = old.effective == e.effective && (voids || old.kind == e.kind)
-    gaiap.require(same, "A correction keeps the time and the kind of its event. Void it and write a new one")?
-    gaiap.require(revised.insert(e.corrects), "Two corrections of one event")?
+    .Some(sum)
 }
 
-priv fn Desk.event(mut own: Desk, id: gaiap.ledger.Sym, row: gaiap.wire.View) -> Event fails { gaiap.Refused } {
-    row.only(ROW)?
-    gaiap.require(row.at("format")?.text()? == "gaiap-event/1", "Unknown event version")?
-    let same = gaiap.ledger.word(row, "entity")? == own.j.entity && gaiap.ledger.word(row, "source")? == own.j.source && gaiap.ledger.word(row, "epoch")? == own.j.epoch
-    gaiap.require(same, "Mixed scope")?
-    gaiap.require(!revises(own.j.text(id)), "An identity cannot end like a correction of the books")?
-    let .Some(effective) = gaiap.ledger.time(row, "effectiveMs")? else { fail gaiap.refuse("Say when it happened. If nobody knows, say when you learned of it") }
-    let observed = gaiap.ledger.time(row, "observedMs")?
-    let admitted = gaiap.ledger.decimal(row.at("admittedMs")?.text()?)?
-    let ordered = gaiap.ledger.before(.Some(effective), observed) && gaiap.ledger.before(observed, .Some(admitted)) && effective <= admitted
-    gaiap.require(ordered, "Impossible clocks")?
-    let revision = row.at("revision")?.nat()?
-    row.at("corrects")?
-    let corrects = gaiap.ledger.maybe(mut own.j, row, "corrects", gaiap.ledger.NONE)?
-    gaiap.require((revision == 1) == corrects.is_none(), "Invalid revision link")?
-    let evidence: Vec<gaiap.ledger.Sym> = []
-    for item in row.at("evidence")?.items()? {
-        let sym = gaiap.ledger.known(mut own.j, item)?
-        gaiap.require(!evidence.contains(sym), "Repeated evidence reference")?
-        evidence.push(sym)
-    }
-    let kind = kind_of(row.at("kind")?.text()?)?
-    own.at = gaiap.ledger.NOWHERE
-    if row.get("at") is .Some(at) {
-        at.only(DIMS)?
-        own.at = own.dims(at)?
-    }
-    let deed = own.deed(kind, row.at("data")?)?
-    let name = own.j.names.intern(KINDS[kind].name)
-    Event {
-        id, root: id, kind: KINDS[kind].kind, name, rank: KINDS[kind].rank, effective, observed, admitted, revision, corrects, evidence, at: own.at, deed,
-    }
+priv fn Listed.has(own: Listed, names: Set<gaiap.Sym>, what: str, sym: gaiap.Sym, text: str) fails { gaiap.Refused } {
+    gaiap.require(names.is_empty() || names.contains(sym), "$what $text is not in the policy")?
 }
 
 priv fn revises(id: str) -> bool {
     let at = id.len()
-    while at > 0 && id.byte(at - 1) >= '0' && id.byte(at - 1) <= '9' { at -= 1 }
+    while at > 0 && std.text.is_ascii_digit(id.byte(at - 1)) { at -= 1 }
     at < id.len() && at >= 2 && id.byte(at - 1) == 'r' && id.byte(at - 2) == '/'
 }
 
-priv fn Desk.deed(mut own: Desk, kind: u64, data: gaiap.wire.View) -> Deed fails { gaiap.Refused } {
-    data.fits(KINDS[kind].needs, KINDS[kind].takes)?
-    if data.get("note") is .Some(note) { note.text()? }
-    if KINDS[kind].lot && own.at.lot.is_none() { fail gaiap.refuse("A ${KINDS[kind].name} event names its lot in at") }
-    let basis = own.basis(data)?
-    gaiap.require(basis != .Some(.Unexplained), "Only the books can call something unexplained")?
-    let settles = KINDS[kind].kind is .Pay | .Collect | .Apply
-    let word = gaiap.ledger.NONE
-    for key in WORDS {
-        if data.get(key) is .None { continue }
-        word = own.word(data, key)?
-        break
-    }
-    let things = own.list(data, "goods", { d, row => try d.thing(row, false) })?
-    things.append_copy(own.list(data, "plant", { d, row => try d.thing(row, true) })?)
-    let raws = own.list(data, "time", { d, row => try d.time(row) })?
-    raws.append_copy(own.list(data, "spent", { d, row => try d.spent(row) })?)
-    raws.append_copy(own.list(data, "results", { d, row => try d.result(row) })?)
-    raws.append_copy(own.list(data, "moves", { d, row => try d.raw(row) })?)
-    let looked = KINDS[kind].rank > LOOKS
-    Deed {
-        word,
-        basis,
-        things,
-        raws,
-        used: own.list(data, "used", { d, row => try d.thing(row, false) })?,
-        give: own.list(data, "give", { d, row => try d.thing(row, row.get("units") is .None) })?,
-        makes: own.list(data, "makes", { d, row => try d.product(row) })?,
-        balances: own.list(data, "balances", { d, row => try d.money(row, .Money) })?,
-        services: own.list(data, "services", { d, row => try d.money(row, .Income) })?,
-        charges: own.list(data, "charges", { d, row => try d.money(row, .Cost) })?,
-        claims: own.list(data, "claims", { d, row => try d.money(row, .Money) })?,
-        by: own.list(data, if settles { "from" } else { "by" }, { d, row => try d.money(row, .Money) })?,
-        back: own.list(data, if settles { "to" } else { "back" }, { d, row => try d.money(row, .Money) })?,
-        into: own.list(data, "into", { d, row => try d.money(row, .Cost) })?,
-        cash: own.list(data, "cash", { d, row => try d.till(row, looked) })?,
-        with: gaiap.ledger.maybe(mut own.j, data, "with", gaiap.ledger.NONE)?,
-        recipe: gaiap.ledger.maybe(mut own.j, data, "recipe", gaiap.ledger.NONE)?,
-        from: if settles { .None } else { own.hold(data, "from")? },
-        to: if settles { .None } else { own.hold(data, "to")? },
-        total: amount(data, "total")?,
-        left: amount(data, "left")?,
-        last: if data.get("final") is .Some(last) { last.flag()? } else { false },
-        terms: [amount(data, TERMS[0])?, amount(data, TERMS[1])?, amount(data, TERMS[2])?, amount(data, TERMS[3])?],
-        due: amount(data, "dueMs")?,
+priv fn linked(events: [Event], seen: Map<gaiap.Sym, u64>, names: gaiap.Names) fails { gaiap.Refused } {
+    let revised: Set<gaiap.Sym> = Set.new()
+    for event in events {
+        follows(events, seen, event, mut revised) catch { gaiap.Refused { why } => fail gaiap.refuse("${names.text(event.head.id)}: $why") }
     }
 }
 
-priv fn Desk.list<T>(
-    mut own: Desk, data: gaiap.wire.View, key: str, read: (mut Desk, gaiap.wire.View) -> Result<T, gaiap.Refused>,
-) -> Vec<T> fails { gaiap.Refused } {
-    let out: Vec<T> = []
-    let .Some(given) = data.get(key) else { return out }
-    let rows = given.items() catch { gaiap.Refused { why } => fail gaiap.refuse("$key: $why") }
-    if rows.is_empty() { fail gaiap.refuse("$key: an empty list says nothing") }
-    for row in rows {
-        match read(mut own, row) {
-            .Ok(value) => out.push(value),
-            .Err(e) => fail gaiap.refuse("$key: ${e.why}"),
-        }
-    }
-    out
-}
-
-priv fn Desk.word(mut own: Desk, row: gaiap.wire.View, key: str) -> gaiap.ledger.Sym fails { gaiap.Refused } {
-    own.j.names.intern(gaiap.ledger.word(row, key)?)
-}
-
-priv fn Desk.basis(own: Desk, row: gaiap.wire.View) -> Option<gaiap.ledger.Basis> fails { gaiap.Refused } {
-    let .Some(word) = row.get("basis") else { return .None }
-    .Some(gaiap.ledger.Basis.named(word.text()?)?)
-}
-
-priv fn Desk.dims(mut own: Desk, row: gaiap.wire.View) -> gaiap.ledger.Dims fails { gaiap.Refused } {
-    let dims = gaiap.ledger.dims(mut own.j, row, gaiap.ledger.NOWHERE)?
-    own.fits(own.places, "Place", dims.place)?
-    own.fits(own.purposes, "Purpose", dims.purpose)?
-    dims
-}
-
-priv fn Desk.fits(own: Desk, listed: Set<gaiap.ledger.Sym>, what: str, sym: gaiap.ledger.Sym) fails { gaiap.Refused } {
-    if sym.is_none() || listed.is_empty() || listed.contains(sym) { return }
-    fail gaiap.refuse("$what ${own.j.text(sym)} is not in the policy")
-}
-
-priv fn Desk.hold(mut own: Desk, data: gaiap.wire.View, key: str) -> Option<Hold> fails { gaiap.Refused } {
-    let .Some(row) = data.get(key) else { return .None }
-    let dims = own.spot(row) catch { gaiap.Refused { why } => fail gaiap.refuse("$key: $why") }
-    .Some(Hold { place: dims.place, lot: dims.lot })
-}
-
-priv fn Desk.spot(mut own: Desk, row: gaiap.wire.View) -> gaiap.ledger.Dims fails { gaiap.Refused } {
-    row.only(["place", "lot"])?
-    let dims = own.dims(row)?
-    gaiap.require(!dims.place.is_none() || !dims.lot.is_none(), "Name a place or a lot")?
-    dims
-}
-
-priv fn Desk.product(mut own: Desk, row: gaiap.wire.View) -> Thing fails { gaiap.Refused } {
-    row.only(["item", "units"])?
-    own.thing(row, false)?
-}
-
-priv fn Desk.thing(mut own: Desk, row: gaiap.wire.View, asset: bool) -> Thing fails { gaiap.Refused } {
-    if asset { row.keeps("amount weight")? } else { row.keeps("units amount weight how")? }
-    let at = own.dims(row)?
-    if asset { at.lot = at.lot.or(own.at.lot) }
-    let units: Option<i64> = .Some(1)
-    if !asset {
-        let given = row.at("units")?
-        units = if given.is_null() { .None } else { .Some(natural(given)?) }
-        gaiap.require(!at.item.is_none(), "Goods need an item")?
-    }
-    gaiap.require(!asset || !at.lot.is_none(), "An asset has a lot of its own")?
-    gaiap.require(own.j.text(at.item).len() <= 180, "The name of an item is too long")?
-    let blank = row.get("amount") is .Some(value) && value.is_null()
-    let price: Option<i64> = if blank { .None } else { amount(row, "amount")? }
-    let how = gaiap.ledger.maybe(mut own.j, row, "how", gaiap.ledger.NONE)?
-    Thing { asset, item: at.item, units, amount: price, blank, weight: weight(row)?, how, own: at }
-}
-
-priv fn Desk.money(mut own: Desk, row: gaiap.wire.View, table: Table) -> Line fails { gaiap.Refused } {
-    row.keeps("as to amount weight dueMs")?
-    let at = own.dims(row)?
-    let to = gaiap.ledger.maybe(mut own.j, row, "to", gaiap.ledger.NONE)?
-    gaiap.require(to.is_none() || table == .Cost, "Only a cost goes to a lot")?
-    let word = if to.is_none() { own.word(row, "as")? } else { gaiap.ledger.maybe(mut own.j, row, "as", gaiap.ledger.NONE)? }
-    let text = own.j.text(word).to_owned()
-    let aim: Aim = if !to.is_none() { .Lot } else if table == .Cost && text == "stock" { .Stock } else if table == .Cost && text == "kind" { .Kind } else { .Account }
-    let named = aim == .Account || !word.is_none() && aim == .Lot
-    let account = if named { own.j.names.intern(account(table, text)?) } else { gaiap.ledger.NONE }
-    let price = amount(row, "amount")?
-    gaiap.require(price != .Some(0), "Money needs an amount above zero")?
-    let weight = weight(row)?
-    let due = amount(row, "dueMs")?
-    gaiap.require(due.is_none() || table == .Money && !at.or(own.at).lot.is_none(), "Only a claim or a debt with a lot falls due")?
-    Line { aim, account, word, to, amount: price, weight, due, own: at }
-}
-
-priv fn Desk.till(mut own: Desk, row: gaiap.wire.View, looked: bool) -> Line fails { gaiap.Refused } {
-    row.only(["place", "lot", "amount"])?
-    if looked { row.at("amount")? }
-    let at = own.dims(row)?
-    let unknown = row.get("amount") is .Some(value) && value.is_null()
-    let price: Option<i64> = if unknown { .None } else { amount(row, "amount")? }
-    let (account, word) = (own.j.names.intern("asset:cash"), own.j.names.intern("cash"))
-    Line { aim: .Account, account, word, to: gaiap.ledger.NONE, amount: price, weight: .None, due: .None, own: at }
-}
-
-priv fn Desk.time(mut own: Desk, row: gaiap.wire.View) -> Raw fails { gaiap.Refused } {
-    let activity = gaiap.ledger.word(row, "as")?
-    if !gaiap.wire.among(ACTIVITIES, activity) { fail gaiap.refuse("Nobody spends time as $activity") }
-    own.measure(row, "as", "ms", "time:available", "time:$activity")?
-}
-
-priv fn Desk.spent(mut own: Desk, row: gaiap.wire.View) -> Raw fails { gaiap.Refused } {
-    own.measure(row, "unit", gaiap.ledger.word(row, "unit")?.to_owned(), "operator:budget", "operator:spent")?
-}
-
-priv fn Desk.result(mut own: Desk, row: gaiap.wire.View) -> Raw fails { gaiap.Refused } {
-    own.measure(row, "metric", "metric:${gaiap.ledger.word(row, "metric")?}", "outcome:measured", "outcome:achieved")?
-}
-
-priv fn Desk.measure(mut own: Desk, row: gaiap.wire.View, key: str, unit: str, from: str, to: str) -> Raw fails { gaiap.Refused } {
-    row.keeps("$key amount")?
-    gaiap.ledger.public(unit)?
-    let at = own.dims(row)?
-    let amount = natural(row.at("amount")?)?
-    let unit = own.j.names.intern(unit)
-    Raw { amount, unit, from: End { account: own.j.names.intern(from), own: at }, to: End { account: own.j.names.intern(to), own: at }, basis: .None }
-}
-
-priv fn Desk.raw(mut own: Desk, row: gaiap.wire.View) -> Raw fails { gaiap.Refused } {
-    row.only(["unit", "amount", "from", "to", "basis"])?
-    let basis = own.basis(row)?
-    let amount = natural(row.at("amount")?)?
-    let unit = own.word(row, "unit")?
-    let from = own.end(row.at("from")?)?
-    Raw { amount, unit, from, to: own.end(row.at("to")?)?, basis }
-}
-
-priv fn Desk.end(mut own: Desk, row: gaiap.wire.View) -> End fails { gaiap.Refused } {
-    row.keeps("account")?
-    let account = own.word(row, "account")?
-    End { account, own: own.dims(row)? }
-}
-
-priv fn natural(row: gaiap.wire.View) -> i64 fails { gaiap.Refused } { gaiap.ledger.decimal(row.text()?)?.to_i64() }
-
-priv fn amount(row: gaiap.wire.View, key: str) -> Option<i64> fails { gaiap.Refused } {
-    let .Some(value) = row.get(key) else { return .None }
-    .Some(natural(value)?)
-}
-
-priv fn weight(row: gaiap.wire.View) -> Option<i64> fails { gaiap.Refused } {
-    gaiap.require(row.get("weight") is .None || row.get("amount") is .None, "Say an amount or a weight, not both")?
-    amount(row, "weight")?
-}
-
-pub fn gaiap.wire.View.keeps(own: gaiap.wire.View, keys: str) fails { gaiap.Refused } { own.spelled(keys, "place item lot purpose actor party")? }
-
-pub fn gaiap.wire.View.fits(own: gaiap.wire.View, needs: str, takes: str) fails { gaiap.Refused } {
-    own.spelled("note basis $needs", takes)?
-    let from: u64 = 0
-    for at in 0..needs.len() + 1 {
-        if at < needs.len() && needs.byte(at) != ' ' { continue }
-        if at > from { own.at(needs[from..at])? }
-        from = at + 1
-    }
+priv fn follows(events: [Event], seen: Map<gaiap.Sym, u64>, event: Event, mut revised: Set<gaiap.Sym>) fails { gaiap.Refused } {
+    let voids = event.deed == .Void
+    let .Some(corrects) = event.head.corrects else { return gaiap.require(!voids, "A void takes back an earlier event and names it in corrects")? }
+    let .Some(place) = seen.lookup(corrects) else { fail gaiap.refuse("The corrected event is missing") }
+    let old = events[place]
+    gaiap.require(old.head.revision.value + 1 == event.head.revision.value && old.head.admitted <= event.head.admitted, "Correction out of order")?
+    gaiap.require(old.deed != .Void, "A void is final")?
+    let same = old.head.effective == event.head.effective && (voids || old.deed.name() == event.deed.name())
+    gaiap.require(same, "A correction keeps the time and the kind of its event. Void it and write a new one")?
+    gaiap.require(revised.insert(corrects), "Two corrections of one event")?
 }

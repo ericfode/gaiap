@@ -1,9 +1,10 @@
 Pilot 1, 2 to 9 November 2026.
 
 You can rely on this page. Everything was counted, and nothing went missing.
-400.00 earned this week. All of it can come again. The week before is not in the books.
-800.00 in the purse, 400.00 more than at the start.
-1,500.00 is what you own at cost, 400.00 more than at the start.
+Net income is 400.00 this week: revenue 1,200.00 less expenses 800.00. All of it can come again. The week
+before is not in the books.
+Cash is 800.00, 400.00 more than at the start.
+Assets are 1,500.00 at cost, liabilities 0.00. Equity is 1,500.00, 400.00 more than at the start.
 
 WHERE THE CREDITS WENT
   1,200.00 came in for ore.

@@ -1,7 +1,11 @@
 namespace gaiap.close
 
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Ware { Credits, Goods, Equipment }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
 pub struct Trust {
-    pub sound: bool = false,
+    pub status: gaiap.policy.Books = .Unsure,
     pub share: Option<i64> = .None,
     pub limit: i64,
     pub gaps: i64 = 0,
@@ -11,13 +15,20 @@ pub struct Trust {
     pub received: i64 = 0,
     pub paid: i64 = 0,
     pub counted: Vec<Counted> = [],
-    pub failing: Vec<str> = [],
+    pub failing: Vec<Rule> = [],
 }
 
-@derive(Copy)
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Sides { pub found: i64 = 0, pub missing: i64 = 0 }
 
-pub struct Counted { pub what: str, pub books: i64 = 0, pub counted: i64 = 0, pub first: Option<u64> = .None, pub last: Option<u64> = .None }
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Counted {
+    pub what: Ware,
+    pub books: i64 = 0,
+    pub counted: i64 = 0,
+    @gaiap.wire.Write(key: "firstMs") pub first: Option<u64> = .None,
+    @gaiap.wire.Write(key: "lastMs") pub last: Option<u64> = .None,
+}
 
 pub fn trust(f: Frame, now: View, gaps: [Gap], counts: Counts) -> Trust fails { gaiap.Refused } {
     let out = Trust { limit: f.p.limits.unexplained }
@@ -33,46 +44,23 @@ pub fn trust(f: Frame, now: View, gaps: [Gap], counts: Counts) -> Trust fails { 
     for flow in now.flows { if flow.inward { out.received += flow.amount } else { out.paid += flow.amount } }
     let moved = out.received + out.paid
     out.share = if out.gaps == 0 { .Some(0) } else if moved > 0 { part_up(out.gaps, gaiap.policy.WHOLE, moved) } else { .None }
-    for what in ["credits", "goods", "equipment"] {
+    for what in std.Variants.values<Ware>() {
         if counted(what, counts) is .Some(row) { out.counted.push(row) }
     }
     out
 }
 
-pub fn Trust.judge(mut own: Trust, move failing: Vec<str>) {
-    own.sound = failing.is_empty() && (own.share ?? own.limit + 1) <= own.limit
+pub fn Trust.judge(mut own: Trust, move failing: Vec<Rule>) {
+    own.status = if failing.is_empty() && own.is_small() { .Sound } else { .Unsure }
     own.failing = failing
 }
 
-pub fn Trust.status(own: Trust) -> str { if own.sound { "sound" } else { "unsure" } }
-
-pub fn Trust.show(own: Trust) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.word("status", own.status())
-    row.known("share", own.share)
-    row.sum("limit", own.limit)
-    row.sum("gaps", own.gaps)
-    row.add("credits", own.credits.show())
-    row.add("goods", own.goods.show())
-    row.sum("unknown", own.unknown)
-    row.sum("received", own.received)
-    row.sum("paid", own.paid)
-    row.list("counted", [one.show() for one in own.counted])
-    row.list("failing", [gaiap.wire.s(id) for id in own.failing])
-    row.done()
-}
+pub fn Trust.is_small(own: Trust) -> bool { if own.share is .Some(share) { share <= own.limit } else { false } }
 
 priv fn Sides.add(mut own: Sides, found: bool, worth: i64) { if found { own.found += worth } else { own.missing += worth } }
 
-priv fn Sides.show(own: Sides) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.sum("found", own.found)
-    row.sum("missing", own.missing)
-    row.done()
-}
-
-priv fn counted(what: str, counts: Counts) -> Option<Counted> {
-    let out = Counted { what: what.clone() }
+priv fn counted(what: Ware, counts: Counts) -> Option<Counted> {
+    let out = Counted { what }
     for spot in counts.spots {
         if spot.what() != what { continue }
         out.books += spot.cost
@@ -82,14 +70,4 @@ priv fn counted(what: str, counts: Counts) -> Option<Counted> {
         out.last = .Some(std.num.max(out.last ?? last, last))
     }
     if out.books != 0 || out.last.is_some() { .Some(out) } else { .None }
-}
-
-priv fn Counted.show(own: Counted) -> gaiap.wire.J {
-    let row = gaiap.wire.Row {}
-    row.word("what", own.what)
-    row.sum("books", own.books)
-    row.sum("counted", own.counted)
-    row.clock("firstMs", own.first)
-    row.clock("lastMs", own.last)
-    row.done()
 }

@@ -3,7 +3,7 @@ globalThis.G ??= {}
   const G = globalThis.G
   const { sum } = G
 
-  const format = 'gaiap-report/1'
+  const format = 'gaiap-report/2'
   const rowsOf = list => list?.rows ?? []
   const cents = text => text == null ? 0 : Number(text)
   const day = ms => new Date(Number(ms)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
@@ -39,7 +39,7 @@ globalThis.G ??= {}
     if (!report) return { why: 'This file is cut off or is not a report. Print it again with gaiap report.' }
     if (report.format !== format) return { why: `This is ${report.format ? `a ${report.format} file` : 'no file of the gaiap program'}. The page reads ${format}, which gaiap report prints.` }
     const kinds = fleet(report), all = [...rowsOf(report.jobs), ...others(report)].map(job => jobOf(job, kinds)), jobs = [...all.filter(busy), ...idleOf(report)]
-    const { start, end, unexplained } = report.result.credits, before = cents(start), after = cents(end), bought = sum(all, job => job.hulls)
+    const { start, end, unexplained } = report.result.cash, before = cents(start), after = cents(end), bought = sum(all, job => job.hulls)
     const beside = after - before + bought - sum(jobs, job => job.back - job.out) - cents(unexplained)
     return {
       jobs: jobs.map(({ hulls, serves, ...job }) => job),

@@ -1,139 +1,250 @@
 namespace gaiap.policy
 
-@derive(Copy, Eq)
-pub struct Period { pub from: u64, pub to: u64, pub known: u64 }
+pub const DAY: u64 = 86_400_000
+pub const WHOLE: i64 = 10_000
 
-pub struct Limits {
-    pub fresh: u64,
-    pub idle: u64,
-    pub unexplained: i64,
-    pub reason: Option<str>,
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Level { Initiative, Project, Order, Standing }
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Aim { Earn, Make, Move, Build, Defend, Serve, Explore, Support }
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Status { Active, Paused, Closed }
+
+@derive(Copy, Eq, Ord, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Relation { @std.Name(text: "self") Own, Member, Related, Independent, Autonomous, Authority, Unknown }
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Designation { Supply, Sale }
+
+@derive(Copy, Eq, Ord, Hash, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Side { Bid, Ask, Sold }
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Books { Sound, Unsure }
+
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
+pub enum Pools { Place }
+
+@derive(Eq)
+pub enum Measure { Result, Received, Spent, Hours, Units(str), Metric(str) }
+
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Period {
+    @gaiap.wire.Write(key: "fromMs") pub from: u64,
+    @gaiap.wire.Write(key: "toMs") pub to: u64,
+    @gaiap.wire.Write(key: "knownByMs") pub known: u64,
 }
 
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
+pub struct Limits {
+    @gaiap.wire.Write(key: "freshMs", omit: true) pub fresh: u64 = DAY,
+    @gaiap.wire.Write(key: "idleMs", omit: true) pub idle: u64 = 604_800_000,
+    @gaiap.wire.Write(omit: true) pub unexplained: i64 = 100,
+    @gaiap.wire.Write(omit: true) pub reason: Option<gaiap.wire.Prose> = .None,
+}
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
 pub struct Goal { pub metric: str, pub amount: i64 }
 
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
 pub struct Revision {
-    pub revision: u64,
-    pub effective: u64,
-    pub admitted: u64,
-    pub status: str,
+    pub revision: gaiap.wire.Number,
+    @gaiap.wire.Write(key: "effectiveMs") pub effective: u64,
+    @gaiap.wire.Write(key: "admittedMs") pub admitted: u64,
+    pub status: Status,
     pub officer: str,
     pub authority: str,
-    pub ceiling: Option<i64>,
+    @gaiap.wire.Write(omit: true) pub ceiling: Option<i64>,
 }
 
-pub struct Plan { pub measure: str, pub amount: i64 }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Plan { pub measure: Measure, pub amount: i64 }
 
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
 pub struct Purpose {
     pub id: str,
-    pub parent: Option<str>,
-    pub title: str,
-    pub level: str,
-    pub aim: str,
-    pub goals: Vec<Goal>,
-    pub plan: Vec<Plan>,
-    pub revisions: Vec<Revision>,
+    @gaiap.wire.Write(omit: true) pub parent: Option<str>,
+    pub title: gaiap.wire.Prose,
+    pub level: Level,
+    pub aim: Aim,
+    @gaiap.wire.Write(omit: true) pub goals: Vec<Goal>,
+    @gaiap.wire.Write(omit: true) pub plan: Vec<Plan>,
+    @gaiap.wire.Write(omit: true) pub revisions: Vec<Revision>,
 }
 
-pub struct Place { pub id: str, pub parent: Option<str>, pub kind: str }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Place { pub id: str, @gaiap.wire.Write(omit: true) pub parent: Option<str>, pub kind: str }
 
-pub struct Party { pub id: str, pub kind: str }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Party { pub id: str, pub kind: Relation }
 
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
 pub struct Quote {
     pub item: str,
     pub place: str,
-    pub side: str,
+    pub side: Side,
     pub price: i64,
-    pub depth: Option<i64>,
-    pub at: u64,
+    @gaiap.wire.Write(omit: true) pub depth: Option<i64>,
+    @gaiap.wire.Write(key: "atMs") pub at: u64,
 }
 
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(natural: true)
 pub struct Goods { pub item: str, pub place: str, pub units: i64 }
 
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true, natural: true)
 pub struct Way {
     pub id: str,
     pub gives: Goods,
     pub needs: Vec<Goods>,
     pub fees: i64,
-    pub ship: Option<str>,
-    pub hours: i64,
-    pub most: Option<i64>,
+    @gaiap.wire.Write(omit: true) pub ship: Option<str>,
+    @gaiap.wire.Write(key: "hoursMs", omit: true) pub hours: i64 = 0,
+    @gaiap.wire.Write(omit: true) pub most: Option<i64>,
 }
 
-pub struct Target { pub title: str, pub price: i64 }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(checked: true)
+pub struct Target { pub title: gaiap.wire.Prose, pub price: i64 }
 
-pub struct Use { pub item: str, pub place: Option<str>, pub designation: str }
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Use { pub item: str, @gaiap.wire.Write(omit: true) pub place: Option<str>, pub designation: Designation }
 
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-policy/1", checked: true, natural: true)
 pub struct Policy {
     pub entity: str,
     pub period: Period,
-    pub prior: Option<Period>,
-    pub materiality: i64,
-    pub limits: Limits,
-    pub purposes: Vec<Purpose>,
-    pub places: Vec<Place>,
-    pub parties: Vec<Party>,
-    pub uses: Vec<Use>,
-    pub quotes: Vec<Quote>,
-    pub ways: Vec<Way>,
-    pub keep: Vec<Goods>,
-    pub reserve: i64,
-    pub turn: Option<i64>,
-    pub target: Option<Target>,
-    pub haircut: i64,
+    @gaiap.wire.Write(omit: true) pub prior: Option<Period>,
+    @gaiap.wire.Write(omit: true) pub pools: Pools = .Place,
+    @gaiap.wire.Write(omit: true) pub materiality: i64 = 0,
+    @gaiap.wire.Write(omit: true) pub limits: Limits = Limits {},
+    @gaiap.wire.Write(omit: true) pub purposes: Vec<Purpose>,
+    @gaiap.wire.Write(omit: true) pub places: Vec<Place>,
+    @gaiap.wire.Write(omit: true) pub parties: Vec<Party>,
+    @gaiap.wire.Write(omit: true) pub uses: Vec<Use>,
+    @gaiap.wire.Write(omit: true) pub quotes: Vec<Quote>,
+    @gaiap.wire.Write(omit: true) pub ways: Vec<Way>,
+    @gaiap.wire.Write(omit: true) pub keep: Vec<Goods>,
+    @gaiap.wire.Write(omit: true) pub reserve: i64 = 0,
+    @gaiap.wire.Write(key: "turnMs", omit: true) pub turn: Option<i64>,
+    @gaiap.wire.Write(omit: true) pub target: Option<Target>,
+    @gaiap.wire.Write(omit: true) pub haircut: i64 = 2_000,
 }
 
-const POLICY: [str; 18] = [
-    "format", "entity", "period", "prior", "pools", "materiality", "limits", "purposes", "places", "parties", "uses",
-    "quotes", "ways", "keep", "reserve", "turnMs", "target", "haircut",
-]
-const PURPOSE: [str; 8] = ["id", "parent", "title", "level", "aim", "goals", "plan", "revisions"]
-const REVISION: [str; 7] = ["revision", "effectiveMs", "admittedMs", "status", "officer", "authority", "ceiling"]
-const QUOTE: [str; 6] = ["item", "place", "side", "price", "depth", "atMs"]
-const WAY: [str; 7] = ["id", "gives", "needs", "fees", "ship", "hoursMs", "most"]
-const LABELS: [str; 4] = ["id", "item", "measure", "metric"]
-
-pub const AIMS: [str; 8] = ["earn", "make", "move", "build", "defend", "serve", "explore", "support"]
-pub const LEVELS: [str; 4] = ["initiative", "project", "order", "standing"]
-pub const STATES: [str; 3] = ["active", "paused", "closed"]
-pub const PARTIES: [str; 7] = ["self", "member", "related", "independent", "autonomous", "authority", "unknown"]
-pub const DESIGNATIONS: [str; 2] = ["supply", "sale"]
-pub const SIDES: [str; 3] = ["bid", "ask", "sold"]
-pub const MEASURES: [str; 4] = ["result", "received", "spent", "hours"]
-pub const MEASURED: [str; 2] = ["units:", "metric:"]
-pub const DAY: u64 = 86_400_000
-pub const WHOLE: i64 = 10_000
-
 pub fn read(given: str) -> Policy fails { gaiap.Refused } {
-    let row = gaiap.wire.parse(given)?
-    row.only(POLICY)?
-    gaiap.require(part(row, "format", { r => try spoken(r) })? == "gaiap-policy/1", "Unknown policy version")?
-    let pools = maybe(row, "pools", { r => try spoken(r) })? ?? "place"
-    gaiap.require(pools == "place", "Each place has its own average cost. There is no pool of $pools")?
-    let out = Policy {
-        entity: part(row, "entity", { r => try name(r) })?,
-        period: part(row, "period", { r => try period(r) })?,
-        prior: maybe(row, "prior", { r => try period(r) })?,
-        materiality: maybe(row, "materiality", { r => try amount(r) })? ?? 0,
-        limits: maybe(row, "limits", { r => try limits(r) })? ?? limits(.Obj([]))?,
-        purposes: each(row, "purposes", { r => try purpose(r) })?,
-        places: each(row, "places", { r => try place(r) })?,
-        parties: each(row, "parties", { r => try party(r) })?,
-        uses: each(row, "uses", { r => try used(r) })?,
-        quotes: each(row, "quotes", { r => try quoted(r) })?,
-        ways: each(row, "ways", { r => try way(r) })?,
-        keep: each(row, "keep", { r => try goods(r) })?,
-        reserve: maybe(row, "reserve", { r => try amount(r) })? ?? 0,
-        turn: maybe(row, "turnMs", { r => try amount(r) })?,
-        target: maybe(row, "target", { r => try target(r) })?,
-        haircut: maybe(row, "haircut", { r => try amount(r) })? ?? WHOLE / 5,
+    let names = gaiap.Names.new()
+    gaiap.wire.read<Policy>(given, mut names)?
+}
+
+pub fn Aim.is_serving(own: Aim) -> bool { match own { .Earn | .Make | .Move => false, _ => true } }
+
+pub fn Measure.is_credits(own: Measure) -> bool { own is .Result || own is .Received || own is .Spent }
+
+pub fn Measure.text(own: Measure) -> str {
+    match own {
+        .Result => "result",
+        .Received => "received",
+        .Spent => "spent",
+        .Hours => "hours",
+        .Units(item) => "units:$item",
+        .Metric(name) => "metric:$name",
     }
-    gaiap.require(out.turn != .Some(0), "turnMs: a turn takes time")?
-    gaiap.require(out.haircut <= WHOLE, "haircut: it takes at most the whole price, 10000")?
-    out.placed()?
-    out.once()?
-    out.acyclic()?
-    out
+}
+
+priv fn Measure.named(text: str) -> Option<Measure> {
+    match text {
+        "result" => .Some(.Result),
+        "received" => .Some(.Received),
+        "spent" => .Some(.Spent),
+        "hours" => .Some(.Hours),
+        _ => {
+            let parts = text.split_once(":") catch { NotFound => return .None }
+            match parts.before {
+                "units" if !parts.after.is_empty() => .Some(.Units(parts.after)),
+                "metric" if !parts.after.is_empty() => .Some(.Metric(parts.after)),
+                _ => .None,
+            }
+        }
+    }
+}
+
+impl gaiap.wire.Read for Measure {
+    fn read(row: std.json.DocNode, mut names: gaiap.Names) -> Measure fails { gaiap.wire.Bad } {
+        let text = gaiap.wire.Read.read<str>(row, mut names)?
+        Measure.named(text) ?? fail gaiap.wire.Bad { why: "$text is not one of result, received, spent, hours, units:<item>, metric:<name>" }
+    }
+}
+
+impl gaiap.wire.Write for Measure {
+    fn write(own: Measure, names: gaiap.Names, mut out: std.bytes.Bytes) { gaiap.wire.word(mut out, own.text()) }
+}
+
+impl gaiap.wire.Sound for Period {
+    fn sound(own: Period) fails { gaiap.Refused } { gaiap.require(own.from <= own.to && own.to <= own.known, "it goes from fromMs to toMs, and knownByMs is not before its end")? }
+}
+
+impl gaiap.wire.Sound for Limits {
+    fn sound(own: Limits) fails { gaiap.Refused } {
+        gaiap.require(own.fresh > 0 && own.idle > 0, "a time limit is above zero")?
+        gaiap.require(own.unexplained <= WHOLE, "unexplained is at most the whole, 10000")?
+    }
+}
+
+impl gaiap.wire.Sound for Plan {
+    fn sound(own: Plan) fails { gaiap.Refused } {
+        gaiap.require(own.amount != std.i64.MIN, "A plan goes no lower than the largest loss the books can keep")?
+        gaiap.require(own.amount >= 0 || own.measure == .Result, "Only a result can be planned below zero")?
+    }
+}
+
+impl gaiap.wire.Sound for Purpose {
+    fn sound(own: Purpose) fails { gaiap.Refused } {
+        for at in 0..own.revisions.len() {
+            let now = own.revisions[at]
+            let follows = at == 0 || own.revisions[at - 1].effective < now.effective && own.revisions[at - 1].admitted <= now.admitted
+            gaiap.require(now.revision.value == at + 1 && follows, "The revisions are out of order")?
+        }
+    }
+}
+
+impl gaiap.wire.Sound for Quote {
+    fn sound(own: Quote) fails { gaiap.Refused } { gaiap.require(own.side != .Sold || (own.depth ?? 0) > 0, "sold needs in depth how many units outsiders took at this mean price")? }
+}
+
+impl gaiap.wire.Sound for Way {
+    fn sound(own: Way) fails { gaiap.Refused } {
+        gaiap.require(own.gives.units > 0 && !own.needs.any({ need => need.units == 0 }), "A run gives and needs at least one unit of each good")?
+        let spots: Set<str> = Set.new()
+        for need in own.needs { gaiap.require(spots.insert("${need.item} ${need.place}"), "It needs the same good at the same place twice")? }
+        gaiap.require(!spots.contains("${own.gives.item} ${own.gives.place}"), "It needs the ${own.gives.item} that it gives")?
+        gaiap.require(own.ship.is_some() == (own.hours > 0), "A way that takes time names its ship, and the other way round")?
+        gaiap.require(own.most != .Some(0), "most: leave it out, or say how many units a turn can bring")?
+    }
+}
+
+impl gaiap.wire.Sound for Target {
+    fn sound(own: Target) fails { gaiap.Refused } { gaiap.require(own.price > 0, "it has a price above zero")? }
+}
+
+impl gaiap.wire.Sound for Policy {
+    fn sound(own: Policy) fails { gaiap.Refused } {
+        gaiap.require(own.turn != .Some(0), "turnMs: a turn takes time")?
+        gaiap.require(own.haircut <= WHOLE, "haircut: it takes at most the whole price, 10000")?
+        own.placed()?
+        own.once()?
+        own.acyclic()?
+    }
 }
 
 pub fn Policy.purpose(own: Policy, id: str) -> Option<view Purpose> from { own } {
@@ -143,16 +254,13 @@ pub fn Policy.purpose(own: Policy, id: str) -> Option<view Purpose> from { own }
     .None
 }
 
-pub fn Policy.party(own: Policy, id: str) -> str {
-    for party in own.parties {
-        if party.id == id { return party.kind.clone() }
-    }
-    "unknown"
+pub fn Policy.party(own: Policy, id: str) -> Relation {
+    for party in own.parties { if party.id == id { return party.kind } }
+    .Unknown
 }
 
 pub fn Policy.inside(own: Policy, party: str) -> bool {
-    let kind = own.party(party)
-    kind == "self" || kind == "member"
+    own.party(party).is_inside()
 }
 
 pub fn Policy.in_force(own: Policy, id: str, at: u64, known: u64) -> Option<view Revision> from { own } {
@@ -164,6 +272,8 @@ pub fn Policy.in_force(own: Policy, id: str, at: u64, known: u64) -> Option<view
     }
     .None
 }
+
+pub fn Relation.is_inside(own: Relation) -> bool { own == .Own || own == .Member }
 
 priv fn Policy.placed(own: Policy) fails { gaiap.Refused } {
     for quote in own.quotes { own.knows("quotes", quote.item, quote.place)? }
@@ -188,17 +298,17 @@ priv fn Policy.knows(own: Policy, list: str, name: str, place: str) fails { gaia
 priv fn Policy.once(own: Policy) fails { gaiap.Refused } {
     let told: Map<str, str> = Map.new()
     for p in own.purposes {
-        tell(mut told, "purpose ${p.id}", "${p.level} to ${p.aim}")?
+        tell(mut told, "purpose ${p.id}", "${p.level.name()} to ${p.aim.name()}")?
         for g in p.goals { tell(mut told, "goal ${g.metric} of ${p.id}", "${g.amount}")? }
-        for g in p.plan { tell(mut told, "plan ${g.measure} of ${p.id}", "${g.amount}")? }
+        for g in p.plan { tell(mut told, "plan ${g.measure.text()} of ${p.id}", "${g.amount}")? }
     }
     for p in own.places { tell(mut told, "place ${p.id}", p.kind)? }
-    for p in own.parties { tell(mut told, "party ${p.id}", p.kind)? }
+    for p in own.parties { tell(mut told, "party ${p.id}", p.kind.name())? }
     for w in own.ways { tell(mut told, "way ${w.id}", w.gives.item)? }
     for k in own.keep { tell(mut told, "stock to keep of ${k.item} at ${k.place}", "${k.units}")? }
     for u in own.uses {
         let there = if u.place is .Some(place) { " at $place" } else { "" }
-        tell(mut told, "use of ${u.item}$there", u.designation)?
+        tell(mut told, "use of ${u.item}$there", u.designation.name())?
     }
 }
 
@@ -217,196 +327,4 @@ priv fn Policy.acyclic(own: Policy) fails { gaiap.Refused } {
             at = up
         }
     }
-}
-
-priv fn period(row: gaiap.wire.J) -> Period fails { gaiap.Refused } {
-    row.only(["fromMs", "toMs", "knownByMs"])?
-    let out = Period { from: part(row, "fromMs", { r => try gaiap.ledger.natural(r) })?, to: part(row, "toMs", { r => try gaiap.ledger.natural(r) })?, known: part(row, "knownByMs", { r => try gaiap.ledger.natural(r) })? }
-    gaiap.require(out.from <= out.to && out.to <= out.known, "it goes from fromMs to toMs, and knownByMs is not before its end")?
-    out
-}
-
-priv fn limits(row: gaiap.wire.J) -> Limits fails { gaiap.Refused } {
-    row.only(["freshMs", "idleMs", "unexplained", "reason"])?
-    let out = Limits {
-        fresh: maybe(row, "freshMs", { r => try gaiap.ledger.natural(r) })? ?? DAY,
-        idle: maybe(row, "idleMs", { r => try gaiap.ledger.natural(r) })? ?? DAY * 7,
-        unexplained: maybe(row, "unexplained", { r => try amount(r) })? ?? WHOLE / 100,
-        reason: maybe(row, "reason", { r => try spoken(r) })?,
-    }
-    gaiap.require(out.fresh > 0 && out.idle > 0, "a time limit is above zero")?
-    gaiap.require(out.unexplained <= WHOLE, "unexplained is at most the whole, 10000")?
-    out
-}
-
-priv fn purpose(row: gaiap.wire.J) -> Purpose fails { gaiap.Refused } {
-    row.only(PURPOSE)?
-    let goals = each(row, "goals", { r => try goal(r) })?
-    let out = Purpose {
-        id: part(row, "id", { r => try name(r) })?,
-        parent: maybe(row, "parent", { r => try name(r) })?,
-        title: part(row, "title", { r => try spoken(r) })?,
-        level: listed(row, "level", LEVELS)?,
-        aim: listed(row, "aim", AIMS)?,
-        goals,
-        plan: each(row, "plan", { r => try plan(r) })?,
-        revisions: each(row, "revisions", { r => try revision(r) })?,
-    }
-    for at in 0..out.revisions.len() {
-        let now = out.revisions[at]
-        let follows = at == 0 || out.revisions[at - 1].effective < now.effective && out.revisions[at - 1].admitted <= now.admitted
-        gaiap.require(now.revision == at + 1 && follows, "The revisions are out of order")?
-    }
-    out
-}
-
-priv fn goal(row: gaiap.wire.J) -> Goal fails { gaiap.Refused } {
-    row.only(["metric", "amount"])?
-    Goal { metric: part(row, "metric", { r => try name(r) })?, amount: part(row, "amount", { r => try amount(r) })? }
-}
-
-priv fn plan(row: gaiap.wire.J) -> Plan fails { gaiap.Refused } {
-    row.only(["measure", "amount"])?
-    let (measure, said) = (part(row, "measure", { r => try name(r) })?, part(row, "amount", { r => try spoken(r) })?)
-    let named = gaiap.wire.among(MEASURES, measure)
-    for head in MEASURED { named = named || measure.starts_with(head) && measure.len() > head.len() }
-    gaiap.require(named, "measure is one of ${std.text.join(MEASURES.to_vec(), ", ")}, units:<item>, metric:<name>, not $measure")?
-    let amount = std.num.parse_i64(said) catch {
-        std.Malformed { .. } => fail gaiap.refuse("A plan needs a whole number"),
-        std.Overflow => fail gaiap.refuse("A plan needs a plain whole number"),
-    }
-    gaiap.require("$amount" == said && amount != std.i64.MIN, "A plan needs a plain whole number")?
-    gaiap.require(amount >= 0 || measure == "result", "Only a result can be planned below zero")?
-    Plan { measure, amount }
-}
-
-priv fn revision(row: gaiap.wire.J) -> Revision fails { gaiap.Refused } {
-    row.only(REVISION)?
-    Revision {
-        revision: part(row, "revision", { r => try counted(r) })?,
-        effective: part(row, "effectiveMs", { r => try gaiap.ledger.natural(r) })?,
-        admitted: part(row, "admittedMs", { r => try gaiap.ledger.natural(r) })?,
-        status: listed(row, "status", STATES)?,
-        officer: part(row, "officer", { r => try name(r) })?,
-        authority: part(row, "authority", { r => try name(r) })?,
-        ceiling: maybe(row, "ceiling", { r => try amount(r) })?,
-    }
-}
-
-priv fn place(row: gaiap.wire.J) -> Place fails { gaiap.Refused } {
-    row.only(["id", "parent", "kind"])?
-    Place { id: part(row, "id", { r => try name(r) })?, parent: maybe(row, "parent", { r => try name(r) })?, kind: part(row, "kind", { r => try name(r) })? }
-}
-
-priv fn party(row: gaiap.wire.J) -> Party fails { gaiap.Refused } {
-    row.only(["id", "kind"])?
-    Party { id: part(row, "id", { r => try name(r) })?, kind: listed(row, "kind", PARTIES)? }
-}
-
-priv fn used(row: gaiap.wire.J) -> Use fails { gaiap.Refused } {
-    row.only(["item", "place", "designation"])?
-    Use { item: part(row, "item", { r => try name(r) })?, place: maybe(row, "place", { r => try name(r) })?, designation: listed(row, "designation", DESIGNATIONS)? }
-}
-
-priv fn quoted(row: gaiap.wire.J) -> Quote fails { gaiap.Refused } {
-    row.only(QUOTE)?
-    let out = Quote {
-        item: part(row, "item", { r => try name(r) })?,
-        place: part(row, "place", { r => try name(r) })?,
-        side: listed(row, "side", SIDES)?,
-        price: part(row, "price", { r => try amount(r) })?,
-        depth: maybe(row, "depth", { r => try amount(r) })?,
-        at: part(row, "atMs", { r => try gaiap.ledger.natural(r) })?,
-    }
-    gaiap.require(out.side != "sold" || (out.depth ?? 0) > 0, "sold needs in depth how many units outsiders took at this mean price")?
-    out
-}
-
-priv fn goods(row: gaiap.wire.J) -> Goods fails { gaiap.Refused } {
-    row.only(["item", "place", "units"])?
-    Goods { item: part(row, "item", { r => try name(r) })?, place: part(row, "place", { r => try name(r) })?, units: part(row, "units", { r => try amount(r) })? }
-}
-
-priv fn way(row: gaiap.wire.J) -> Way fails { gaiap.Refused } {
-    row.only(WAY)?
-    row.at("needs")?
-    let out = Way {
-        id: part(row, "id", { r => try name(r) })?,
-        gives: part(row, "gives", { r => try goods(r) })?,
-        needs: each(row, "needs", { r => try goods(r) })?,
-        fees: part(row, "fees", { r => try amount(r) })?,
-        ship: maybe(row, "ship", { r => try name(r) })?,
-        hours: maybe(row, "hoursMs", { r => try amount(r) })? ?? 0,
-        most: maybe(row, "most", { r => try amount(r) })?,
-    }
-    let some = out.gives.units > 0
-    for need in out.needs { some = some && need.units > 0 }
-    gaiap.require(some, "A run gives and needs at least one unit of each good")?
-    let spots: Set<str> = Set.new()
-    for need in out.needs {
-        gaiap.require(spots.insert("${need.item} ${need.place}"), "It needs the same good at the same place twice")?
-    }
-    gaiap.require(!spots.contains("${out.gives.item} ${out.gives.place}"), "It needs the ${out.gives.item} that it gives")?
-    gaiap.require(out.ship.is_some() == (out.hours > 0), "A way that takes time names its ship, and the other way round")?
-    gaiap.require(out.most != .Some(0), "most: leave it out, or say how many units a turn can bring")?
-    out
-}
-
-priv fn target(row: gaiap.wire.J) -> Target fails { gaiap.Refused } {
-    row.only(["title", "price"])?
-    let out = Target { title: part(row, "title", { r => try spoken(r) })?, price: part(row, "price", { r => try amount(r) })? }
-    gaiap.require(out.price > 0, "it has a price above zero")?
-    out
-}
-
-priv fn each<T>(row: gaiap.wire.J, key: str, read: gaiap.wire.J -> std.Result<T, gaiap.Refused>) -> Vec<T> fails { gaiap.Refused } {
-    let out: Vec<T> = []
-    let .Some(rows) = said(row, key) else { return out }
-    let rows = rows.list() catch { gaiap.Refused { why } => fail gaiap.refuse("$key: $why") }
-    for at in 0..rows.len() {
-        match read(rows[at]) {
-            .Ok(value) => out.push(move value),
-            .Err(e) => fail gaiap.refuse("$key ${at + 1}${label(rows[at])}: ${e.why}"),
-        }
-    }
-    out
-}
-
-priv fn label(row: gaiap.wire.J) -> str {
-    for key in LABELS {
-        if row.get(key) is .Some(.Str(name)) { return " $name" }
-    }
-    ""
-}
-
-priv fn said(row: gaiap.wire.J, key: str) -> Option<view gaiap.wire.J> from { row } {
-    let .Some(value) = row.get(key) else { return .None }
-    if value.is_null() { .None } else { .Some(value) }
-}
-
-priv fn part<T>(row: gaiap.wire.J, key: str, read: gaiap.wire.J -> std.Result<T, gaiap.Refused>) -> T fails { gaiap.Refused } {
-    match read(row.at(key)?) {
-        .Ok(value) => value,
-        .Err(e) => fail gaiap.refuse("$key: ${e.why}"),
-    }
-}
-
-priv fn maybe<T>(row: gaiap.wire.J, key: str, read: gaiap.wire.J -> std.Result<T, gaiap.Refused>) -> Option<T> fails { gaiap.Refused } {
-    if said(row, key) is .None { return .None }
-    let found = part(row, key, read)?
-    .Some(found)
-}
-
-priv fn name(row: gaiap.wire.J) -> str fails { gaiap.Refused } { gaiap.ledger.public(row.text()?)?.to_owned() }
-
-priv fn spoken(row: gaiap.wire.J) -> str fails { gaiap.Refused } { row.text()?.to_owned() }
-
-priv fn amount(row: gaiap.wire.J) -> i64 fails { gaiap.Refused } { gaiap.ledger.natural(row)?.to_i64() }
-
-priv fn counted(row: gaiap.wire.J) -> u64 fails { gaiap.Refused } { row.nat()? }
-
-priv fn listed(row: gaiap.wire.J, key: str, names: [str]) -> str fails { gaiap.Refused } {
-    let value = part(row, key, { r => try name(r) })?
-    gaiap.require(gaiap.wire.among(names, value), "$key is one of ${std.text.join(names.to_vec(), ", ")}, not $value")?
-    value
 }

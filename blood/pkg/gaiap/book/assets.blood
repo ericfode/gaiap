@@ -1,108 +1,95 @@
 namespace gaiap.book
 
-pub fn Books.install(mut b: Books, g: Thing, to: Option<Hold>) -> Pool fails { gaiap.Refused } {
-    let id = b.fill(g.own).lot
-    let side = if to is .Some(hold) { hold.place } else { gaiap.ledger.NONE }
-    let place = g.own.place.or(side).or(b.at.place)
-    if b.lot(id) is .Some(lot) && lot.open { fail gaiap.refuse("${b.text(id)} is here already") }
-    if g.item.is_none() { fail gaiap.refuse("Say in item what ${b.text(id)} is") }
-    let at = gaiap.ledger.Dims { place, item: g.item, ..gaiap.ledger.NOWHERE }
-    b.put(id, begun(.Plant, at, b.now))
-    b.store(Hold { place, lot: id }, g.item)?
+pub fn Books.install(mut b: Books, a: Act, thing: Thing, to: Option<Named>) -> Pool fails { gaiap.Refused, Waits } {
+    let id = a.asset(thing)?
+    let side = if to is .Some(named) { named.hold.place } else { gaiap.NONE }
+    let place = thing.at.place.or(side).or(a.at.place)
+    if b.is_open(id) { fail gaiap.refuse("${b.text(id)} is here already") }
+    if thing.at.item.is_none() { fail gaiap.refuse("Say in item what ${b.text(id)} is") }
+    b.put(id, Lot { shell: .Plant, at: gaiap.ledger.Dims { place, item: thing.at.item }, since: a.now })
+    b.store(Hold { place, lot: id }, thing.at.item)?
 }
 
-pub fn begun(shell: Shell, at: gaiap.ledger.Dims, since: i64) -> Lot {
-    Lot { shell, open: true, missing: false, at, with: gaiap.ledger.NONE, recipe: gaiap.ledger.NONE, doubt: Doubt { blank: 0, units: 1 }, since, due: .None }
-}
-
-pub fn Books.strip(mut b: Books, id: gaiap.ledger.Sym) -> Vec<(Pool, Load)> fails { gaiap.Refused } {
+pub fn Books.strip(mut b: Books, a: Act, id: gaiap.Sym) -> Vec<(Pool, Load)> fails { gaiap.Refused, Waits } {
     let lot = b.asset(id)?
-    let out: Vec<(Pool, Load)> = []
-    for pool in b.inside(id)? { out.push((pool, b.take(pool, b.has(pool.units))?)) }
-    b.put(id, Lot { open: false, ..lot })
+    let out: Vec<(Pool, Load)> = [(pool, b.take(a, pool, b.has(pool.units))?) for pool in b.inside(id)?]
+    b.put(id, Lot { state: .Over, ..lot })
     out
 }
 
-priv fn Books.asset(mut b: Books, id: gaiap.ledger.Sym) -> Lot fails { gaiap.Refused } {
+priv fn Books.asset(mut b: Books, id: gaiap.Sym) -> Lot fails { gaiap.Refused, Waits } {
     let lot = b.live(id)?
     if lot.shell != .Plant { fail gaiap.refuse("${b.text(id)} is no ship or machine") }
     lot
 }
 
-pub fn Books.berth(mut b: Books, id: gaiap.ledger.Sym, place: gaiap.ledger.Sym) fails { gaiap.Refused } {
+pub fn Books.berth(mut b: Books, a: Act, id: gaiap.Sym, place: gaiap.Sym) fails { gaiap.Refused, Waits } {
     let lot = b.asset(id)?
     if lot.at.place == place { return }
     let pools = b.inside(id)?
     b.put(id, Lot { at: gaiap.ledger.Dims { place, ..lot.at }, ..lot })
     for from in pools {
         let to = b.store(Hold { place, lot: id }, from.item)?
-        b.carry(from, to, b.has(from.units))?
+        b.carry(a, from, to, b.has(from.units))?
     }
 }
 
-pub fn Books.absent(mut b: Books, id: gaiap.ledger.Sym) fails { gaiap.Refused } {
+pub fn Books.absent(mut b: Books, a: Act, id: gaiap.Sym) fails { gaiap.Refused, Waits } {
     let lot = b.asset(id)?
-    for pool in b.inside(id)? { b.vanish(pool, b.has(pool.units))? }
-    b.put(id, Lot { open: false, missing: true, ..lot })
+    for pool in b.inside(id)? { b.vanish(a, pool, b.has(pool.units))? }
+    b.put(id, Lot { state: .Missing, ..lot })
 }
 
-pub fn Books.wake(mut b: Books, id: gaiap.ledger.Sym, was: Lot) -> Lot fails { gaiap.Refused } {
-    let lot = Lot { open: true, missing: false, ..was }
+pub fn Books.wake(mut b: Books, id: gaiap.Sym, was: Lot) -> Lot fails { gaiap.Refused } {
+    let lot = Lot { state: .Open, ..was }
     b.put(id, lot)
-    for cell in b.of(id, "out:missing") {
-        let to = b.cell(b.j.cell_at(cell).unit, "held:service", b.dims(cell))?
+    for cell in b.of(id, { account => account == gaiap.ledger.Code.OutMissing.plain() }) {
+        let to = b.cell(b.j.cell_at(cell).unit, gaiap.ledger.Code.HeldService.plain(), b.dims(cell))?
         b.step(b.has(cell), cell, to, .Unexplained)?
     }
-    for cell in b.of(id, MISSING) {
-        let to = b.money("asset:plant", b.dims(cell))?
+    let lost = gaiap.ledger.Code.EquityUnidentified.of(b.marks.missing)
+    for cell in b.of(id, { account => account == lost }) {
+        let to = b.credits(.AssetPlant, b.dims(cell))?
         b.step(b.has(cell), cell, to, .Unexplained)?
     }
     lot
 }
 
-pub fn Books.lose(mut b: Books, e: Event) fails { gaiap.Refused } {
-    let d = e.deed
-    let account = "expense:loss:${b.text(d.word)}"
-    for g in d.things {
-        let hold = b.there(g.own, g.item, d.from)?
-        if !g.asset && b.guest(hold) {
-            b.entrust(g.item, g.units ?? 0, hold.lot, false)?
-            continue
+pub fn Books.lose(mut b: Books, a: Act, d: Lose) fails { gaiap.Refused, Waits } {
+    let account = gaiap.ledger.Code.ExpenseLoss.of(d.cause)
+    for thing in d.things.all() {
+        if !thing.is_asset() {
+            let hold = b.there(a, thing.at, d.from)?
+            if b.is_guest(hold) {
+                b.hand_back(a, thing, hold.lot)?
+                continue
+            }
         }
-        let own = b.fill(g.own)
-        let item = if g.asset { b.live(own.lot)?.at.item } else { g.item }
-        for (pool, load) in b.lift(g, d.from)? {
+        let own = a.fill(thing.at)
+        let item = if thing.is_asset() { b.live(a.asset(thing)?)?.at.item } else { thing.at.item }
+        for (pool, load) in b.lift(a, thing, d.from)? {
             let at = gaiap.ledger.Dims { item, place: own.place.or(pool.at.place), ..own }
-            let cost = b.money(account, at)?
-            b.leave(pool, load, cost, "out:lost", at)?
+            b.leave(a, pool, load, b.money(account, at)?, gaiap.ledger.Code.OutLost.plain(), at)?
         }
     }
-    for line in d.cash {
-        let from = b.till(line.own, d.from)?
-        let to = b.money(account, b.fill(line.own))?
-        b.step(line.amount ?? 0, from, to, b.basis)?
+    for till in d.cash { b.step(till.amount, b.till(a, till.at, d.from)?, b.money(account, a.fill(till.at.dims()))?, a.basis)? }
+}
+
+pub fn Books.impair(mut b: Books, a: Act, d: Impair) fails { gaiap.Refused, Waits } {
+    let account = gaiap.ledger.Account { code: .ExpenseImpairment, detail: d.cause }
+    for cut in d.things.all() {
+        let from = if cut.thing.is_asset() { b.pot(Pot { id: a.asset(cut.thing)?, word: .None })? } else { b.pool(b.there(a, cut.thing.at, .None)?, cut.thing.at.item)?.cost }
+        let to = b.money(account, gaiap.ledger.Dims { item: b.dims(from).item, ..a.fill(cut.thing.at) })?
+        b.lessen(a, from, to, cut.amount)?
+    }
+    for claim in d.claims {
+        let at = b.known(a.fill(claim.at))
+        b.lessen(a, b.money(claim.purse.account, at)?, b.credits(.ExpenseCredit, at)?, claim.amount)?
     }
 }
 
-pub fn Books.impair(mut b: Books, e: Event) fails { gaiap.Refused } {
-    let d = e.deed
-    let account = if d.word.is_none() { "expense:impairment" } else { "expense:impairment:${b.text(d.word)}" }
-    for g in d.things {
-        let hold = b.there(g.own, g.item, .None)?
-        let from = if g.asset { b.pot(hold.lot, gaiap.ledger.NONE)? } else { b.pool(hold, g.item)?.cost }
-        let to = b.money(account, gaiap.ledger.Dims { item: b.dims(from).item, ..b.fill(g.own) })?
-        b.lessen(from, to, g.amount ?? 0)?
-    }
-    for line in d.claims {
-        let at = b.known(b.fill(line.own))
-        let from = b.money(b.text(line.account).to_owned(), at)?
-        let to = b.money("expense:credit", at)?
-        b.lessen(from, to, line.amount ?? 0)?
-    }
-}
-
-priv fn Books.lessen(mut b: Books, from: u32, to: u32, amount: i64) fails { gaiap.Refused } {
+priv fn Books.lessen(mut b: Books, a: Act, from: u32, to: u32, amount: i64) fails { gaiap.Refused } {
     let has = b.has(from)
-    if amount > has { fail gaiap.refuse("${b.account(from)} stands at $has, not at $amount or more") }
-    b.step(amount, from, to, b.basis)?
+    if amount > has { fail gaiap.refuse("${b.j.account(from)} stands at $has, not at $amount or more") }
+    b.step(amount, from, to, a.basis)?
 }

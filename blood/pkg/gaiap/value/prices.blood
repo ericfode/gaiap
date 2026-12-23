@@ -1,20 +1,22 @@
 namespace gaiap.value
 
-pub struct Step { pub source: str, pub units: i64, pub each: i64, pub amount: i64 }
+@derive(gaiap.wire.Write)
+pub struct Step { pub source: Origin, pub units: i64, pub each: i64, pub amount: i64 }
 
+@derive(gaiap.wire.Write)
 pub struct Use {
-    pub source: str,
+    pub source: Origin,
     pub item: str,
     pub place: str,
     pub units: i64,
     pub amount: i64,
     pub ship: Option<str>,
-    pub hours: i64,
+    @gaiap.wire.Write(key: "hoursMs") pub hours: i64,
 }
 
 pub struct Sum { pub amount: i64, pub short: i64, pub steps: Vec<Step>, pub chain: Vec<Use> }
 
-pub struct Buyer { pub source: str, pub units: i64, pub up: Wide, pub down: u64 }
+pub struct Buyer { pub source: Origin, pub units: i64, pub up: Wide, pub down: u64 }
 
 pub struct Prices {
     pub asks: Vec<gaiap.policy.Quote>,
@@ -25,10 +27,11 @@ pub struct Prices {
     priv bought: Market,
 }
 
+@derive(Copy)
 struct Sold { paid: i64, units: i64 }
 
 pub fn prices(j: gaiap.ledger.Journal, policy: gaiap.policy.Policy) -> Prices fails { gaiap.Refused } {
-    let asks = offers(policy, "ask")
+    let asks = offers(policy, .Ask)
     let ways = policy.ways.clone()
     let free: Map<str, i64> = Map.new()
     let outside = [way.clone() for way in ways if carries(way)]
@@ -55,7 +58,7 @@ pub fn Prices.brings(own: Prices, item: str, place: str, units: i64) -> Sum fail
         let got = own.gets(item, place, rest)?
         let given = rest - got.short
         let most = if buyers.is_empty() { std.i64.MAX } else { buyers[buyers.len() - 1].pays(given) }
-        if given > 0 { out.steps.push(step("gets", given, std.num.min(got.amount, most), false)) }
+        if given > 0 { out.steps.push(step(.Gets, given, std.num.min(got.amount, most), false)) }
         out.short = got.short
     }
     for one in out.steps { out.amount = gaiap.tally.sum(out.amount, one.amount)? }
@@ -71,7 +74,7 @@ pub fn carries(way: gaiap.policy.Way) -> bool {
     false
 }
 
-pub fn offers(policy: gaiap.policy.Policy, side: str) -> Vec<gaiap.policy.Quote> {
+pub fn offers(policy: gaiap.policy.Policy, side: gaiap.policy.Side) -> Vec<gaiap.policy.Quote> {
     let end = policy.period.to
     let near: Vec<u64> = []
     let last: Map<Good, u64> = Map.new()
@@ -101,19 +104,19 @@ priv fn known(policy: gaiap.policy.Policy) -> Vec<Good> {
 
 priv fn buyers(policy: gaiap.policy.Policy, move sales: std.BTreeMap<Good, Sold>) -> std.BTreeMap<Good, Vec<Buyer>> fails { gaiap.Refused } {
     let paid = (gaiap.policy.WHOLE - policy.haircut).to_u64()
-    for row in offers(policy, "sold") {
+    for row in offers(policy, .Sold) {
         let depth = row.depth ?? 1
         let amount = std.i64.checked_mul(row.price, depth) catch { _ => fail gaiap.refuse("${row.item} at ${row.place}: too much was sold") }
         tell(mut sales, Good { item: row.item.clone(), place: row.place.clone() }, amount, depth)?
     }
     let out: std.BTreeMap<Good, Vec<Buyer>> = std.BTreeMap.new()
-    for bid in offers(policy, "bid") {
-        buy(mut out, Good { item: bid.item.clone(), place: bid.place.clone() }, Buyer { source: "bid", units: bid.depth ?? 1, up: wide(bid.price.to_u64()), down: 1 })
+    for bid in offers(policy, .Bid) {
+        buy(mut out, Good { item: bid.item.clone(), place: bid.place.clone() }, Buyer { source: .Bid, units: bid.depth ?? 1, up: wide(bid.price.to_u64()), down: 1 })
     }
     while sales.pop_first() is .Some((good, sold)) {
         if sold.paid <= 0 || sold.units <= 0 { continue }
         let down = std.u64.checked_mul(sold.units.to_u64(), gaiap.policy.WHOLE.to_u64()) catch { _ => fail gaiap.refuse("${good.item} at ${good.place}: too much was sold") }
-        buy(mut out, good, Buyer { source: "sold", units: sold.units, up: wide(sold.paid.to_u64()).grown(paid), down })
+        buy(mut out, good, Buyer { source: .Sold, units: sold.units, up: wide(sold.paid.to_u64()).grown(paid), down })
     }
     out
 }
@@ -139,18 +142,16 @@ priv fn tell(mut sales: std.BTreeMap<Good, Sold>, move good: Good, paid: i64, un
 
 priv fn sales(j: gaiap.ledger.Journal, policy: gaiap.policy.Policy) -> std.BTreeMap<Good, Sold> fails { gaiap.Refused } {
     let out: std.BTreeMap<Good, Sold> = std.BTreeMap.new()
-    let sold = j.names.find("out:sold") ?? gaiap.ledger.NONE
-    let earned = j.names.find("revenue:goods") ?? gaiap.ledger.NONE
     for entry in j.entries {
         if !j.visible(entry, policy.period.to, policy.period.known)? || (entry.effective ?? 0) <= policy.period.from { continue }
         for m in entry.moves {
             for (side, amount) in [(m.from, m.amount), (m.to, -m.amount)] {
                 let cell = j.cells[side.to_u64()]
-                let goods = cell.account == sold
-                if !goods && cell.account != earned || cell.account.is_none() { continue }
+                let goods = cell.account == gaiap.ledger.Code.OutSold.plain()
+                if !goods && cell.account != gaiap.ledger.Code.RevenueGoods.plain() { continue }
                 let at = cell.at.or(entry.at)
                 if at.party.is_none() || policy.inside(j.text(at.party)) { continue }
-                let good = Good { item: if goods { item(j.text(cell.unit)) } else { j.text(at.item).to_owned() }, place: j.text(at.place).to_owned() }
+                let good = Good { item: if goods { item(j, cell) } else { j.text(at.item).to_owned() }, place: j.text(at.place).to_owned() }
                 if goods { tell(mut out, good, 0, -amount)? } else { tell(mut out, good, amount, 0)? }
             }
         }
@@ -158,9 +159,9 @@ priv fn sales(j: gaiap.ledger.Journal, policy: gaiap.policy.Policy) -> std.BTree
     out
 }
 
-pub fn item(unit: view str) -> str { if unit.starts_with("item:") { unit[5..].clone() } else { unit.to_owned() } }
+pub fn item(j: gaiap.ledger.Journal, cell: gaiap.ledger.Cell) -> str { if cell.unit is .Item(item) { j.text(item).to_owned() } else { cell.unit.text(j.names) } }
 
-pub fn step(source: str, units: i64, amount: i64, up: bool) -> Step {
+pub fn step(source: Origin, units: i64, amount: i64, up: bool) -> Step {
     Step { source: source.clone(), units, amount, each: if up && amount % units != 0 { amount / units + 1 } else { amount / units } }
 }
 
@@ -193,7 +194,7 @@ priv fn Market.steps(own: Market, target: u64, proof: Proof, found: Answer) -> O
         let at = used[row]
         let run = proof.runs[at]
         rows.push(row)
-        if own.makers[at].kind == .Ask {
+        if own.makers[at].origin == .Ask {
             paid.push(near(run.grown(own.sources[at].costs).down(FINE)))
             weights.push(NOTHING)
             continue
@@ -203,7 +204,7 @@ priv fn Market.steps(own: Market, target: u64, proof: Proof, found: Answer) -> O
         weights.push(product(run.down(GRID), laid))
     }
     let .Some(amounts) = share(found.amount, paid, weights) else { return .None }
-    .Some([step(own.makers[used[rows[at]]].name, units[rows[at]], amounts[at], true) for at in 0..rows.len()])
+    .Some([step(own.makers[used[rows[at]]].origin, units[rows[at]], amounts[at], true) for at in 0..rows.len()])
 }
 
 priv fn product(one: Wide, other: Wide) -> Wide {
@@ -217,7 +218,7 @@ pub fn Market.chain(own: Market, proof: Proof, amount: i64) -> Option<Vec<Use>> 
     let weights: Vec<Wide> = []
     for at in used {
         let costs = own.sources[at].costs
-        let credits = if own.makers[at].kind == .Way { own.makers[at].fees * FINE } else { costs / FINE * FINE }
+        let credits = if own.makers[at].origin is .Way(_) { own.makers[at].fees * FINE } else { costs / FINE * FINE }
         weights.push(proof.runs[at].grown(credits))
         weights.push(proof.runs[at].grown(costs - credits))
     }
@@ -229,7 +230,7 @@ priv fn Market.used(own: Market, at: u64, run: Wide, amount: i64) -> Use {
     let maker = own.makers[at]
     let good = own.goods[own.sources[at].good]
     Use {
-        source: maker.name.clone(),
+        source: maker.origin.clone(),
         item: good.item.clone(),
         place: good.place.clone(),
         units: near(run.grown(own.sources[at].gives)),

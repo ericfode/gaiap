@@ -1,0 +1,65 @@
+use wheel::laws::{Facts, Sum, Verdict, closes, payback, share, split, verdict};
+use wire::{J, R, n, s};
+use crate::read::{maybe, natural, small, whole};
+
+pub fn answer(name: &str, args: &[J]) -> R<Option<J>> {
+    match (name, args.len()) {
+        ("closes", 13) => Ok(Some(J::Bool(closes(&sum(args)?)))),
+        ("share", 3) => {
+            let told = share(whole(&args[0])?, small(&args[1])?, small(&args[2])?);
+            Ok(Some(J::Arr(vec![natural(told.own), natural(told.saved), natural(told.pushed)])))
+        }
+        ("more", 6) => {
+            let told = split(small(&args[0])?, small(&args[1])?, small(&args[2])?, small(&args[3])?, whole(&args[4])?, whole(&args[5])?);
+            Ok(Some(maybe(told.map(|more| J::Arr(vec![n(more.hours), n(more.usage), n(more.prices)])))))
+        }
+        ("verdict", 7) => Ok(Some(s(word(verdict(&facts(args)?))))),
+        ("payback", 2) => {
+            let told = payback(whole(&args[0])?, small(&args[1])?);
+            Ok(Some(maybe(told.map(|turns| n(turns as i128)))))
+        }
+        _ => Ok(None),
+    }
+}
+
+fn facts(args: &[J]) -> R<Facts> {
+    Ok(Facts {
+        known: args[0].flag()?,
+        left: small(&args[1])?,
+        before: small(&args[2])?,
+        growth: small(&args[3])?,
+        least: whole(&args[4])?,
+        works: args[5].flag()?,
+        paid: args[6].flag()?,
+    })
+}
+
+fn sum(args: &[J]) -> R<Sum> {
+    Ok(Sum {
+        received: small(&args[0])?,
+        paid: small(&args[1])?,
+        stock: small(&args[2])?,
+        lost: small(&args[3])?,
+        once: small(&args[4])?,
+        outside: small(&args[5])?,
+        put: small(&args[6])?,
+        out: small(&args[7])?,
+        credits: small(&args[8])?,
+        claims: small(&args[9])?,
+        debts: small(&args[10])?,
+        goods: small(&args[11])?,
+        back: small(&args[12])?,
+    })
+}
+
+fn word(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Unknown => "unknown",
+        Verdict::RunsDown => "runs down",
+        Verdict::Slows => "slows",
+        Verdict::Stands => "stands",
+        Verdict::Lifted => "lifted",
+        Verdict::Pushed => "pushed",
+        Verdict::Turns => "turns",
+    }
+}

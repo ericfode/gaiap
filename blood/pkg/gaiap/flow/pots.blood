@@ -14,8 +14,7 @@ pub fn sum(parts: [Share]) -> i64 {
 pub fn shared(total: i64, parts: [Share]) -> Vec<Share> fails { gaiap.Refused } {
     let weights: Vec<i64> = [part.amount for part in parts]
     let .Some(cut) = gaiap.tally.split(total, weights) else { fail gaiap.refuse("Nothing to share an amount over") }
-    let out: Vec<Share> = []
-    for at in 0..cut.len() { if cut[at] > 0 { out.push(Share { colour: parts[at].colour, amount: cut[at] }) } }
+    let out: Vec<Share> = [Share { colour: parts[at].colour, amount: cut[at] } for at in 0..cut.len() if cut[at] > 0]
     out
 }
 

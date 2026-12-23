@@ -115,10 +115,10 @@
       }
     },
     "gave": {
-      "type": "object", "additionalProperties": false, "required": ["item", "place", "units", "unpriced", "cost", "received", "sold", "passed", "lost", "missing", "held"],
+      "type": "object", "additionalProperties": false, "required": ["item", "place", "units", "unpriced", "cost", "received", "sold", "used", "passed", "lost", "missing", "held"],
       "properties": {
         "item": {"$ref": "#/$defs/name"}, "place": {"$ref": "#/$defs/word"}, "units": {"$ref": "#/$defs/signed"}, "unpriced": {"$ref": "#/$defs/signed"},
-        "cost": {"$ref": "#/$defs/signed"}, "received": {"$ref": "#/$defs/signed"}, "sold": {"$ref": "#/$defs/part"}, "passed": {"$ref": "#/$defs/part"},
+        "cost": {"$ref": "#/$defs/signed"}, "received": {"$ref": "#/$defs/signed"}, "sold": {"$ref": "#/$defs/part"}, "used": {"$ref": "#/$defs/part"}, "passed": {"$ref": "#/$defs/part"},
         "lost": {"$ref": "#/$defs/part"}, "missing": {"$ref": "#/$defs/part"}, "held": {"$ref": "#/$defs/part"}
       }
     },

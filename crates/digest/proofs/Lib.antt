@@ -23,5 +23,4 @@ pub mod Shown
 pub mod Books
 pub mod Whole
 pub mod Draws
-pub mod Crc
 pub ruleset default_tactic = (with_elements, append-nil, append_assoc)

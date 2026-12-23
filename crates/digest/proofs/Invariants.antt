@@ -6,7 +6,7 @@ use Rattle.digest.crate.given as given
 from Rattle.digest.crate.given use
     sha256-padding-given, sha256-rounds-given, sha256-schedule-given, sha256-sha256-given
 from Rattle.digest.specs use
-    Below, Distinct, IsCrcTable, ShownSized, SlotsSized, booked_out, constants, crc_from, crc_steps, digested, drawn, entry_bytes, extended, falling,
+    Below, Distinct, ShownSized, SlotsSized, booked_out, constants, digested, drawn, entry_bytes, extended, falling,
     has, hashes_of, initial, joined_up, laid_out, number_bytes, opened_of, padded, padding, rounds, scale, words
 from native.List use drop, length, replicate, take
 from std.List use List, [], ◌++◌, ◌∷◌
@@ -104,23 +104,6 @@ draw-draw = record {
 abbrev pub draw-has {𝓁} : given.draw-has-given {𝓁, _}
 draw-has = record {
   loop-one = λ now. has now.wanted now.one-iterator ≡ has now.wanted now.list.now;
-}
-
-abbrev pub crc-crc32 {𝓁} : given.crc-crc32-given {𝓁, _}
-crc-crc32 = record {
-  loop-byte = λ now. crc_from now.sum now.byte-iterator ≡ crc_from 0xffffffff now.bytes.now;
-}
-
-abbrev pub crc-table {𝓁} : given.crc-table-given {𝓁, _}
-crc-table = record {
-  loop-at = λ now. (now.at ≤ 256) × IsCrcTable now.at now.table;
-  loop-at-measure = λ now. 256 - now.at;
-}
-
-abbrev pub crc-turned {𝓁} : given.crc-turned-given {𝓁, _}
-crc-turned = record {
-  loop-left = λ now. crc_steps now.left now.sum ≡ crc_steps 8 now.start;
-  loop-left-measure = λ now. now.left;
 }
 
 abbrev pub books-laid {𝓁} : given.books-laid-given {𝓁, _}
