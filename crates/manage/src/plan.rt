@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use ledger::write::big;
 use wire::{J, R, obj, s};
-use crate::facts::Facts;
+use crate::facts::{Facts, Spot};
 use crate::shape::{Row, count, hourly, join, list, maybe, name, part};
 
 const OTHERS: usize = 5;
@@ -47,11 +47,9 @@ pub struct Lever {
 #[derive(Debug, Clone)]
 pub struct Taken { pub lever: usize, pub units: u64, pub adds: i128 }
 
-pub struct Levers {
-    pub rows: Vec<Lever>,
-    pub plan: Vec<Taken>,
-    room: BTreeMap<Key, u64>,
-}
+pub type Waits = BTreeMap<Spot, (String, Vec<(i128, String)>)>;
+
+pub struct Levers { pub rows: Vec<Lever>, pub plan: Vec<Taken>, pub waits: Waits, room: BTreeMap<Key, u64> }
 
 pub fn share(whole: u64, units: u64, of: u64) -> u64 { (whole as u128 * units as u128).div_ceil(of as u128) as u64 }
 
@@ -70,7 +68,7 @@ impl Lever {
 }
 
 impl Levers {
-    pub fn new(mut rows: Vec<Lever>, room: BTreeMap<Key, u64>, least: u64) -> R<Levers> {
+    pub fn new(mut rows: Vec<Lever>, waits: Waits, room: BTreeMap<Key, u64>, least: u64) -> R<Levers> {
         rows.sort_by(|a, b| b.adds().cmp(&a.adds()).then_with(|| a.name.cmp(&b.name)));
         for row in &mut rows { row.uses = once(&row.uses); }
         shared(&mut rows, &room);
@@ -84,7 +82,7 @@ impl Levers {
             next = led(&best);
         }
         plan.sort_by_key(|row| row.lever);
-        Ok(Levers { rows, plan, room })
+        Ok(Levers { rows, plan, waits, room })
     }
 
     pub fn sum(&self, again: bool) -> i128 { self.plan.iter().filter(|row| self.rows[row.lever].again == again).map(|row| row.adds).sum() }

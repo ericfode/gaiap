@@ -35,19 +35,14 @@ class World:
         self.quote()
         self.settle()
 
-    def few(self, low, high):
-        return self.roll.randint(low, high)
-
-    def coin(self, chance=0.5):
-        return self.roll.random() < chance
+    few = lambda self, low, high: self.roll.randint(low, high)
+    coin = lambda self, chance=0.5: self.roll.random() < chance
+    job = lambda self, name, aim: self.jobs.setdefault(name, Job(aim))
 
     def tell(self, name, hour, kind, data, **at):
         when = str(START + int(hour * HOUR))
         self.events.append({"format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": name, "kind": kind, "effectiveMs": when, "observedMs": when,
                             "admittedMs": when, "revision": 1, "corrects": None, "evidence": [f"receipt-{name}"], "at": {key: value for key, value in at.items() if value}, "data": data})
-
-    def job(self, name, aim):
-        return self.jobs.setdefault(name, Job(aim))
 
     def pay(self, job, what, amount):
         self.cash -= amount
@@ -254,7 +249,8 @@ class World:
         for item, low, high, deep in (("ore", 100, 400, 400), ("plate", 300, 900, 200)):
             for _ in range(few(0, 2)):
                 ask(item, "foundry", few(low, high), few(1, deep // 2) * 2)
-        ask("fuel", "foundry", 500, 100_000)
+        if self.seed % 10:
+            ask("fuel", "foundry", 500, 100_000)
         for kind, price in PRICES.items():
             if self.coin(0.7):
                 ask(kind, "aurora", price, 5)

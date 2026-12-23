@@ -126,7 +126,7 @@ fn target(wheel: &J, turn: &str, left: i128) -> Option<String> {
     })
 }
 
-fn tenths(parts: i128) -> String { let tenths = (parts + 999) / 1_000; format!("{}.{}", units((tenths / 10) as u64), tenths % 10) }
+pub fn tenths(parts: i128) -> String { let tenths = (parts + 999) / 1_000; format!("{}.{}", units((tenths / 10) as u64), tenths % 10) }
 
 fn find<'a>(row: &'a J, path: &str) -> Option<&'a J> { path.split('.').try_fold(row, |row, name| row.get(name)) }
 

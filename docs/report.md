@@ -123,8 +123,9 @@ flowchart LR
 
 - A job that serves is never told to stop or to give up ships: `build`, `defend`, `serve`, `explore`, `support`.
 - `adds` is for one turn. The amounts in `evidence` make it up. A lever that adds no more than `materiality` is left out.
-- Ships needed = hours of the lever ÷ the hours that such a ship usually works. Idle ships go first, then the ships of a job that stops. The rest is a lever of its own, `with new ships`, if it earns at least the usual hour.
+- Ships needed = hours of the lever ÷ the hours that such a ship usually works. Idle ships go first, then the ships of a job that stops. The rest is a lever of its own, `with new ships`. It says what they cost and how soon that is back.
 - Levers that want the same bid, offer, way, craft or ship name each other.
+- A bid whose goods lack a price or a way is no lever. The page asks for what is missing, if you sell such goods there or have a way to get them anywhere. The same holds for goods that you buy and could get yourself.
 
 ```mermaid
 flowchart LR

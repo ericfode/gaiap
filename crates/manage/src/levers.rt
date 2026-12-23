@@ -1,19 +1,21 @@
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::policy::{Policy, Quote};
 use value::crafts::Craft;
-use value::prices::{Prices, Use, offers};
+use value::prices::{Prices, Sum, Use, offers};
 use wheel::views::dated;
 use wire::R;
 use crate::facts::{Facts, Open, Spot};
+use crate::growth::tenths;
 use crate::idle::{Idle, places};
 use crate::jobs::{Jobs, SERVING, Work, scaled};
-use crate::plan::{Crew, Key, Lever, Levers, Proof, share};
-use crate::shape::{HOUR, part};
-use crate::words::{at, credits, day, listed, long, many, ship, size, some, title, units};
+use crate::plan::{Crew, Key, Lever, Levers, Proof, Waits, share};
+use crate::shape::part;
+use crate::words::{at, credits, day, listed, long, many, one, ship, size, some, title, units};
 use crate::worth::paid;
 
 const NAMES: usize = 3;
+const PLENTY: u64 = 1_000_000_000_000;
 
 struct Yard<'a, 'b> {
     facts: &'b Facts<'a>,
@@ -36,7 +38,8 @@ pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs, idle: &Idle, crafts: &[
     yard.open()?;
     yard.make()?;
     yard.once()?;
-    Levers::new(yard.rows, yard.room, facts.policy.materiality)
+    let waits = yard.waits()?;
+    Levers::new(yard.rows, waits, yard.room, facts.policy.materiality)
 }
 
 fn bid(item: &str, place: &str, price: u64) -> Key { ("bid", format!("{item} {place} at {}", credits(price as i128))) }
@@ -98,6 +101,8 @@ fn hours(proof: &[Proof]) -> BTreeMap<String, u64> {
     for row in proof.iter().filter(|row| !row.ship.is_empty()) { *out.entry(row.ship.clone()).or_default() += row.ms; }
     out
 }
+
+fn own(sum: &Sum) -> bool { sum.short == 0 && sum.steps.iter().any(|step| step.source != "ask") }
 
 fn spared(work: &Work) -> bool { work.gave.iter().all(|row| row.source == "outside") }
 
@@ -184,26 +189,49 @@ impl Yard<'_, '_> {
             let price = credits(row.price as i128);
             let sells = Proof { what: "bid".to_string(), item: row.item.clone(), place: row.place.clone(), units: row.units, amount: row.price as i128 * row.units as i128, ..Proof::default() };
             let says = |count: u64| format!("sell {} more {} {} for {price} each", units(count), many(&row.item, count), at(&row.place));
-            self.send(Lever { kind: "open", again: true, name: format!("{} {} at {price}", row.item, row.place), item: row.item.clone(), place: row.place.clone(), units: row.units, ends: row.ends.clone(), proof: [vec![sells], chain(&row.chain)].concat(), ..Lever::default() }, row.above >= 0, &says)?;
+            self.send(Lever { kind: "open", again: true, name: format!("{} {} at {price}", row.item, row.place), item: row.item.clone(), place: row.place.clone(), units: row.units, ends: row.ends.clone(), proof: [vec![sells], chain(&row.chain)].concat(), ..Lever::default() }, &says)?;
         }
         Ok(())
     }
 
     fn make(&mut self) -> R<()> {
-        let pace = self.jobs.pace();
         for ((item, place), lump) in &self.facts.bought {
             let count = self.pace(lump.units as i128) as u64;
             let sum = self.prices.gets(item, place, count)?;
-            if count == 0 || sum.short > 0 || sum.steps.iter().all(|step| step.source == "ask") { continue; }
+            if count == 0 || !own(&sum) { continue; }
             let cost = part(lump.cost, lump.units.max(count), count)?;
             let saved = Proof { what: "bought".to_string(), item: item.clone(), place: place.clone(), units: count, amount: cost, ..Proof::default() };
             let proof = [vec![saved], chain(&sum.chain)].concat();
-            let usual: i128 = hours(&proof).iter().map(|(kind, ms)| scaled(pace.get(kind).copied().unwrap_or(0) as i128, *ms as i128, HOUR as i128)).sum();
-            let better = cost - sum.amount as i128 >= usual;
             let says = |count: u64| format!("get {} {} yourself instead of buying", some(item, count), at(place));
-            self.send(Lever { kind: "make", again: true, name: format!("{item} {place}"), item: item.clone(), place: place.clone(), units: count, ends: "need".to_string(), proof, ..Lever::default() }, better, &says)?;
+            self.send(Lever { kind: "make", again: true, name: format!("{item} {place}"), item: item.clone(), place: place.clone(), units: count, ends: "need".to_string(), proof, ..Lever::default() }, &says)?;
         }
         Ok(())
+    }
+
+    fn waits(&self) -> R<Waits> {
+        let (facts, mut policy, mut blind, mut out) = (self.facts, unserved(self.facts), BTreeMap::new(), Waits::new());
+        let gives = |item: &str, place: Option<&str>| policy.ways.iter().any(|way| way.gives.item == item && place.is_none_or(|place| way.gives.place == place));
+        let ours = |bid: &&Quote| gives(&bid.item, None) || facts.sold.contains_key(&(bid.item.clone(), bid.place.clone()));
+        let needs = policy.ways.iter().flat_map(|way| &way.needs).map(|need| (&need.item, &need.place, format!("price for {}", one(&need.item))));
+        for (item, place, what) in needs.chain(offers(&policy, "bid").into_iter().filter(ours).map(|bid| (&bid.item, &bid.place, format!("way to get {}", many(&bid.item, 2))))) {
+            if !gives(item, Some(place)) && self.prices.gets(item, place, 1)?.short > 0 { blind.entry((item.clone(), place.clone())).or_insert(what); }
+        }
+        policy.quotes.extend(blind.keys().map(|(item, place)| Quote { item: item.clone(), place: place.clone(), side: "ask".to_string(), price: 1, depth: Some(PLENTY), at: facts.policy.period.to }));
+        let prices = Prices::new(self.prices.journal, &policy)?;
+        let mut add = |chain: Vec<Use>, amount: i128, says: String| for row in chain {
+            let spot = (row.item, row.place);
+            if let Some(what) = blind.get(&spot) { out.entry(spot).or_insert_with(|| (what.clone(), Vec::new())).1.push((amount, says.clone())); }
+        };
+        for row in prices.openings(&BTreeMap::new())? {
+            let known = self.prices.gets(&row.item, &row.place, 1)?;
+            if known.short > 0 || known.amount >= row.price { add(row.chain, row.gain as i128, format!("the bid for {} {} pays", some(&row.item, row.units), at(&row.place))); }
+        }
+        for ((item, place), lump) in &facts.bought {
+            let guess = prices.gets(item, place, lump.units)?;
+            if own(&guess) && !own(&self.prices.gets(item, place, lump.units)?) { add(guess.chain, lump.cost - guess.amount as i128, format!("you should get {} {} yourself instead of buying", some(item, lump.units), at(place))); }
+        }
+        for row in out.values_mut() { row.1.sort_by(|a, b| b.cmp(a)); }
+        Ok(out)
     }
 
     fn ships(&self, kind: &str, ms: u64) -> u64 {
@@ -215,7 +243,7 @@ impl Yard<'_, '_> {
         std::iter::once((("ships", kind.to_string()), String::new())).chain(self.stops.iter().map(|job| (crew(job, kind), job.clone()))).collect()
     }
 
-    fn send(&mut self, it: Lever, better: bool, says: &dyn Fn(u64) -> String) -> R<()> {
+    fn send(&mut self, it: Lever, says: &dyn Fn(u64) -> String) -> R<()> {
         let need: Vec<(String, u64)> = hours(&it.proof).into_iter().map(|(kind, ms)| { let ships = self.ships(&kind, ms); (kind, ships) }).collect();
         let have = |kind: &str| self.spots(kind).iter().map(|spot| self.count(&spot.0)).sum::<u64>();
         let fits = need.iter().map(|(kind, ships)| (it.units as u128 * have(kind).min(*ships) as u128 / *ships as u128) as u64).min().unwrap_or(it.units);
@@ -226,7 +254,7 @@ impl Yard<'_, '_> {
             let lever = self.crewed(Lever { name: format!("{} {}", it.kind, it.name), units: fits, proof: near.clone(), ..it.clone() }, &ships, &mut drawn, says(fits));
             self.push(lever);
         }
-        if fits < it.units && better {
+        if fits < it.units && it.again {
             let ships = need.iter().map(|(kind, ships)| (kind.clone(), ships - share(*ships, fits, it.units))).collect::<Vec<_>>();
             let lever = self.crewed(Lever { name: format!("{} {} with new ships", it.kind, it.name), units: it.units - fits, proof: rest(&it.proof, &near), ..it.clone() }, &ships, &mut drawn, says(it.units - fits));
             self.push(lever);
@@ -265,6 +293,7 @@ impl Yard<'_, '_> {
             }
             lever.crew.push(row);
         }
+        if let Some(once) = lever.once.filter(|once| *once > 0 && lever.adds() > 0) { lever.says += &format!(" That is back in {} {}s.", tenths(once * 10_000 / lever.adds()), self.facts.turn()); }
         self.finished(lever)
     }
 
@@ -336,7 +365,7 @@ impl Yard<'_, '_> {
             let sales = good.sales.iter().map(|row| Proof { what: row.source.clone(), item: row.item.clone(), place: row.place.clone(), units: row.units, amount: row.amount as i128, ..Proof::default() });
             let (home, shops) = (at(&good.place), listed(&places(&good.sales).into_iter().map(at).collect::<Vec<_>>()));
             let says = |count: u64| format!("sell {} {shops} that nobody uses{}", some(&good.item, count), if shops.contains(&home) { String::new() } else { format!(" {home}") });
-            self.send(Lever { kind: "sell", name: format!("{} {}", good.item, good.place), item: good.item.clone(), place: good.place.clone(), units: good.sales.iter().map(|row| row.units).sum(), proof: sales.chain(chain(&good.chain)).collect(), ..Lever::default() }, false, &says)?;
+            self.send(Lever { kind: "sell", name: format!("{} {}", good.item, good.place), item: good.item.clone(), place: good.place.clone(), units: good.sales.iter().map(|row| row.units).sum(), proof: sales.chain(chain(&good.chain)).collect(), ..Lever::default() }, &says)?;
         }
         let to = self.facts.policy.period.to;
         let single = |kind: &'static str, open: &Open, from: &str, says: String| Lever { kind, name: format!("{kind} {}{from}", open.lot), says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0), proof: vec![line(if kind == "free" { "order" } else { "claim" }, open.amount)], ..Lever::default() };

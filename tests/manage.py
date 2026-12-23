@@ -122,7 +122,19 @@ class Plates(unittest.TestCase):
         self.assertEqual([(lever["name"], lever["adds"], lever["once"], lever["needs"]["ships"][0]["buy"]) for lever in own["rows"]],
                          [("open plate aurora at 12.00 with new ships", "50000", "70000", "1"), ("move bring-ore to open plate aurora at 12.00", "30000", "0", "0")])
         self.assertEqual([(lever["lever"], lever["units"], lever["adds"]) for lever in own["plan"]["rows"]], [("move bring-ore to open plate aurora at 12.00", "75", "22500")])
-        self.assertIn("+500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It takes 1 more hauler for 700.00 once. It needs 700.00 for goods and fees first, and ends when the bid is filled.", " ".join(brief(books).split()))
+        self.assertIn("+500.00 a week: sell 100 more plates at Aurora for 12.00 each. Buy 200 ore at Foundry for it. It takes 1 more hauler for 700.00 once. That is back in 1.4 weeks. It needs 700.00 for goods and fees first, and ends when the bid is filled.", " ".join(brief(books).split()))
+
+    def test_a_bid_or_a_purchase_that_lacks_a_price_is_a_question_and_no_lever(self):
+        fuel = lambda _, policy: policy["quotes"].remove(row(policy["quotes"], item="fuel", side="ask"))
+        more = lambda events, policy: (fuel(events, policy), policy["quotes"].append(quote("plate", "bid", "aurora", 11, 10)))
+        ways = lambda _, policy: (policy.update(ways=[]), policy["quotes"].append(quote("relic", "bid", "aurora", 90, 10)))
+        price, way = "price for fuel at Foundry", "way to get plates at Aurora"
+        for number, change, what, worth, tells in ((1, fuel, price, 109_920, "the bid for 100 plates at Aurora pays."), (1, more, price, 119_912, "the bid for 100 plates at Aurora pays. 1 more answer waits for it."),
+                (1, ways, way, 119_900, "the bid for 100 plates at Aurora pays."), (2, fuel, price, 39_960, "you should get 200 ore at Foundry yourself instead of buying.")):
+            books = self.altered(change, number)
+            own = page(books)
+            self.assertEqual((own["levers"]["rows"], [(ask["says"], ask["worth"]) for ask in own["ask"]["rows"] if ask["worth"]]), ([], [(f"Nobody wrote down a {what}. Nobody can say until then if {tells}", str(worth))]))
+            self.assertIn(f"This page finds nothing that adds credits. It knows {"no open bid of a buyer and " if number == 2 else ""}no {what}. Write that down, and it can say more.", " ".join(brief(books).split()))
 
     def test_crafting_at_a_loss_is_said_and_so_is_where_it_pays(self):
         for price, adds, answer, carried, kinds in ((3, -20, "Only if you sell where you make", " Carried to Aurora they would have added 420.00.", ["open", "move"]), (8, -820, "Yes", "", ["buy", "open", "move"])):
@@ -159,13 +171,12 @@ class Plates(unittest.TestCase):
 
     def test_gaps_above_one_hundredth_make_everything_unsure(self):
         for missing, share, status in ((2_400, "100", "sound"), (3_000, "124", "unsure")):
-            with self.subTest(missing=missing):
-                books = self.altered(lambda events, _: events["count-1"]["data"]["cash"][0].update(amount=str(200_000 - missing)))
-                own, text = page(books), brief(books)
-                self.assertEqual((own["trust"]["gaps"], own["trust"]["share"]), (str(missing), share))
-                self.assertEqual({own[name]["status"] for name in ("trust", "result", "jobs", "crafts", "levers")}, {status})
-                self.assertEqual((own["result"]["result"], own["result"]["credits"]["unexplained"], own["ask"]["rows"][0]["worth"]), ("70000", str(-missing), str(missing)))
-                self.assertEqual("Do not rely on this page yet." in text, status == "unsure")
+            books = self.altered(lambda events, _: events["count-1"]["data"]["cash"][0].update(amount=str(200_000 - missing)))
+            own, text = page(books), brief(books)
+            self.assertEqual((own["trust"]["gaps"], own["trust"]["share"]), (str(missing), share))
+            self.assertEqual({own[name]["status"] for name in ("trust", "result", "jobs", "crafts", "levers")}, {status})
+            self.assertEqual((own["result"]["result"], own["result"]["credits"]["unexplained"], own["ask"]["rows"][0]["worth"]), ("70000", str(-missing), str(missing)))
+            self.assertEqual("Do not rely on this page yet." in text, status == "unsure")
 
     def test_plan_and_actual_split_into_quantity_and_price(self):
         def fewer(events, policy):
@@ -230,8 +241,7 @@ class Small(unittest.TestCase):
 
     def test_a_trip_tells_each_step_where_it_happened(self):
         trip = {"lot": "trip-1", "purpose": "trade", "actor": "pilot-1"}
-        events = [
-            event("start", 0, "open", {"balances": [cash(500 * CR)], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+        events = [event("start", 0, "open", {"balances": [cash(500 * CR)], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
             event("go", 1, "begin", {"as": "run", "with": pilot.SHIP}, place="foundry", **trip),
             event("fuel", 1, "spend", {"by": [cash(10 * CR)], "into": [into("trip-1", "fuel")]}, place="foundry", party="yard", **trip),
             event("water", 5, "buy", {"goods": [good("water", 20, 40 * CR, lot="trip-1")], "by": [cash()]}, place="aurora", party="kestrel", **trip),
@@ -250,8 +260,7 @@ class Small(unittest.TestCase):
         at = {"purpose": "hall", "actor": "pilot-1", "place": "foundry"}
         for aim, price, received, spent, lost, kept, each in (("support", None, 0, 750, 0, 700, 50), ("build", None, 0, 750, 0, 700, 750), ("support", 800, 100, 90, 0, 40, 50), ("support", 600, 0, 190, 100, 140, 150)):
             with self.subTest(aim=aim, price=price):
-                events = [
-                    event("start", 0, "open", {"balances": [cash(1000 * CR)]}),
+                events = [event("start", 0, "open", {"balances": [cash(1000 * CR)]}),
                     event("buy", 2, "buy", {"by": [cash(700 * CR)], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}, party="yard", **at),
                     event("rent", 3, "spend", {"by": [cash(50 * CR)], "into": [line("upkeep")]}, party="yard", **at),
                     event("share", 4, "spend", {"by": [cash(30 * CR)], "into": [line("distributed")]}, **at),
@@ -373,20 +382,18 @@ class Small(unittest.TestCase):
 
     def test_goods_that_nobody_took_for_a_week_are_stuck(self):
         at, water = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}, {"item": "water", "place": "aurora"}
-        events = [
-            event("start", -40, "open", {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="aurora")]}),
+        events = [event("start", -40, "open", {"balances": [cash(100 * CR)], "goods": [good("water", 20, 40 * CR, place="aurora")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="aurora")]}),
             event("order", 30, "begin", {"as": "ask", "goods": [good("water", 5)]}, lot="ask-1", **at),
             event("go", -20, "begin", {"as": "run", "with": pilot.SHIP, "goods": [good("water", 4)]}, lot="trip-1", **at),
             event("give", -20, "begin", {"as": "parcel", "goods": [good("water", 2)]}, lot="parcel-1", **at)]
         policy = pilot.policy(purposes=[purpose("hall", "Hall of Aurora")], quotes=[quote("water", "bid", "aurora", 3, 100)])
         drink = event("drink", 50, "use", {"goods": [good("water", 1)], "into": [line("supplies")]}, **at)
         for more, words, units in (([], {}, 9), ([], {"keep": [{**water, "units": "4"}]}, 5), ([], {"uses": [{**water, "designation": "supply"}]}, 0), ([drink], {}, 0)):
-            with self.subTest(units=units, words=words):
-                own, left = page(booked("aside", events + more, {**policy, **words})), 20 - len(more)
-                self.assertEqual([[row[name] for name in ("units", "setAside", "underWay", "cost", "brings")] for row in own["stock"]["rows"]], [[str(left), "5", "6", str(200 * left), str(300 * left)]])
-                self.assertEqual(own["stuck"]["goods"]["rows"], [{**water, "units": str(units), "cost": str(200 * units), "brings": str(300 * units), "at": ["aurora"], "from": ["bid"]}] if units else [])
-                self.assertEqual([(lever["name"], lever["units"], lever["adds"]) for lever in own["levers"]["rows"]], [("sell water aurora", str(units), str(300 * units))] if units else [])
-                self.assertEqual([open["lot"] for open in own["stuck"]["unfinished"]["rows"]], ["trip-1", "parcel-1"])
+            own, left = page(booked("aside", events + more, {**policy, **words})), 20 - len(more)
+            self.assertEqual([[row[name] for name in ("units", "setAside", "underWay", "cost", "brings")] for row in own["stock"]["rows"]], [[str(left), "5", "6", str(200 * left), str(300 * left)]])
+            self.assertEqual(own["stuck"]["goods"]["rows"], [{**water, "units": str(units), "cost": str(200 * units), "brings": str(300 * units), "at": ["aurora"], "from": ["bid"]}] if units else [])
+            self.assertEqual([(lever["name"], lever["units"], lever["adds"]) for lever in own["levers"]["rows"]], [("sell water aurora", str(units), str(300 * units))] if units else [])
+            self.assertEqual([open["lot"] for open in own["stuck"]["unfinished"]["rows"]], ["trip-1", "parcel-1"])
 
     def test_goods_that_a_job_uses_up_are_told_before_they_run_out(self):
         at, goods = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}, {"water": 100, "spare-parts": 12, "ice": 100, "fuel": 10, "lamp": 10}
@@ -401,17 +408,16 @@ class Small(unittest.TestCase):
 
     def test_a_goal_that_nobody_recorded_is_not_a_missed_goal(self):
         for days, each, reason in ((None, None, "no-record"), (5, "1000", "goal-missed"), (10, "500", "as-planned")):
-            with self.subTest(days=days):
-                at = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}
-                events = [event("start", 0, "open", {"balances": [cash(500 * CR)]}), event("lamps", 2, "spend", {"by": [cash(50 * CR)], "into": [line("upkeep")]}, party="yard", **at)]
-                events += [event("open-days", 100, "achieve", {"results": [{"metric": "open-days", "amount": str(days)}]}, **at)] if days else []
-                books = booked("hall", events, pilot.policy(purposes=[purpose("hall", "Hall of Aurora", "support", [("open-days", 7)], plan=[{"measure": "metric:open-days", "amount": "7"}])]))
-                whole, reached = page(books), days and str(days)
-                own = job(whole, "hall")
-                self.assertEqual((own["goals"], own["verdict"], own["reason"]), ([{"metric": "open-days", "goal": "7", "reached": reached, "each": each}], "serves", reason))
-                self.assertEqual((own["plan"][0]["actual"], own["plan"][0]["more"]), (reached, days and str(days - 7)))
-                self.assertEqual("Nobody recorded open days for Hall of Aurora. The goal is 7." in [ask["says"] for ask in whole["ask"]["rows"]], days is None)
-                self.assertEqual(f"Open days: {days}, at a cost of {int(each or 0) // CR}.00 each. The goal was 7." in brief(books), days is not None)
+            at = {"purpose": "hall", "actor": "pilot-1", "place": "aurora"}
+            events = [event("start", 0, "open", {"balances": [cash(500 * CR)]}), event("lamps", 2, "spend", {"by": [cash(50 * CR)], "into": [line("upkeep")]}, party="yard", **at)]
+            events += [event("open-days", 100, "achieve", {"results": [{"metric": "open-days", "amount": str(days)}]}, **at)] if days else []
+            books = booked("hall", events, pilot.policy(purposes=[purpose("hall", "Hall of Aurora", "support", [("open-days", 7)], plan=[{"measure": "metric:open-days", "amount": "7"}])]))
+            whole, reached = page(books), days and str(days)
+            own = job(whole, "hall")
+            self.assertEqual((own["goals"], own["verdict"], own["reason"]), ([{"metric": "open-days", "goal": "7", "reached": reached, "each": each}], "serves", reason))
+            self.assertEqual((own["plan"][0]["actual"], own["plan"][0]["more"]), (reached, days and str(days - 7)))
+            self.assertEqual("Nobody recorded open days for Hall of Aurora. The goal is 7." in [ask["says"] for ask in whole["ask"]["rows"]], days is None)
+            self.assertEqual(f"Open days: {days}, at a cost of {int(each or 0) // CR}.00 each. The goal was 7." in brief(books), days is not None)
 
 
 class Aboard(unittest.TestCase):
@@ -425,8 +431,7 @@ class Aboard(unittest.TestCase):
 
     def test_a_hold_counts_where_the_ship_lies_and_its_deals_where_they_were_made(self):
         hold, trade = {"place": "hold:hauler-1"}, {"purpose": "trade", "actor": "pilot-1"}
-        events = [
-            event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": [good("water", 3, 30 * CR, place="store:aurora"), good("scanner", 1, 20 * CR, place="foundry")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+        events = [event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": [good("water", 3, 30 * CR, place="store:aurora"), good("scanner", 1, 20 * CR, place="foundry")], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
             event("fit", 1, "move", {"goods": [good("scanner", 1)], "from": {"place": "foundry"}, "to": {"lot": pilot.SHIP}}), event("look", 1, "count", {"goods": [good(item, 1, lot=pilot.SHIP) for item in ("hauler", "scanner")]}),
             event("buy", 2, "buy", {"by": [cash(100 * CR)], "goods": [good("water", 10, **hold)]}, place="borealis", party="vega", **trade),
             event("sale", 9, "sell", {"goods": [good("water", 4, **hold)], "by": [cash(60 * CR)]}, place="aurora", party="kestrel", **trade),

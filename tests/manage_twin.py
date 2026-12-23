@@ -10,11 +10,7 @@ from manage_world import HOUR, PRICES, SERVING, SHARED
 
 HAIRCUT, WHOLE = 2_000, 10_000
 each_of = lambda kinds, ship: kinds[ship]["each"] if ship in kinds else 168
-
-
-def nearest(value):
-    size = math.floor(abs(Fraction(value)) + Fraction(1, 2))
-    return -size if value < 0 else size
+nearest = lambda value: (-1 if value < 0 else 1) * math.floor(abs(Fraction(value)) + Fraction(1, 2))
 
 
 def split(total, weights):
@@ -64,6 +60,8 @@ class Market:
             cost, left = cost + each * count, left - count
             load(uses, chain, count)
         return math.ceil(cost), left, uses
+
+    own = lambda self, item, place, units: (row := self.fill(item, place, units))[1] == 0 and any(key[:2] != ("ask", item) for key in row[2])
 
     def without(self, uses):
         used, left = defaultdict(int), copy.copy(self)
@@ -175,8 +173,9 @@ class Twin:
             return goals, "quiet", "nothing-yet"
         return goals, *(("costs", "more-than-it-earns") if result < 0 else ("earns", "no-ships" if not hours else "below-usual" if self.above[name] < 0 else "above-usual"))
 
-    def kept(self, name):
-        return self.world.jobs[name].kept + sum(own[2] for rows in self.world.shelf.values() for own in rows if own[0] == name)
+    kept = lambda self, name: self.world.jobs[name].kept + sum(own[2] for rows in self.world.shelf.values() for own in rows if own[0] == name)
+    spared = lambda self, name: all(row[3] == "outside" for hand, row in self.hands.items() if hand[0] == name)
+    best = lambda self: max(sum(row[1] for row in self.fill(order).values()) for order in itertools.permutations(self.rows))
 
     def levers(self):
         world = self.world
@@ -195,12 +194,14 @@ class Twin:
         for name in reversed(sorted(world.jobs, key=lambda name: (-self.result[name], name))):
             self.stop(name)
         self.craft()
-        for key, depth in list(self.room.items()):
-            if key and key[0] == "bid":
-                self.open(*key[1:], depth)
+        higher = lambda item, place, price: sum(row[4] for row in world.quotes if row[:3] == (item, place, "bid") and row[3] > price)
+        self.bids = {key[1:]: depth - min(depth, max(0, sum(row[1] for row in world.shelf[key[1:3]]) - higher(*key[1:]))) for key, depth in list(self.room.items()) if key and key[0] == "bid"}
+        for bid, depth in self.bids.items():
+            self.open(*bid, depth)
         for (item, place), (units, amount) in world.bought.items():
             self.make(item, place, units, amount)
         self.once()
+        self.waits()
 
     def push(self, name, adds, units=1, uses=(), **rest):
         if adds > self.world.materiality:
@@ -218,11 +219,7 @@ class Twin:
         wants = [(("craft", name), 1)] if name == "smelt" and self.world.crafts else []
         for hand, (units, *_) in self.hands.items():
             wants += self.drained(self.outside.fill(*hand[2:], units)[2]) if hand[0] == name else []
-        if self.push(f"stop {name}", nearest((-result - unsold) * self.scale), uses=wants):
-            self.stops.append(name)
-
-    def spared(self, name):
-        return all(row[3] == "outside" for hand, row in self.hands.items() if hand[0] == name)
+        self.stops += [name] if self.push(f"stop {name}", nearest((-result - unsold) * self.scale), uses=wants) else []
 
     def craft(self):
         for (item, place, name), row in self.world.crafts.items():
@@ -243,28 +240,31 @@ class Twin:
         return [row for row in rows if row[0]]
 
     def open(self, item, place, price, depth):
-        there, higher = sum(row[1] for row in self.world.shelf[item, place]), sum(row[4] for row in self.world.quotes if row[:3] == (item, place, "bid") and row[3] > price)
-        depth -= min(depth, max(0, there - higher))
         full = Market(self.world, self.pace)
         market = next((market for market in (full, self.free) if market.tiers(item, place) and market.tiers(item, place)[0][0] < price), None)
         if market is None or not depth:
             return
         units = depth - market.fill(item, place, depth, price)[1]
-        _, _, uses = market.fill(item, place, units)
-        gain = price * units - sum(row[1] for row in uses.values())
-        hourly = sum(row[2] * self.pace.get(key[3], 0) for key, row in uses.items())
-        self.send("open", f"{item} {place} at {price // 100}.{price % 100:02}", units, price * units, uses, gain >= hourly, [(("bid", item, place, price), units)])
+        self.send("open", f"{item} {place} at {price // 100}.{price % 100:02}", units, price * units, market.fill(item, place, units)[2], [(("bid", item, place, price), units)])
 
     def make(self, item, place, units, amount):
         count = nearest(units * self.scale)
-        _, short, uses = self.free.fill(item, place, count)
-        if not count or short or all(key[0] == "ask" and key[1] == item for key in uses):
-            return
-        cost = Fraction(amount * count, units)
-        usual = sum(row[2] * self.pace.get(key[3], 0) for key, row in uses.items())
-        self.send("make", f"{item} {place}", count, cost, uses, cost - sum(row[1] for row in uses.values()) >= usual, [])
+        if count and self.free.own(item, place, count):
+            self.send("make", f"{item} {place}", count, Fraction(amount * count, units), self.free.fill(item, place, count)[2], [])
 
-    def send(self, kind, name, units, brings, uses, better, wants, again=True):
+    def waits(self):
+        world, guess, gives = self.world, copy.copy(self.free), {way["gives"][:2] for way in self.world.ways}
+        wanted = {need[:2] for way in world.ways for need in way["needs"]} | {bid[:2] for bid in self.bids if bid[:2] in world.sold or bid[0] in (item for item, _ in gives)}
+        lacks = wanted - gives - {row[:2] for row in world.quotes if row[2] == "ask"}
+        guess.asks = guess.asks + [(*spot, "ask", 1, math.inf) for spot in lacks]
+        rows = [(price * units, item, place, units) for (item, place, price), depth in self.bids.items() if all(row[0] >= price for row in self.free.tiers(item, place)[:1]) for units in [depth - guess.fill(item, place, depth, price)[1]]]
+        rows += [(amount, item, place, units) for (item, place), (units, amount) in world.bought.items() if guess.own(item, place, units) and not self.free.own(item, place, units)]
+        for amount, item, place, units in rows:
+            cost, _, uses = guess.fill(item, place, units)
+            for spot in {key[1:3] for key in uses} & lacks:
+                self.blind[spot] += amount - cost
+
+    def send(self, kind, name, units, brings, uses, wants, again=True):
         need, left = {}, defaultdict(int)
         for (_, _, _, ship, *_), row in uses.items():
             if ship:
@@ -308,7 +308,7 @@ class Twin:
 
         if fits:
             lever(f"{kind} {name}", fits, {ship: math.ceil(Fraction(count * fits, units)) for ship, count in need.items()})
-        if fits < units and better:
+        if fits < units and again:
             lever(f"{kind} {name} with new ships", units - fits, {ship: count - math.ceil(Fraction(count * fits, units)) for ship, count in need.items()})
         if len(need) == 1:
             (ship, count), = need.items()
@@ -326,7 +326,7 @@ class Twin:
                 sales, uses, _ = self.free.best(item, place, units)
                 sales = [row for row in sales if row[0] != "gets"]
                 if sales:
-                    self.send("sell", f"{item} {place}", sum(row[3] for row in sales), sum(row[2] * row[3] for row in sales), uses, False, [(("bid", item, there, each), count) for source, there, each, count in sales if source == "bid"], False)
+                    self.send("sell", f"{item} {place}", sum(row[3] for row in sales), sum(row[2] * row[3] for row in sales), uses, [(("bid", item, there, each), count) for source, there, each, count in sales if source == "bid"], False)
         for amount in self.world.claims:
             self.push("collect claim-1 from insurer", amount, again=False)
         for amount in self.world.bids:
@@ -350,14 +350,9 @@ class Twin:
                 order, waits = waits + order, []
         return taken
 
-    def best(self):
-        return max(sum(row[1] for row in self.fill(order).values()) for order in itertools.permutations(self.rows))
-
 
 def use_key(source, item, place, world):
-    if source == "ask":
-        return ("ask", item, place)
-    return ("way", source) if any(way["id"] == source and way["most"] for way in world.ways) else None
+    return ("ask", item, place) if source == "ask" else ("way", source) if any(way["id"] == source and way["most"] for way in world.ways) else None
 
 
 def differences(report, twin):
@@ -405,7 +400,7 @@ def differences(report, twin):
          {(row["item"], row["place"]): (int(row["units"]), int(row["start"]), int(row["emptyMs"]), row["usedBy"]) for row in report["stock"]["runsOut"]["rows"]})
     for spot, (units, cost) in shelves.items():
         twin.blind[spot] += cost if twin.free.brings(*spot, units)[1] == units else 0
-    same("prices to ask for", {spot: cost for spot, cost in twin.blind.items() if cost > world.materiality}, {(ask["names"][0], ask["place"]): int(ask["worth"]) for ask in report["ask"]["rows"] if "a price for" in ask["says"]})
+    same("prices to ask for", {spot: cost for spot, cost in twin.blind.items() if cost > world.materiality}, {(ask["names"][0], ask["place"]): int(ask["worth"]) for ask in report["ask"]["rows"] if ask["says"].startswith("Nobody wrote down a ")})
     idle = defaultdict(list)
     for ship in world.ships.values():
         idle[ship["kind"]] += [168 - ship["since"]] if ship["here"] and not ship["hours"] else []
