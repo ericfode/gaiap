@@ -19,6 +19,8 @@ struct Page { lines: Vec<str> = [], most: u64 }
 
 struct Spent { what: str, amount: i64 }
 
+struct Row { title: str, result: i64, ships: Map<gaiap.Sym, Flown>, ms: i64, usual: Option<i64>, works: Vec<Work> }
+
 struct Lack { worth: i64, says: str }
 
 pub fn brief(it: Told) -> str {
@@ -118,15 +120,20 @@ priv fn Page.opening(mut own: Page, f: Facts, shelves: Shelves) {
     own.put(purse, 0)
     let standing = "Assets are ${credits(f.summary.assets)} at cost, liabilities ${credits(f.summary.liabilities)}. Equity is ${credits(f.equity.end)}, ${beside(f.equity.end - f.equity.start)}."
     if shelves.cost != 0 {
-        if shelves.brings is .Some(brings) {
-            let by = if shelves.from.is_empty() { "" } else { ", going by ${origins_said(shelves.from, f.p().haircut)}" }
-            standing.push(" Your stock cost ${credits(shelves.cost)} and would bring ${credits(brings)}$by.")
-            if shelves.unknown != 0 { standing.push(" For ${credits(shelves.unknown)} of it nobody knows a price.") }
-        } else {
-            standing.push(" Your stock cost ${credits(shelves.cost)}, and nobody knows what it would bring.")
-        }
+        standing.push(" Your stock cost ${credits(shelves.cost)}.${stock_said(shelves, f.p().haircut)}")
     }
     own.put(standing, 0)
+}
+
+priv fn stock_said(shelves: Shelves, haircut: i64) -> str {
+    let .Some(brings) = shelves.brings else { return " Nobody knows what it would bring." }
+    let out = ""
+    let sold = brings - shelves.gets
+    let buyers = [name.clone() for name in shelves.from if name != .Gets]
+    if !buyers.is_empty() { out.push(" Buyers would pay ${credits(sold)} for ${if shelves.gets == 0 && shelves.unknown == 0 { "it" } else { "a part of it" }}, going by ${origins_said(buyers, haircut)}.") }
+    if shelves.gets != 0 { out.push(" ${if buyers.is_empty() { "It" } else { "The rest" }} has no known buyer. It would take ${credits(shelves.gets)} to get it again.") }
+    if shelves.unknown != 0 { out.push(" For ${credits(shelves.unknown)} of it nobody knows a price.") }
+    out
 }
 
 priv fn called(row: Arrow, f: Facts) -> str {
@@ -162,9 +169,37 @@ priv fn Page.went(mut own: Page, f: Facts) {
     }
 }
 
-priv fn fleet_said(f: Facts, work: Work) -> str {
-    if work.ships.is_empty() { return "no ships" }
-    let out: Vec<str> = [some(f.text(kind), row.ships) for (kind, row) in work.ships.entries()]
+priv fn grouped(f: Facts, move title: str, move works: Vec<Work>) -> Row {
+    let hours: Map<gaiap.Sym, i64> = Map.new()
+    let out = Row { title, result: 0, ships: Map.new(), ms: 0, usual: .None, works: [] }
+    for work in works {
+        out.result += work.result
+        out.ms += work.ms
+        if work.usual is .Some(usual) { out.usual = .Some((out.usual ?? 0) + usual) }
+        for (ship, ms) in work.own.hours.entries() { gaiap.gather(mut hours, ship, ms) }
+    }
+    for (name, ms) in hours.entries() { if f.ships.lookup(name) is .Some(ship) { gaiap.gather(mut out.ships, ship.kind, Flown { ships: 1, ms }) } }
+    out.ships = gaiap.sorted(std.mem.take(mut out.ships))
+    out.works = works
+    out
+}
+
+priv fn lines(f: Facts, works: [Work]) -> Vec<Row> {
+    let teams: Map<gaiap.Sym, Vec<Work>> = Map.new()
+    for work in works { teams.push_entry(f.root(work.id), work.clone()) }
+    let out: Vec<Row> = []
+    for (id, team) in move teams.into_entries() {
+        let count = team.len()
+        let title = if count == 1 { team[0].title.clone() } else { "${f.titled(id)}, $count jobs" }
+        out.push(grouped(f, title, team))
+    }
+    out.sort_by({ a, b => b.result.cmp(a.result).then(a.title.cmp(b.title)) })
+    out
+}
+
+priv fn fleet_said(f: Facts, row: Row) -> str {
+    if row.ships.is_empty() { return "no ships" }
+    let out: Vec<str> = [some(f.text(kind), flown.ships) for (kind, flown) in row.ships.entries()]
     listed(out)
 }
 
@@ -174,73 +209,103 @@ priv fn widest(rows: Vec<str>) -> u64 {
     out
 }
 
-priv fn is_peer(other: Work, work: Work) -> bool {
-    for (kind, _) in other.ships.entries() { if work.ships.contains(kind) { return true } }
+priv fn is_peer(other: Row, row: Row) -> bool {
+    for (kind, _) in other.ships.entries() { if row.ships.contains(kind) { return true } }
     false
 }
 
-priv fn pace_said(jobs: Jobs, work: Work) -> str {
-    let .Some(each) = work.each() else { return "" }
-    let peers: u64 = 0
-    for other in jobs.works { if is_peer(other, work) { peers += 1 } }
-    if work.above() is .Some(whole) {
-        let above = hourly(whole, work.ms) ?? 0
-        if peers > 1 && above != 0 { return "${credits(each)} an hour, ${size(above)} ${if above > 0 { "above" } else { "below" }} the usual hour" }
-    }
-    "${credits(each)} an hour"
+priv fn pace_said(rows: [Row], row: Row) -> str {
+    let .Some(each) = hourly(row.result, row.ms) else { return "" }
+    let .Some(usual) = row.usual else { return "${credits(each)} an hour" }
+    let above = hourly(row.result - usual, row.ms) ?? 0
+    if above == 0 || row.works.len() > 1 || !rows.any({ other => other.title != row.title && is_peer(other, row) }) { return "${credits(each)} an hour" }
+    "${credits(each)} an hour, ${size(above)} ${if above > 0 { "above" } else { "below" }} usual"
 }
 
 priv fn Page.jobs(mut own: Page, f: Facts, jobs: Jobs) {
-    own.head("WHAT EACH JOB EARNED")
     let shown: Vec<Work> = [work.clone() for work in jobs.works if work.is_active() || planned(work).is_some()]
+    let teams = lines(f, shown)
+    let short = shown.len() > 2 * own.most + 2 && teams.len() < shown.len()
+    own.head(if short { "WHAT EACH LINE OF WORK EARNED" } else { "WHAT EACH JOB EARNED" })
     if shown.is_empty() {
         own.say("No job had work or credits.")
         return
     }
-    let most = 2 * own.most + 2
-    let low: u64 = if shown.len() > most { most / 3 } else { 0 }
-    let begins = if low > 0 { most - low } else { 0 }
-    let ends = if low > 0 { shown.len() - low } else { 0 }
-    let middle: i64 = 0
-    for at in begins..ends { middle += shown[at].result }
-    let results = [credits(work.result) for work in shown]
-    let fleets = [fleet_said(f, work) for work in shown]
-    let left = std.num.max(widest(results), letters(credits(middle)))
-    let name = widest([work.title.clone() for work in shown])
-    let flown = widest(fleets)
-    for at in 0..shown.len() {
-        if at == begins && ends > begins { own.say("${gap(left, credits(middle))}${credits(middle)}  ${ends - begins} more jobs in between") }
-        if at >= begins && at < ends { continue }
-        let work = shown[at].clone()
-        own.say("${gap(left, results[at])}${results[at]}  ${work.title}${gap(name, work.title)}  ${fleets[at]}${gap(flown, fleets[at])}  ${pace_said(jobs, work)}")
-        own.more_of(f, work, left + 4)
+    if short {
+        own.rows(f, teams, 4 * own.most + 4, "lines")
+        own.ends(shown)
+    } else {
+        own.rows(f, [grouped(f, work.title.clone(), [work.clone()]) for work in shown], 2 * own.most + 2, "jobs")
     }
     own.priced_at(f, shown)
     own.pace(f, jobs)
     if jobs.works.any({ work => work.id == f.shared && work.is_active() }) { own.say("Shared by all jobs: costs without a job, and goods from before that cost less than they do today.") }
 }
 
-priv fn Page.more_of(mut own: Page, f: Facts, work: Work, hang: u64) {
+priv fn Page.rows(mut own: Page, f: Facts, rows: Vec<Row>, most: u64, what: str) {
+    let low: u64 = if rows.len() > most { most / 3 } else { 0 }
+    let begins = if low > 0 { most - low } else { 0 }
+    let ends = if low > 0 { rows.len() - low } else { 0 }
+    if ends == begins + 1 { ends = begins }
+    let middle: i64 = 0
+    for at in begins..ends { middle += rows[at].result }
+    let results = [credits(row.result) for row in rows]
+    let fleets = [fleet_said(f, row) for row in rows]
+    let left = std.num.max(widest(results), letters(credits(middle)))
+    let name = widest([row.title.clone() for row in rows])
+    let flown = widest(fleets)
+    for at in 0..rows.len() {
+        if at == begins && ends > begins { own.say("${gap(left, credits(middle))}${credits(middle)}  ${ends - begins} more $what in between") }
+        if at >= begins && at < ends { continue }
+        let title = rows[at].title.clone()
+        own.say("${gap(left, results[at])}${results[at]}  $title${gap(name, title)}  ${fleets[at]}${gap(flown, fleets[at])}  ${pace_said(rows, rows[at])}")
+        own.more_of(f, rows[at].works, left + 4)
+    }
+}
+
+priv fn Page.ends(mut own: Page, works: [Work]) {
+    let best = [work_said(works[at]) for at in 0..std.num.min(own.first(), works.len()) if works[at].result > 0]
+    let worst = [work_said(works[works.len() - 1 - at]) for at in 0..std.num.min(own.first(), works.len()) if works[works.len() - 1 - at].result < 0]
+    if !best.is_empty() { own.say("The best single jobs: ${listed(best)}.") }
+    if !worst.is_empty() { own.say("The worst: ${listed(worst)}.") }
+}
+
+priv fn work_said(work: Work) -> str { "${work.title} (${credits(work.result)})" }
+
+priv fn Page.more_of(mut own: Page, f: Facts, works: [Work], hang: u64) {
+    let edge = " ".repeat(hang)
+    if works.len() == 1 { own.aims(works[0], hang) }
+    let once: i64 = 0
+    let lost: i64 = 0
+    let gone: Map<gaiap.Sym, i64> = Map.new()
+    for work in works {
+        once += work.own.once
+        lost += work.lost
+        for (item, count) in f.lost(work.id) { gaiap.gather(mut gone, item, count) }
+    }
+    if once > 0 { own.put("${edge}That counts ${credits(once)} that comes only once.", hang) }
+    if lost > 0 {
+        let things = [missed(f, item, count) for (item, count) in gone.entries()]
+        own.put("${edge}That counts ${credits(lost)} for ${if things.is_empty() || things.len() > own.most { "losses" } else { listed(things) }}.", hang)
+    }
+}
+
+priv fn Page.aims(mut own: Page, work: Work, hang: u64) {
     let edge = " ".repeat(hang)
     if planned(work) is .Some(text) { own.put("$edge$text", hang) }
-    if work.is_serving() {
-        let others: Vec<str> = []
-        for at in 0..work.goals.len() {
-            let goal = work.goals[at].clone()
-            let .Some(reached) = goal.reached else { continue }
-            if goal.goal.is_none() || at >= own.most {
-                others.push("${thing(goal.metric)} ${units(reached)}")
-                continue
-            }
-            let cost = if goal.each is .Some(each) { ", at a cost of ${credits(each)} each" } else { "" }
-            own.put("$edge${title(goal.metric)}: ${units(reached)}$cost. The goal was ${units(goal.goal ?? 0)}.", hang)
+    if !work.is_serving() { return }
+    let others: Vec<str> = []
+    for at in 0..work.goals.len() {
+        let goal = work.goals[at].clone()
+        let .Some(reached) = goal.reached else { continue }
+        if goal.goal.is_none() || at >= own.most {
+            others.push("${thing(goal.metric)} ${units(reached)}")
+            continue
         }
-        if !others.is_empty() { own.put("${edge}Also recorded: ${listed(others)}.", hang) }
+        let cost = if goal.each is .Some(each) { ", at a cost of ${credits(each)} each" } else { "" }
+        own.put("$edge${title(goal.metric)}: ${units(reached)}$cost. The goal was ${units(goal.goal ?? 0)}.", hang)
     }
-    if work.lost > 0 {
-        let gone = [missed(f, row.0, row.1) for row in f.lost(work.id)]
-        own.put("${edge}That counts ${credits(work.lost)} for ${if gone.is_empty() { "losses" } else { listed(gone) }}.", hang)
-    }
+    if !others.is_empty() { own.put("${edge}Also recorded: ${listed(others)}.", hang) }
 }
 
 priv fn Page.priced_at(mut own: Page, f: Facts, shown: [Work]) {
@@ -259,27 +324,30 @@ priv fn Page.priced_at(mut own: Page, f: Facts, shown: [Work]) {
     own.say("Goods that one job hands to the next count at $what.")
 }
 
+priv fn percent(ms: i64, of: i64) -> str { "${scaled(100, ms, std.num.max(of, 1))}%" }
+
 priv fn Page.pace(mut own: Page, f: Facts, jobs: Jobs) {
-    let whole = f.whole()
-    let (clock, word) = if whole < 10 * HOUR { (MINUTE, "minutes") } else { (HOUR, "hours") }
-    let day = units((whole + clock / 2) / clock)
-    if jobs.kinds.len() == 1 {
-        let kind = jobs.kinds[0]
-        own.say("${capital(a(f.text(kind.kind)))} usually earned ${credits(hourly(kind.result, kind.ms) ?? 0)} an hour. It was at work for ${worked(kind, clock)} of $day $word.")
-        return
-    }
     if jobs.kinds.is_empty() { return }
     let kinds = jobs.kinds.clone()
     kinds.sort_by({ a, b => b.result.abs().cmp(a.result.abs()) })
     let others = std.num.max(kinds.len(), own.most + 1) - own.most - 1
     kinds.truncate(own.most + 1)
     kinds.sort_by_key({ kind => kind.kind })
+    let ms: i64 = 0
+    let of: i64 = 0
+    for ship in f.ships.values_view() {
+        ms += ship.worked
+        of += ship.owned
+    }
+    let all = percent(ms, of)
+    if jobs.kinds.len() == 1 {
+        own.say("${capital(a(f.text(kinds[0].kind)))} usually earned ${credits(hourly(kinds[0].result, kinds[0].ms) ?? 0)} an hour. ${if f.ships.len() == 1 { "It was at work for $all of its hours." } else { "All ships together were at work for $all of their hours." }}")
+        return
+    }
     own.say("What an hour usually earned: ${listed(["${thing(f.text(kind.kind))} ${credits(hourly(kind.result, kind.ms) ?? 0)}" for kind in kinds])}.")
-    own.say("At work, of $day $word: ${listed(["${thing(f.text(kind.kind))} ${worked(kind, clock)}" for kind in kinds])}.")
+    own.say("All ships together were at work for $all of their hours: ${listed(["${thing(f.text(kind.kind))} ${percent(kind.ms, kind.of)}" for kind in kinds])}.")
     if others > 0 { own.say(more(others.to_i64(), " kind")) }
 }
-
-priv fn worked(kind: Kind, clock: i64) -> str { units((kind.ms / std.num.max(kind.ships, 1) + clock / 2) / clock) }
 
 priv fn parts_said(row: gaiap.value.Craft, known: bool) -> str {
     listed([many(part.item, 2) for part in row.parts if part.brings.is_some() == known && part.units > 0 && !part.item.starts_with("unpriced:")])

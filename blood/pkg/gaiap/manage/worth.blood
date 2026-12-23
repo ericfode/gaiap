@@ -6,9 +6,9 @@ pub struct Price { pub amount: i64, pub source: Basis, pub blind: Lump }
 @derive(Copy)
 pub struct Valued { pub sum: Lump, pub price: Price }
 
-pub struct Brings { pub amount: Option<i64>, pub from: Vec<gaiap.value.Origin> }
+pub struct Brings { pub amount: Option<i64>, pub gets: i64, pub from: Vec<gaiap.value.Origin> }
 
-pub struct Shelves { pub cost: i64, pub brings: Option<i64>, pub from: Vec<gaiap.value.Origin>, pub unknown: i64 }
+pub struct Shelves { pub cost: i64, pub brings: Option<i64>, pub gets: i64, pub from: Vec<gaiap.value.Origin>, pub unknown: i64 }
 
 @derive(Copy)
 struct Part { basis: Basis, units: i64, amount: i64 }
@@ -40,16 +40,19 @@ pub fn brings(f: Facts, prices: gaiap.value.Prices) -> Map<gaiap.Spot, Brings> f
     for (spot, shelf) in f.shelves.entries() {
         let sum = prices.brings(f.text(spot.item), f.text(spot.place), shelf.units)?
         let amount: Option<i64> = if sum.short == shelf.units && shelf.units > 0 { .None } else { .Some(sum.amount) }
-        out.insert(spot, Brings { amount, from: [step.source.clone() for step in sum.steps] })
+        let gets: i64 = 0
+        for step in sum.steps { if step.source == .Gets { gets += step.amount } }
+        out.insert(spot, Brings { amount, gets, from: [step.source.clone() for step in sum.steps] })
     }
     out
 }
 
 pub fn shelves_worth(f: Facts, brings: Map<gaiap.Spot, Brings>) -> Shelves {
-    let out = Shelves { cost: 0, brings: if f.shelves.is_empty() { .Some(0) } else { .None }, from: [], unknown: 0 }
+    let out = Shelves { cost: 0, brings: if f.shelves.is_empty() { .Some(0) } else { .None }, gets: 0, from: [], unknown: 0 }
     for (spot, shelf) in f.shelves.entries() {
         out.cost += shelf.cost
         let .Some(own) = brings.get_view(spot) else { continue }
+        out.gets += own.gets
         for name in own.from { out.from.push(name.clone()) }
         if own.amount is .Some(amount) { out.brings = .Some((out.brings ?? 0) + amount) } else { out.unknown += shelf.cost }
     }

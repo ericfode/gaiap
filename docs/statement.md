@@ -185,11 +185,11 @@ Amounts and times are text. `null` means that nobody knows, and never zero. A na
 | `performance` | `amount` `group` | In the period, and where `result` puts it: `revenue` `support` `cost-of-sales` `operating-cost` `impairment` `loss` `recovery` `windfall` `finance` `tax` |
 | | `repeats` | `false`: it does not happen again by itself |
 | revenue | `sales` `services` `finance-income` | Goods, work and interest, to others |
-| | `support` `grants` `recoveries` `disposal-gains` | Once: gifts, starter credits, insurance and damages, ships sold above their cost |
+| | `support` `grants` `recoveries` `disposal-gains` | Once: gifts, starter credits and rewards paid once, insurance and damages, ships sold above their cost |
 | expense | `cost-of-sales` | What the sold goods had cost |
 | | `fuel` `supplies` `upkeep` `labor` `fees` `freight` `insurance` | What running it cost, if it is not in goods |
-| | `waste` `aid-given` `uncollectible` `finance-cost` `tax` `other-costs` | Used up for nothing, given away, claims nobody pays, interest, tax, the rest |
-| | `casualties` `shrinkage` `impairment` `penalties` | Once: destroyed or stolen, given up as missing, written down, fines |
+| | `waste` `aid-given` `uncollectible` `finance-cost` `tax` `penalties` `other-costs` | Used up for nothing, given away, claims nobody pays, interest, tax, fines, the rest |
+| | `casualties` `shrinkage` `impairment` | Once: destroyed or stolen, given up as missing, written down |
 | `result` | `net` `repeatable` `once` | The net income, and its two parts |
 | | `groups` | The same by `group`. Costs are negative |
 | `cash` | `activity` `line` `element` | What it was for, and the line of the books on the other side |

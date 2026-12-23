@@ -20,6 +20,7 @@ class Job:
     def __init__(self, aim):
         self.aim, self.goal, self.lost_goods, self.pilots, self.books, self.kept = aim, None, defaultdict(int), set(), 0, 0
         self.received, self.spent, self.lost, self.hours, self.reached = (defaultdict(int) for _ in range(5))
+        self.once = 0
 
 
 class World:
@@ -141,6 +142,12 @@ class World:
                 own.received["fares"] += earns
                 own.books += earns
                 self.tell(f"{trip}-fare", home, "earn", {"services": [line("fares", earns)], "by": [cash()]}, party="travellers", **{**at, "place": "aurora"})
+                if earns % 3 == 0:
+                    self.cash += earns // 3
+                    own.received["prize"] += earns // 3
+                    own.books += earns // 3
+                    own.once += earns // 3
+                    self.tell(f"{trip}-prize", home, "earn", {"services": [line("grant:prize", earns // 3)], "by": [cash()]}, party="travellers", **{**at, "place": "aurora"})
             self.tell(f"{trip}-end", home, "close", {"into": [line("kind")]}, **at)
         self.trips[trip] = {"job": job, "ship": ship, "hours": hours}
         self.tell(f"{trip}-hours", home, "work", {"time": [{"as": self.roll.choice(["work", "travel", "wait"]), "amount": str(hours * HOUR), "lot": ship}, {"as": "idle", "amount": str(HOUR), "lot": ship}]}, lot=trip, purpose=job, actor=at["actor"])

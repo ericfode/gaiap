@@ -80,6 +80,14 @@
    "price": "1200",
    "depth": "60",
    "atMs": "1794182400000"
+  },
+  {
+   "item": "plate",
+   "place": "aurora",
+   "side": "sold",
+   "price": "1200",
+   "depth": "60",
+   "atMs": "1794182400000"
   }
  ],
  "ways": [

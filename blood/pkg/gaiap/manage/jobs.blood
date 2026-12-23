@@ -16,6 +16,7 @@ pub enum Reason {
     @std.Name(text: "goal-missed") GoalMissed,
     @std.Name(text: "no-record") NoRecord,
     @std.Name(text: "as-planned") AsPlanned,
+    @std.Name(text: "no-plan") NoPlan,
     @std.Name(text: "more-than-it-earns") MoreThanItEarns,
     @std.Name(text: "no-ships") NoShips,
     @std.Name(text: "below-usual") BelowUsual,
@@ -23,7 +24,7 @@ pub enum Reason {
 }
 
 @derive(Copy, gaiap.wire.Write)
-pub struct Parcel { @gaiap.wire.Write(flat: true) pub spot: gaiap.Spot, pub units: i64, pub cost: i64, pub price: i64, pub source: Basis }
+pub struct Parcel { @gaiap.wire.Write(flat: true) pub spot: gaiap.Spot, pub units: i64, pub held: i64, pub cost: i64, pub price: i64, pub source: Basis }
 
 @derive(Copy)
 pub struct Given { pub other: gaiap.Sym, pub parcel: Parcel }
@@ -37,6 +38,8 @@ pub struct Flight { pub id: gaiap.Sym, pub ship: gaiap.Sym, pub ms: i64, pub res
 
 @derive(Copy, gaiap.Plus, gaiap.wire.Write)
 pub struct Flown { pub ships: i64 = 0, @gaiap.wire.Write(key: "hoursMs") pub ms: i64 = 0 }
+
+const DEEPEST: u64 = 8
 
 pub struct Work {
     pub id: gaiap.Sym,
@@ -69,10 +72,10 @@ pub struct Blind { pub lump: Lump, pub all: i64 }
 pub struct Jobs { pub works: Vec<Work>, pub kinds: Vec<Kind>, pub blind: Map<gaiap.Spot, Blind> }
 
 @derive(Copy)
-pub struct Signs { pub result: i64, pub running: bool, pub still: bool, pub serves: bool, pub missed: bool, pub untold: bool, pub above: Option<i64> }
+pub struct Signs { pub result: i64, pub running: bool, pub still: bool, pub serves: bool, pub planned: bool, pub missed: bool, pub untold: bool, pub above: Option<i64> }
 
 @derive(Copy)
-struct Priced { lump: Lump, price: i64, source: Basis }
+struct Priced { lump: Lump, held: i64 = 0, price: i64, source: Basis }
 
 @derive(Copy)
 struct Turn { work: u64, ms: i64 }
@@ -82,9 +85,9 @@ struct Shift { result: i64 = 0, rows: Vec<Turn> = [] }
 @derive(Copy)
 struct Rest { flight: u64, lump: Lump }
 
-pub fn jobs_read(f: Facts, prices: gaiap.value.Prices) -> Jobs fails { gaiap.Refused } {
+pub fn jobs_read(f: Facts, prices: gaiap.value.Prices, crafts: [gaiap.value.Craft]) -> Jobs fails { gaiap.Refused } {
     let blind: Map<gaiap.Spot, Blind> = Map.new()
-    let rows = shares(f, prices, mut blind)?
+    let rows = shares(f, prices, crafts, mut blind)?
     let ids: Set<gaiap.Sym> = Set.new()
     for purpose in f.p().purposes { let _ = ids.insert(f.find(purpose.id)) }
     for (id, _) in f.jobs.entries() { let _ = ids.insert(id) }
@@ -161,10 +164,10 @@ priv fn priced(rows: [Given]) -> i64 {
 }
 
 priv fn given(hand: Hand, other: gaiap.Sym, row: Priced) -> Given {
-    Given { other, parcel: Parcel { spot: gaiap.Spot { item: hand.item, place: hand.place }, units: row.lump.units, cost: row.lump.cost, price: row.price, source: row.source } }
+    Given { other, parcel: Parcel { spot: gaiap.Spot { item: hand.item, place: hand.place }, units: row.lump.units, held: row.held, cost: row.lump.cost, price: row.price, source: row.source } }
 }
 
-priv fn shares(f: Facts, prices: gaiap.value.Prices, mut blind: Map<gaiap.Spot, Blind>) -> Map<Hand, Priced> fails { gaiap.Refused } {
+priv fn shares(f: Facts, prices: gaiap.value.Prices, crafts: [gaiap.value.Craft], mut blind: Map<gaiap.Spot, Blind>) -> Map<Hand, Priced> fails { gaiap.Refused } {
     let index: Map<gaiap.Spot, Vec<Hand>> = Map.new()
     for (hand, _) in f.hands.entries() { index.push_entry(gaiap.Spot { item: hand.item, place: hand.place }, hand) }
     let out: Map<Hand, Priced> = Map.new()
@@ -175,8 +178,45 @@ priv fn shares(f: Facts, prices: gaiap.value.Prices, mut blind: Map<gaiap.Spot, 
         for at in 0..picked.len() { out.insert(picked[at], Priced { lump: f.hands.lookup(picked[at]) ?? Lump {}, price: amounts[at], source: own.price.source }) }
         if own.price.blind.units > 0 { blind.insert(spot, Blind { lump: own.price.blind, all: own.sum.units }) }
     }
-    gaiap.sorted(out)
+    unsettled(f, kept(f, crafts)?, gaiap.sorted(out))?
 }
+
+priv fn kept(f: Facts, crafts: [gaiap.value.Craft]) -> Map<Holding, i64> fails { gaiap.Refused } {
+    let out = f.holds.clone()
+    for _ in 0..std.num.min(crafts.len(), DEEPEST) {
+        let left = out
+        out = f.holds.clone()
+        for row in crafts {
+            let job = if row.job is .Some(name) { f.find(name) } else { f.shared }
+            let made = Holding { job, item: f.find(row.item) }
+            let there = left.lookup(made) ?? 0
+            let some = std.num.min(there, row.units)
+            if some <= 0 { continue }
+            left.insert(made, there - some)
+            for piece in row.parts { gaiap.gather(mut out, Holding { job, item: f.find(piece.item) }, part(piece.units, row.units, some)?) }
+        }
+    }
+    out
+}
+
+priv fn unsettled(f: Facts, holds: Map<Holding, i64>, move rows: Map<Hand, Priced>) -> Map<Hand, Priced> fails { gaiap.Refused } {
+    let takers: Map<Holding, Vec<Hand>> = Map.new()
+    for (hand, _) in rows.entries() { takers.push_entry(Holding { job: hand.to, item: hand.item }, hand) }
+    for (taker, hands) in takers.entries() {
+        let weights = [(f.hands.lookup(hand) ?? Lump {}).units for hand in hands]
+        let took: i64 = 0
+        for units in weights { took += units }
+        let shares = parts(std.num.min(holds.lookup(taker) ?? 0, took), weights)?
+        for at in 0..hands.len() {
+            let .Some(row) = rows.lookup(hands[at]) else { continue }
+            let price = part(row.price, row.lump.units, row.lump.units - shares[at])? + part(row.lump.cost, row.lump.units, shares[at])?
+            rows.insert(hands[at], Priced { held: shares[at], price, ..row })
+        }
+    }
+    rows
+}
+
+pub fn Parcel.parted(own: Parcel) -> Lump fails { gaiap.Refused } { Lump { units: own.units - own.held, cost: own.price - part(own.cost, own.units, own.held)? } }
 
 priv fn begin(f: Facts, id: gaiap.Sym) -> Work {
     let job = f.jobs.lookup(id) ?? Job {}
@@ -208,7 +248,7 @@ priv fn usual(f: Facts, mut works: Vec<Work>) -> Vec<Kind> fails { gaiap.Refused
             kinds.push(kind)
             times.push(row.ms)
         }
-        let shares = parts(works[work].result, times)?
+        let shares = parts(works[work].result - works[work].own.once, times)?
         for at in 0..kinds.len() {
             let own = shifts.ensure(kinds[at], Shift {})
             let rows = shifts.values_view_mut()
@@ -312,7 +352,11 @@ priv fn goals(f: Facts, work: Work, cost: i64) -> Vec<Goal> {
 }
 
 priv fn judge(f: Facts, mut work: Work) {
-    if f.purpose(work.id) is .Some(row) { work.plan = aimed(f, work, row.plan) }
+    let planned = false
+    if f.purpose(work.id) is .Some(row) {
+        planned = !row.goals.is_empty() || !row.plan.is_empty()
+        work.plan = aimed(f, work, row.plan)
+    }
     let serves = work.is_serving()
     let cost = if work.aim == .Some(.Build) { work.spent + work.took_all() + work.lost } else { work.received + work.gave_all() - work.result }
     work.goals = goals(f, work, cost)
@@ -321,7 +365,7 @@ priv fn judge(f: Facts, mut work: Work) {
     let missed = work.goals.any({ goal => goal.reached.is_some() && (goal.reached ?? 0) < (goal.goal ?? 0) })
     let untold = work.goals.any({ goal => goal.reached.is_none() })
     let still = work.ms == 0 && work.received == 0 && work.gave.is_empty() && !(serves && (work.spent > 0 || !work.took.is_empty() || !work.own.reached.is_empty()))
-    let (verdict, reason) = judged(Signs { result: work.result, running, still, serves, missed, untold, above: work.above() })
+    let (verdict, reason) = judged(Signs { result: work.result, running, still, serves, planned, missed, untold, above: work.above() })
     work.verdict = verdict
     work.reason = reason
 }
@@ -333,7 +377,7 @@ pub fn judged(own: Signs) -> (Verdict, Reason)
 {
     if own.result == 0 && own.running { return (.Unfinished, .StillRunning) }
     if own.result == 0 && own.still { return (.Quiet, .NothingYet) }
-    if own.result <= 0 && own.serves { return (.Serves, if own.missed { .GoalMissed } else if own.untold { .NoRecord } else { .AsPlanned }) }
+    if own.result <= 0 && own.serves { return (.Serves, if own.missed { .GoalMissed } else if own.untold { .NoRecord } else if own.planned { .AsPlanned } else { .NoPlan }) }
     if own.result < 0 { return (.Costs, .MoreThanItEarns) }
     let .Some(above) = own.above else { return (.Earns, .NoShips) }
     (.Earns, if above < 0 { .BelowUsual } else { .AboveUsual })

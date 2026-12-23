@@ -7,38 +7,41 @@ not come again, it would be 834.33. The 10 days before are not in the books.
 Cash is 5,652.00, 142.00 more than at the start. 500.00 of it is set aside. 4,652.00 is free above your
 reserve of 500.00.
 Assets are 20,560.33 at cost, liabilities 1,875.00. Equity is 18,685.33, 488.67 less than at the start. Your
-stock cost 1,553.33 and would bring 1,538.00, going by open bids and what it takes to get the goods. For
-180.00 of it nobody knows a price.
+stock cost 1,553.33. Buyers would pay 770.00 for a part of it, going by open bids. The rest has no known
+buyer. It would take 768.00 to get it again. For 180.00 of it nobody knows a price.
 
 WHERE THE CREDITS WENT
-  4,215.00 came in: 1,860.00 for water, 1,040.00 for plates, 400.00 for lamps, 320.00 for tea and 595.00 for
-  other things.
-  4,104.00 went out: 1,526.00 for water, 800.00 for haulers, 760.00 for fuel, 200.00 for loans and 818.00 for
-  other things.
+  4,215.00 came in: 1,860.00 for water, 1,040.00 for plates and 1,315.00 for other things.
+  4,104.00 went out: 1,526.00 for water, 800.00 for haulers and 1,778.00 for other things.
 
-WHAT EACH JOB EARNED
-     640.00  Mine ore at Quarry                      1 miner    18.29 an hour, 9.43 above the usual hour
-     475.27  Water for guests                        no ships
-             You planned 500.00. It is 24.73 less: +16.67 from more guests and -41.40 as each earned less.
-     164.55  Shared by all jobs                      no ships
-             That counts 80.00 for losses.
-     115.00  Missions and freight for others         1 scout    3.11 an hour, 3.12 above the usual hour
-      90.00  Hall and berths of Aurora               no ships
-             Open days: 10, at a cost of 12.00 each. The goal was 10.
-      -1.82  Keep the fuel stores full               no ships
-     -14.13  A second water tank                     no ships
-             Tanks: 1, at a cost of 94.13 each. The goal was 1.
-    -623.63  8 more jobs in between
-    -240.00  Keep Borealis open                      no ships
-             Open days: 10, at a cost of 24.00 each. The goal was 10.
-    -382.35  Smelt plates                            no ships
-  -1,022.56  Bring plates to Borealis and sell them  2 haulers  -51.13 an hour, 32.35 below the usual hour
-             You planned 440.00. It is 1,462.56 less, as the plates earned less.
-             That counts 1,604.00 for 1 lost hauler and 20 lost plates.
+WHAT EACH LINE OF WORK EARNED
+   551.62  Keep Aurora open, 3 jobs         no ships
+           That counts 50.00 that comes only once.
+   133.26  Shared by all jobs               no ships
+           That counts 80.00 for losses.
+   115.00  Missions and freight for others  1 scout                3.11 an hour, 3.12 above usual
+    -1.94  Keep the fuel stores full        no ships
+   -20.00  Guard Quarry                     1 miner                -0.57 an hour, 9.43 below usual
+           Days watched: 10, at a cost of 2.00 each. The goal was 10.
+   -40.00  Search the deep field for ore    1 scout                -6.67 an hour, 6.65 below usual
+   -42.38  Build a hauler ourselves         no ships
+   -60.00  Money, tax and reports           no ships
+           Reports: 2, at a cost of 30.00 each. The goal was 2.
+   -76.00  Tea to Borealis by night         1 scout                -2.71 an hour, 2.70 below usual
+           You planned 116.00. It is 192.00 less, as the tea earned less.
+   -92.25  Lamps with crystal light         no ships
+   -95.00  Keep four ships ready            no ships
+           Ships ready: 4, at a cost of 23.75 each. The goal was 4.
+  -239.85  Keep Borealis open               no ships
+           Open days: 10, at a cost of 23.99 each. The goal was 10.
+  -932.13  Plates from our own ore, 4 jobs  2 haulers and 1 miner  -9.32 an hour
+           That counts 1,604.00 for 1 lost hauler and 20 lost plates.
+  The best single jobs: Mine ore at Quarry (640.00) and Water for guests (475.75).
+  The worst: Bring plates to Borealis and sell them (-1,003.48) and Smelt plates (-304.35).
   Goods that one job hands to the next count at what they would have cost outside, or as the full report says
   where nobody knows that.
-  What an hour usually earned: hauler -18.78, miner 8.86 and scout -0.01.
-  At work, of 240 hours: hauler 33, miner 70 and scout 36.
+  What an hour usually earned: hauler -19.50, miner 8.86 and scout -0.01.
+  All ships together were at work for 25% of their hours: hauler 30%, miner 29% and scout 20%.
   Shared by all jobs: costs without a job, and goods from before that cost less than they do today.
 
 DO WE CRAFT AT A LOSS?
@@ -71,8 +74,4 @@ WHAT TO FIND OUT FIRST
   Nobody wrote down a price for fuel at Foundry. The 20 there cost 80.00. Between your jobs it counts at its
   cost of 320.00 until then. Nobody can say until then if the bid for 50 plates at Borealis pays. 2 more
   answers wait for it.
-  Nobody wrote down a price for the last 130 plates at Foundry. Between your jobs they count at their cost of
-  560.15 until then.
-  Nobody wrote down a price for a crystal at Foundry. Nobody can say until then if the bid for 10 lamps at
-  Borealis pays.
-  11 more questions are in the full report.
+  13 more questions are in the full report.

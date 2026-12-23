@@ -38,12 +38,12 @@ WHERE THE CREDITS WENT
   1,200.00 went out: 700.00 for a hauler, 400.00 for fuel and 100.00 for fees.
 
 WHAT EACH JOB EARNED
-  400.00  Sell plates at Aurora  1 hauler  10.00 an hour, 2.50 above the usual hour
+  400.00  Sell plates at Aurora  1 hauler  10.00 an hour, 2.50 above usual
           You planned to receive 1,200.00, and so it is.
-  200.00  Bring ore to Foundry   1 hauler  5.00 an hour, 2.50 below the usual hour
+  200.00  Bring ore to Foundry   1 hauler  5.00 an hour, 2.50 below usual
   100.00  Make plates            no ships
   Goods that one job hands to the next count at what they would have cost outside.
-  A hauler usually earned 7.50 an hour. It was at work for 40 of 168 hours.
+  A hauler usually earned 7.50 an hour. All ships together were at work for 23% of their hours.
 
 DO WE CRAFT AT A LOSS?
   No. 100 plates at Foundry added 140.00: they would bring 560.00, the ore in them would have brought 320.00,
@@ -100,12 +100,12 @@ flowchart LR
 | Question | Rule |
 |---|---|
 | What did a job earn? | Received + gave − took − spent − lost + kept. `kept` is how much more its goods and ships cost at the end than at the start, had nothing been lost: a new ship, or ore on a shelf |
-| What does a hand-over count? | What the taker would have paid outsiders there (`outside`). Units that nobody sells count at what outsiders would pay (`brings`), then at what a way of our own takes (`gets`), then at their cost (`cost`). `mixed` is some of each. All hand-overs of a good at a place count at one price. What one job gains another pays, so the jobs still add up |
-| What is the usual hour? | All that a kind of ship earned ÷ all its hours at work. A job with two kinds of ships shares its result by hours. `above` is the result − the usual hour × hours. Over all jobs it is zero |
+| What does a hand-over count? | What the taker would have paid outsiders there (`outside`). Units that nobody sells count at what outsiders would pay (`brings`), then at what a way of our own takes (`gets`), then at their cost (`cost`). `mixed` is some of each. All hand-overs of a good at a place count at one price. What one job gains another pays, so the jobs still add up. Units that the taker still has at the end, as they are or inside things that it made of them, are `held` and count at their cost: nobody earns on them before they are used or sold |
+| What is the usual hour? | All that a kind of ship earned ÷ all its hours at work. A job with two kinds of ships shares its result by hours. Gifts and rewards that come only once stay out of it. `above` is the result − the usual hour × hours. Over all jobs it is what came only once |
 | What is a trip? | One run of one ship that ended in the period. A craft made aboard from goods of the trip is part of it. What a job earned outside its trips is `apart` |
 | Which ship is idle? | It is there at the end, had no hour at work and no run. Its `worth`: the hours it was there, at most as many as such a ship usually works, at the usual hour |
 | Where do goods aboard a ship or in a store count? | At the station where the ship or store is: the `parent` of a place of kind `ship` or `storage`. What was sold, bought or made aboard counts where it happened. For growth, goods aboard count where the ship loaded them until it sells them |
-| Which goods are stuck? | All units that are neither set aside nor under way nor stock to `keep`, if none has left in the period and for at least `limits.idleMs`, they are no supply, and somebody pays for them, there or where our own ways reach. The costs of the way come off |
+| Which goods are stuck? | All units that are neither set aside nor under way nor stock to `keep`, if none has left in the period and for at least `limits.idleMs`, or since the books began if that is later, they are no supply, and somebody pays for them, there or where our own ways reach. The costs of the way come off |
 | What runs out first? | Goods that a job of ours uses up there, if the shelf is empty within a turn at this pace: units ÷ (what left − what came), losses apart. If more than nine tenths of what was used up came back, it is not told. And all goods below the stock to `keep` |
 | Which orders and jobs? | A bid that nothing filled for a day (`limits.freshMs`). A job open for twice its usual time, or for `limits.idleMs` |
 | Which numbers are guesses? | All that rest on a price, and the worth of goods found or missing that never had a cost. They name their source and are never in the profit. A price that nobody knows is `null`, and the page asks for it |
@@ -115,7 +115,7 @@ flowchart LR
 
 | Lever | When | Adds |
 |---|---|---|
-| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. Bids of one price count as one. What lies there free, beyond the stock to `keep`, is not counted: it serves the best bid first |
+| `open` | A bid pays more than its units cost to get there | The bid − what the units cost, for all that the bid still takes. Bids of one price count as one. What lies there free, beyond the stock to `keep`, is not counted: it serves the best bid first. It comes each turn if the units are at most half of what the bid still takes, or no more than all sellers together sold there in one turn. Else it comes once, and no new ship is told to serve it |
 | `move` | The same, with ships from the job that is furthest below the usual hour. Others can buy outside what it gave | The same − what the ships earned there |
 | `stop` | A job lost credits even without its lost ships, and others can buy outside what it gave | Its loss − what nobody else would pay for the goods it took |
 | `stop`, `buy` | Goods that we make bring less than their parts and fees, wherever our own ways carry them. Where another job needs them, they cost less to buy | The difference |
@@ -151,14 +151,15 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `cash` | `start` + `received` − `paid` + `unexplained` = `end`. Less `setAside` and `reserve` = `free` |
 | | `assets` `liabilities` | What the faction owns at the end, at cost, and what it owes |
 | | `equity` | `assets` − `liabilities`: `start` + `netIncome` + `contributions` + `unexplained` = `end`. `contributions`: what owners and members put in less what they took out |
-| | `stock` | What all goods `cost`, what they would bring, and the cost of those whose price is `unknown` |
+| | `stock` | What all goods `cost`, what they would bring, how much of that has no buyer and is what it takes to have them again (`gets`), and the cost of those whose price is `unknown` |
 | `went` | `credits` | `in`: from a `source` to a `job`. `out`: from a `job` to a `use`. With `item`, `amount` and the `count` of entries |
 | | `goods` | The five largest, in units: `start` + `in` = `out` + `end`, and what went `between` two jobs, `from` and `to` |
 | `jobs` | `usual` | Each `kind` of ship: `ships` at work, `hoursMs` of `ofMs`, `result`, `perHour` |
 | a job | `id` `title` `parent` `aim` | A purpose of the policy. `shared`: costs without a job, and goods from before the period |
 | | `ships` `pilots` `hoursMs` | Who worked, and how long |
+| | `once` | What of `received` comes only once: gifts and rewards |
 | | `received` `spent` `lost` | With `what` in `receivedFor`, `spentOn`, `lostBy`, and the `units` in `lostGoods`. The cost of a ship that was sold comes off `spent` |
-| | `gave` `took` `kept` | Goods to and from other jobs, each with `cost`, `price` and `source` |
+| | `gave` `took` `kept` | Goods to and from other jobs, each with `units`, how many the taker still `held`, `cost`, `price` and `source` |
 | | `books` `result` | Without and with the hand-overs |
 | | `perHour` `usual` `above` | A ship hour here, the usual one, and the difference over all hours |
 | | `plan` | For each `measure` the `plan` and the `actual`. `more` = `quantity` + `price`: what more or fewer units did, and what more or less for each did. The units are the one `units:` of the plan, else its `hours`, else its one `metric:`. Without them both are `null` |
@@ -166,7 +167,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `trip` | The average trip: how many (`count`), and its `steps` in the order of time, each with `place`, `what`, `as`, `afterMs` since the start, the `amount` of all trips and of `each` |
 | | `trips` | `id`, `ship` and the same amounts for each trip. With `--rows all` also its `parts`, one for each step. `apart` |
 | | `whole` | The job with all `jobs` below it |
-| | `verdict` `reason` | `earns`: `above-usual`, `below-usual`, `no-ships`. `serves`: `as-planned`, `goal-missed`, `no-record`. `costs`: `more-than-it-earns`. `unfinished`: `still-running`. `quiet`: `nothing-yet` |
+| | `verdict` `reason` | `earns`: `above-usual`, `below-usual`, `no-ships`. `serves`: `as-planned`, `goal-missed`, `no-record`, `no-plan`. `costs`: `more-than-it-earns`. `unfinished`: `still-running`. `quiet`: `nothing-yet` |
 | `crafts` | `recipe` `item` `place` `job` `count` | What was made where, for whom, how often |
 | | `parts` `fees` `cost` `brings` `from` | What went in, what `parts` and product would bring, and the sources of these prices |
 | | `adds` `raises` `saves` `loses` | `brings` − parts − `fees`. The same as a ratio in parts of 10,000. What buying would have cost more. `true` at a loss |

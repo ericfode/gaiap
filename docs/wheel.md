@@ -63,7 +63,7 @@ Lantern mines ore, makes plates and sells them to Vega. [The example](../example
 | Nothing, if it was looted and nobody else gives it | Loot counts when it is sold |
 | What it brought when it was sold or used up, if nobody can give it again. What still lies there counts at the open bids, else at its cost | Selling old stock adds nothing |
 
-What does not repeat stands apart: old stock that nobody can give again, grants, gifts, insurance, fines, stolen credits, everything found or missing at a count, and the price of a sold ship, as far as it paid for no other in the same turn.
+What does not repeat stands apart: old stock that nobody can give again, grants, gifts, insurance, stolen credits, everything found or missing at a count, and the price of a sold ship, as far as it paid for no other in the same turn.
 
 ## Where it goes, and who paid
 

@@ -8,11 +8,13 @@ fn checks(f: Facts, jobs: Jobs, levers: Levers) -> Vec<Check> fails { gaiap.Refu
     let gave: i64 = 0
     let took: i64 = 0
     let above: i64 = 0
+    let once: i64 = 0
     for work in jobs.works {
         earned += work.result
         gave += work.gave_all()
         took += work.took_all()
         above += work.above() ?? 0
+        if work.usual.is_some() { once += work.own.once }
     }
     let shelves: i64 = 0
     for shelf in f.shelves.values_view() { shelves += shelf.cost }
@@ -20,7 +22,7 @@ fn checks(f: Facts, jobs: Jobs, levers: Levers) -> Vec<Check> fails { gaiap.Refu
         Check { says: "Revenue less expenses is the net income", left: f.summary.revenue - f.summary.expenses, right: f.income },
         Check { says: "The results of all jobs make the net income", left: earned, right: f.income },
         Check { says: "What one job gives, another takes at the same price", left: gave, right: took },
-        Check { says: "Above and below the usual hour cancel out", left: above },
+        Check { says: "Above and below the usual hour cancel out, but for what comes only once", left: above, right: once },
         Check { says: "Credits at the start, in, out and unexplained make the credits at the end", left: f.credits.start + moved_all(f, true) - moved_all(f, false) + f.credits.unexplained, right: f.credits.end },
         Check { says: "Assets less liabilities are the equity", left: f.summary.assets - f.summary.liabilities, right: f.equity.end },
         Check { says: "Equity at the start, net income, contributions and gaps make the equity at the end", left: f.equity.start + f.income + f.owners + f.equity.unexplained, right: f.equity.end },

@@ -10,6 +10,7 @@ pub struct Lump { pub units: i64 = 0, pub cost: i64 = 0 }
 
 pub struct Job {
     pub received: Map<gaiap.Sym, i64> = Map.new(),
+    pub once: i64 = 0,
     pub spent: Map<gaiap.Sym, i64> = Map.new(),
     pub lost: Map<gaiap.Sym, i64> = Map.new(),
     pub books: i64 = 0,
@@ -21,6 +22,9 @@ pub struct Job {
 
 @derive(Copy, Eq, Ord, Hash)
 pub struct Hand { pub from: gaiap.Sym, pub to: gaiap.Sym, pub item: gaiap.Sym, pub place: gaiap.Sym }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Holding { pub job: gaiap.Sym, pub item: gaiap.Sym }
 
 @derive(Copy)
 pub struct Arrow { pub good: gaiap.Sym, pub inward: bool, pub word: gaiap.Sym, pub item: gaiap.Sym, pub job: gaiap.Sym, pub amount: i64, pub count: i64 }
@@ -103,6 +107,7 @@ pub struct Facts {
     pub before: Option<i64>,
     pub jobs: Map<gaiap.Sym, Job>,
     pub hands: Map<Hand, Lump>,
+    pub holds: Map<Holding, i64>,
     pub arrows: Vec<Arrow>,
     pub trips: Vec<Trip>,
     pub usually: Map<gaiap.Sym, i64>,
@@ -135,7 +140,7 @@ pub fn facts(j: gaiap.ledger.Journal, seen: gaiap.ledger.Journal, p: gaiap.polic
     let followed = gaiap.flow.facts(j.clone(), p.clone(), false)?
     let table = gaiap.flow.table(followed)?
     let notes = notes(followed.s, homes, shared)
-    let jobs = jobs(table, shared)
+    let jobs = jobs(j, table, shared)
     spent(followed, shared, mut jobs)
     let ships = ships(j, p, books.table, table)
     for row in table.hours {
@@ -175,6 +180,7 @@ pub fn facts(j: gaiap.ledger.Journal, seen: gaiap.ledger.Journal, p: gaiap.polic
         before,
         jobs: gaiap.sorted(jobs),
         hands: hands(table, notes),
+        holds: holdings(table, shared),
         arrows,
         trips: trips(table, notes),
         usually: usually(j, table, shared),
@@ -191,19 +197,33 @@ pub fn facts(j: gaiap.ledger.Journal, seen: gaiap.ledger.Journal, p: gaiap.polic
     }
 }
 
+priv fn is_letter(byte: u8) -> bool { byte >= 'a' && byte <= 'z' || byte >= 'A' && byte <= 'Z' }
+
 pub fn Open.called(own: Open, f: Facts) -> str {
-    let name = title(f.text(own.lot))
-    for at in 0..name.len() {
-        let c = name.byte(at)
-        if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' { return name }
-    }
+    let id = f.text(own.lot)
+    let name = title(id)
+    let bare = [at for at in 0..name.len() if is_letter(name.byte(at))].is_empty()
+    let coded = ship(id).len() < id.len()
+    if !bare && !coded { return name }
     let kind = match own.kind {
-        .Run => "Trip",
-        .Job => "Craft",
-        .Build => "Building",
-        .Bid | .Claimed | .Owed | .Parcel | .Unresolved => "Shipment",
+        .Run => "trip",
+        .Job => "craft",
+        .Build => "building",
+        .Bid | .Claimed | .Owed | .Parcel | .Unresolved => "shipment",
     }
-    "$kind $name"
+    let out = if coded { a(kind) } else { "${capital(kind)} $name" }
+    if own.job != f.shared { out.push(" for ${f.titled(own.job)}") }
+    if !own.place.is_none() { out.push(" ${at(f.text(own.place))}") }
+    capital(out)
+}
+
+pub fn Facts.root(own: Facts, id: gaiap.Sym) -> gaiap.Sym {
+    let at = id
+    while own.purpose(at) is .Some(row) {
+        let .Some(parent) = row.parent else { break }
+        at = own.find(parent)
+    }
+    at
 }
 
 pub fn Facts.p(own: Facts) -> view gaiap.policy.Policy from { own } { own.books.f.p }
@@ -251,11 +271,14 @@ pub fn Facts.spare(own: Facts, spot: gaiap.Spot) -> i64 {
 
 priv fn is_work(j: gaiap.ledger.Journal, state: gaiap.Sym) -> bool { gaiap.wire.among(["work", "travel", "wait"], j.text(state)) }
 
-priv fn jobs(table: gaiap.flow.Table, shared: gaiap.Sym) -> Map<gaiap.Sym, Job> {
+priv fn jobs(j: gaiap.ledger.Journal, table: gaiap.flow.Table, shared: gaiap.Sym) -> Map<gaiap.Sym, Job> {
     let out: Map<gaiap.Sym, Job> = Map.new()
     for row in table.jobs {
         let own = Job { books: row.result, pilots: row.pilots }
-        for one in row.received { gaiap.gather(mut own.received, one.named.what.or(one.named.name), one.amount) }
+        for one in row.received {
+            gaiap.gather(mut own.received, one.named.what.or(one.named.name), one.amount)
+            if std.FromName.from_name<gaiap.ledger.Line>(j.text(one.named.name)) is .Some(.Support | .Grants) { own.once += one.amount }
+        }
         for one in row.lost { gaiap.gather(mut own.lost, one.named.what.or(one.named.name), one.amount) }
         for one in row.reached { if one.achieved is .Some(achieved) { own.reached.insert(one.metric, achieved) } }
         own.reached = gaiap.sorted(own.reached)
@@ -298,6 +321,13 @@ priv fn hands(table: gaiap.flow.Table, notes: Notes) -> Map<Hand, Lump> {
         gaiap.gather(mut out, hand, Lump { units: units.abs(), cost: if units > 0 { row.part.cost } else { -row.part.cost } })
     }
     gaiap.sorted(out)
+}
+
+priv fn holdings(table: gaiap.flow.Table, shared: gaiap.Sym) -> Map<Holding, i64> {
+    let out: Map<Holding, i64> = Map.new()
+    for row in table.stock { gaiap.gather(mut out, Holding { job: row.job.or(shared), item: row.item }, row.units) }
+    for row in table.assets { gaiap.gather(mut out, Holding { job: row.job.or(shared), item: row.kind }, row.units) }
+    out
 }
 
 priv fn gone(table: gaiap.flow.Table, notes: Notes) -> Map<gaiap.Sym, i64> {

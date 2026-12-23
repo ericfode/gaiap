@@ -30,7 +30,7 @@
   "assets":"150000",
   "liabilities":"0",
   "equity":{"start":"110000","netIncome":"40000","contributions":"0","unexplained":"0","end":"150000"},
-  "stock":{"cost":"0","brings":"0","unknown":"0"}
+  "stock":{"cost":"0","brings":"0","gets":"0","unknown":"0"}
  },
  "went":{
   "credits":{"in":{"rows":[{"source":"sales","item":"ore","job":"mine","amount":"120000","count":"10"}],"rest":null},"out":{"rows":[{"job":"mine","use":"fuel","item":null,"amount":"80000","count":"10"}],"rest":null}},
@@ -50,6 +50,7 @@
     "hoursMs":"576000000",
     "received":"120000",
     "receivedFor":{"rows":[{"what":"ore","amount":"120000"}],"rest":null},
+    "once":"0",
     "spent":"80000",
     "spentOn":{"rows":[{"what":"fuel","amount":"80000"}],"rest":null},
     "lost":"0",
@@ -185,7 +186,7 @@
   {"says":"Revenue less expenses is the net income","left":"40000","right":"40000"},
   {"says":"The results of all jobs make the net income","left":"40000","right":"40000"},
   {"says":"What one job gives, another takes at the same price","left":"0","right":"0"},
-  {"says":"Above and below the usual hour cancel out","left":"0","right":"0"},
+  {"says":"Above and below the usual hour cancel out, but for what comes only once","left":"0","right":"0"},
   {"says":"Credits at the start, in, out and unexplained make the credits at the end","left":"80000","right":"80000"},
   {"says":"Assets less liabilities are the equity","left":"150000","right":"150000"},
   {"says":"Equity at the start, net income, contributions and gaps make the equity at the end","left":"150000","right":"150000"},
