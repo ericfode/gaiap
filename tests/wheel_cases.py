@@ -406,7 +406,8 @@ LOTS = {"weeks": [lot("ship:hauler-3", "hauler", 1, 160, 700, 120, 1900), lot("s
         "swap": [lot("ship:hauler-2", "hauler", 1, 3, 700, 0, None)]}
 TARGETS = {"weeks": {"title": "Second smelter", "price": "400000", "saved": "330000", "refill": "0", "missing": "70000", "turnsLeft": "5000", "projection": True}, "loan": None,
            "saved-up": {"title": "Two more haulers", "price": "140000", "saved": "-50000", "refill": "0", "missing": "190000", "turnsLeft": "11875", "projection": True}}
-PUT = {("dock", 2): [put("dock-1", "dock", 2, 150, 500, 0, 0, True), put("depot-1", "depot", 2, 150, 100, 0, 0, None)], ("yard", 1): [put(None, "steel", 1, 168, 300, 0, 0, None), put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None)],
+PUT = {("corrected", 1): [put("ship:hauler-2", "hauler", 1, 160, 650, 0, 0, False)],
+       ("dock", 2): [put("dock-1", "dock", 2, 150, 500, 0, 0, True), put("depot-1", "depot", 2, 150, 100, 0, 0, None)], ("yard", 1): [put(None, "steel", 1, 168, 300, 0, 0, None), put("ship:hauler-2", "hauler", 1, 4, 100, 0, 0, None)],
        ("yard", 2): [put("ship:hauler-2", "hauler", 2, 4, 50, 0, 0, True), put("ship:hauler-2", "hauler", 2, 4, 300, 300, 0, True)],
        ("fitted", 2): [put("ship:hauler-1", "scanner", 2, 3, 100, 100, 0, True)], ("replaced", 3): [put("ship:hauler-4", "hauler", 3, 160, 700, 0, 700, True)]}
 ONCE = {("trade-up", 2): [row("equipment-sold", "hauler", "foundry", None, 500), row("traded-in", None, None, None, -500)], ("apart", 1): [row("from-equipment", "steel", "foundry", 30, 900), row("equipment-sold", "hauler", "foundry", None, 800), row("given", "fuel", "foundry", 20, 100)]}
