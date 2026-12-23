@@ -1,62 +1,6 @@
-use std::collections::BTreeMap;
-use wire::{J, R};
+use wire::R;
 use crate::chart::UNEXPLAINED;
-use crate::model::{Basis, Entry, Journal, Move, NONE, NOWHERE, Sym, require};
-use crate::read::{name, optional};
-
-struct Side {
-    line: u64,
-    cell: u32,
-    rest: u64,
-    basis: Basis,
-    clears: Sym,
-}
-
-pub fn moves(j: &mut Journal, rows: &J) -> R<Vec<Move>> {
-    let mut sides: BTreeMap<Sym, (Vec<Side>, Vec<Side>)> = BTreeMap::new();
-    for row in rows.list()? {
-        row.only(&["unit", "line", "account", "delta", "basis", "clears"])?;
-        let unit = j.names.intern(name(row, "unit")?);
-        let account = j.names.intern(name(row, "account")?);
-        let text = row.at("delta")?.text()?;
-        let delta = text.parse::<i64>().map_err(|_| "Expected signed 64-bit decimal string".to_string())?;
-        require(delta != 0 && delta.to_string() == text, "Noncanonical posting")?;
-        let side = Side { line: row.at("line")?.nat()?, cell: j.cell(unit, account, NOWHERE)?, rest: delta.unsigned_abs(),
-            basis: measured(row.at("basis")?.text()?), clears: optional(j, row, "clears")? };
-        let pair = sides.entry(unit).or_insert_with(|| (Vec::new(), Vec::new()));
-        if delta < 0 { pair.0.push(side); } else { pair.1.push(side); }
-    }
-    let mut out = Vec::new();
-    for (_, (mut from, mut to)) in sides {
-        from.sort_by_key(|s| s.line);
-        to.sort_by_key(|s| s.line);
-        let (mut a, mut b) = (0, 0);
-        while a < from.len() && b < to.len() {
-            let amount = from[a].rest.min(to[b].rest);
-            if amount > 0 && from[a].cell != to[b].cell {
-                out.push(Move { amount, from: from[a].cell, to: to[b].cell, basis: from[a].basis.max(to[b].basis),
-                    clears: from[a].clears.or(to[b].clears) });
-            }
-            from[a].rest -= amount;
-            to[b].rest -= amount;
-            if from[a].rest == 0 { a += 1; }
-            if b < to.len() && to[b].rest == 0 { b += 1; }
-        }
-        require(a == from.len() && b == to.len(), "Entry must balance per unit")?;
-    }
-    Ok(out)
-}
-
-pub fn measured(tag: &str) -> Basis {
-    match tag {
-        "cash_realized" | "internal_transfer" | "observed" => Basis::Observed,
-        "accrual" | "agreed" => Basis::Agreed,
-        "allocated" => Basis::Allocated,
-        "audit_adjustment" | "physical_variance" | "unexplained" => Basis::Unexplained,
-        "asserted" => Basis::Asserted,
-        _ => Basis::Estimated,
-    }
-}
+use crate::model::{Entry, Journal, Move, NONE, Sym, require};
 
 pub fn root<'a>(j: &'a Journal, key: Sym) -> R<((&'a Entry, &'a Move), bool)> {
     let text = j.text(key);

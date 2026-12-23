@@ -15,7 +15,7 @@ gaiap book EVENTS.ndjson POLICY.json > journal.ndjson
 gaiap book --prior journal.ndjson EVENTS.ndjson POLICY.json >> journal.ndjson
 ```
 
-The second line reads all events again, old and new, and prints only the entries that are new.
+The second line reads all events again, old and new, and prints only the entries that are new. The `admittedMs` of a new event must be later than that of every old one.
 
 | You want to | Look at |
 |---|---|
@@ -23,6 +23,7 @@ The second line reads all events again, old and new, and prints only the entries
 | Read ten days of a whole faction | [Lantern](../examples/lantern/README.md) |
 | See a rule at work, with its numbers | [Cases](../examples/book/README.md) |
 | Check a file before you book it | [Schema](../schema/event-v1.schema.json) |
+| Say who, where and what for | [Policy](formats.md#gaiap-policy1) |
 
 ## The machine in one picture
 
@@ -194,7 +195,7 @@ Add a detail after a colon: `fee:toll`, `loss:raid`. Two more words go into `int
 | No answer to a command | [`begin` `as` `unresolved`](#no-answer-came) |
 | The game shows a wallet, a hold, a storage | [`count`](#count), as often as you can. It finds what the exporter missed |
 
-Give each event the `id` of the game record behind it. Then a second export of the same record changes nothing.
+Give each event the `id` and the times of the game record behind it. Then a second export of this record writes the same line, and nothing changes. Another line under the same name is refused.
 
 ## One example each
 
@@ -586,6 +587,7 @@ The program stops at the first event that it cannot book and says which one and 
 | `Place moon is not in the policy` | A typing error would open a second shelf. The same for a purpose |
 | `trip-9 has not begun` | Something goes into or out of a lot that nobody began. The same after its end |
 | `hauler-9 is no ship or machine of these books. The lot of a time line is the ship` | Hours need a ship that the books know |
+| `Say where the ore is. job-1 holds some too` | The event is about `job-1`, and nobody says whether this ore lies in it or on the shelf |
 | `trip-1 has collected cost. Say in into where it goes` | A lot cannot end while it holds a cost, goods or credits |
 | `The books work out this cost. Leave the amount out` | An `amount` on goods that you use, move or make |
 | `Say in weight how to share 4000` | Different things for one amount |

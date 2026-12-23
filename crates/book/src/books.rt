@@ -240,6 +240,14 @@ impl Books {
         Hold { place: own.place.or(self.at.place), lot: own.lot }
     }
 
+    pub fn there(&mut self, own: Dims, item: Sym, side: Option<Hold>) -> R<Hold> {
+        let (hold, unit) = (self.held(own, side), self.units(item).0);
+        let said = side.is_some() || !own.place.is_none() || !own.lot.is_none();
+        let inside = self.of(self.at.lot, "held:").into_iter().any(|cell| self.j.cells[cell as usize].unit == unit);
+        require(said || !inside, "").map_err(|_| format!("Say where the {} is. {} holds some too", self.text(item), self.text(self.at.lot)))?;
+        Ok(hold)
+    }
+
     pub fn guest(&self, hold: Hold) -> bool { self.lot(hold.lot).is_some_and(|lot| lot.shell == CUSTODY) }
 
     pub fn units(&mut self, item: Sym) -> (Sym, Sym) {
@@ -248,23 +256,26 @@ impl Books {
     }
 
     pub fn pool(&mut self, hold: Hold, item: Sym) -> R<Pool> {
-        let hull = self.lot(hold.lot).is_some_and(|lot| lot.shell == PLANT && lot.at.item == item);
-        require(!hull, "").map_err(|_| format!("{} is the {} itself. Name it in plant", self.text(hold.lot), self.text(item)))?;
+        require(!self.hull(hold.lot, item), "").map_err(|_| format!("{} is the {} itself. Name it in plant", self.text(hold.lot), self.text(item)))?;
         self.store(hold, item)
     }
 
+    pub fn hull(&self, id: Sym, item: Sym) -> bool { self.lot(id).is_some_and(|lot| lot.at.item == item) }
+
+    pub fn spot(&self, hold: Hold) -> Sym { self.lot(hold.lot).filter(|lot| lot.shell != UNRESOLVED).map_or(hold.place, |lot| lot.at.place) }
+
     pub fn store(&mut self, hold: Hold, item: Sym) -> R<Pool> {
-        let (state, cost, place) = if hold.lot.is_none() {
+        let (state, cost) = if hold.lot.is_none() {
             require(!hold.place.is_none(), "").map_err(|_| format!("Say where the {} is", self.text(item)))?;
-            ("held:free", "asset:stock", hold.place)
+            ("held:free", "asset:stock")
         } else {
             let lot = self.live(hold.lot)?;
             let held = SHELLS[lot.shell].held;
             require(!held.is_empty(), "").map_err(|_| format!("{} holds no goods", self.text(hold.lot)))?;
             require(lot.shell != CUSTODY, "").map_err(|_| format!("The goods in {} belong to others", self.text(hold.lot)))?;
-            (held, if lot.shell == PLANT { "asset:plant" } else { "asset:stock" }, if lot.shell == UNRESOLVED { hold.place } else { lot.at.place })
+            (held, if lot.shell == PLANT { "asset:plant" } else { "asset:stock" })
         };
-        let (at, (unit, blank)) = (Dims { place, item, lot: hold.lot, ..NOWHERE }, self.units(item));
+        let (at, (unit, blank)) = (Dims { place: self.spot(hold), item, lot: hold.lot, ..NOWHERE }, self.units(item));
         let pool = Pool { item, at, units: self.cell(unit, state, at)?, blank: self.cell(blank, state, at)?, cost: self.money(cost, at)? };
         if hold.lot.is_none() { self.shelves.insert((item, pool.units), pool); }
         Ok(pool)

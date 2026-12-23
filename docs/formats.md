@@ -90,7 +90,7 @@ What the books cannot know from events: the period, who and what the names stand
 | `uses.designation` | `supply` or `sale` |
 | `quotes.side` | `bid`: somebody buys. `ask`: somebody sells. `sold`: what outsiders really paid, `price` is the mean and `depth` the units |
 
-Everything below may be left out.
+Everything below may be left out. So may `prior`, `materiality`, `parent`, `ceiling`, `depth`, the `place` of a use and every list except `needs`.
 
 | Field | Meaning |
 |---|---|
