@@ -521,8 +521,9 @@ class Findings(Case):
 
     def test_a_loss_and_a_gap_name_their_cause(self):
         shelf = (1, "purpose=a place=aurora", *bought("ore", 10, 100))
-        self.assertEqual(self.found(shelf, (2, "purpose=a place=aurora", "cr 40 asset:stock item=ore > expense:loss:pirates", "item:ore 4 held:free > out:lost"), (3, "purpose=a", paid(70, "aid"))),
-            [("loss", 40, "cr", 2, "what=pirates job=a", [], ["e2"])])
+        lost = 2, "purpose=a place=aurora", "cr 40 asset:stock item=ore > expense:loss:pirates", "item:ore 4 held:free > out:lost"
+        self.assertEqual(self.found(shelf, lost, (3, "purpose=a", paid(70, "aid"))), [("loss", 40, "cr", 2, "what=pirates job=a", [], ["e2"])])
+        self.assertEqual(self.found(shelf, lost, (3, "purpose=a place=aurora", "cr 40 expense:loss:pirates > asset:stock item=ore", "item:ore 4 out:lost > held:free")), [])
         self.assertEqual(self.found(shelf, (2, "purpose=a place=aurora", "cr 30 asset:stock item=ore > equity:unidentified item=ore", "item:ore 3 held:free > out:missing"), (3, "", f"cr 20 equity:unidentified > {CASH}")),
             [("unexplained", 30, "cr", 2, "what=missing job=a item=ore place=aurora", [], ["e2"]), ("unexplained", 20, "cr", 3, "what=found place=treasury", [], ["e3"])])
 
