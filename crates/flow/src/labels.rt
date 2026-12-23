@@ -297,7 +297,7 @@ impl<'a, 'b> Labels<'a, 'b> {
                 self.book(rank, Line { unit: scope.cell(cell).unit, job, class: scope.journal.classes[cell as usize], what: if class.element == Element::Revenue { what } else { "" } }, amount);
                 let (lot, place) = (scope.lot(entry, m), scope.place(entry, cell));
                 if class.code == "revenue:goods" && sales.iter().any(|sale| sale.0 == item) { prices.entry(item).or_insert((0, place)).0 += amount; }
-                else if class.element == Element::Revenue && !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name, what, place }, amount); }
+                else if class.element == Element::Revenue { self.bill(rank, Bill { lot, side: Side::Received, name, what, place }, amount); }
             }
         }
         for (what, (price, place)) in prices {
@@ -307,7 +307,7 @@ impl<'a, 'b> Labels<'a, 'b> {
                 let (batch, amount) = (&mut self.batches[at as usize], price.signum() * amount as i128);
                 if !batch.item.is_empty() { batch.received += amount; continue; }
                 let lot = batch.lot;
-                if !lot.is_none() { self.bill(rank, Bill { lot, side: Side::Received, name: "sales", what, place }, amount); }
+                self.bill(rank, Bill { lot, side: Side::Received, name: "sales", what, place }, amount);
             }
         }
         Ok(())
@@ -409,7 +409,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         if end == End::Sold && kind == Kind::Goods { self.sales.entry(rank).or_default().push((turn.gives, new.batch, amount)); }
         self.tally(step, step.to, new, size);
         let lot = self.batches[new.batch as usize].lot;
-        if matches!(end, End::Lost | End::Wasted) && kind == Kind::Money && !lot.is_none() {
+        if matches!(end, End::Lost | End::Wasted) && kind == Kind::Money {
             let (name, what) = self.scope.names(m.to);
             self.bill(rank, Bill { lot, side: Side::Lost, name, what, place: turn.lands }, size);
         }
@@ -471,7 +471,7 @@ impl<'a, 'b> Labels<'a, 'b> {
     fn moved(&self, step: &Step) -> Move { self.scope.entry(step.rank).moves[step.index] }
 
     fn touch(&mut self, step: &Step) {
-        if step.to != NO && step.fresh { self.last[step.to as usize] = step.rank; }
+        if step.fresh { self.last[step.to as usize] = step.rank; }
         if step.from != NO { self.last[step.from as usize] = step.rank; }
     }
 
