@@ -89,6 +89,10 @@ def names(name, detail, item):
     return line(name), None if what == line(name) else what
 
 
+def counted(turn):
+    return turn.gap is not None and not turn.gap.back
+
+
 def called(cell):
     return names(code(cell), tail(cell), good(cell))
 
@@ -249,47 +253,31 @@ class Twin:
         return out
 
     def play(self):
-        for rank in range(len(self.entries)):
-            if rank == self.start:
-                self.opening = [(pot, label, amount) for pot, label, amount in self.held()]
-            early, inputs, late = self.order(rank)
-            rest = self.run(early + inputs, False)
-            self.run(rest + late, True)
+        ticks = defaultdict(list)
+        for rank, entry in enumerate(self.entries):
+            ticks[entry.time].append(rank)
+        for ranks in ticks.values():
+            if ranks[0] == self.start:
+                self.opening = self.held()
+            waiting = [turn for rank in ranks for turn in self.turns(rank) if turn.near != turn.far]
+            while waiting:
+                turn = min(waiting, key=lambda turn: self.waits(turn, [one for one in waiting if one is not turn]))
+                waiting = [one for one in waiting if one is not turn]
+                self.step(turn)
         if self.start == len(self.entries):
-            self.opening = [(pot, label, amount) for pot, label, amount in self.held()]
+            self.opening = self.held()
+
+    def waits(self, turn, others):
+        if counted(turn):
+            return 5 if turn.gap.missing else 3
+        if code(turn.move.near) == "in:made" and any(one.rank == turn.rank and one.end == "made-into" for one in others):
+            return 2
+        there = turn.near is None or sum(self.pots[turn.near].values()) >= turn.move.amount - DUST
+        more = turn.near is not None and any(one.far == turn.near and not (counted(one) and not one.gap.missing) for one in others)
+        return (0, 1)[more] if there else (4, 6)[more]
 
     def held(self):
         return [(pot, label, amount) for pot, labels in self.pots.items() if pot.spot != "end" for label, amount in labels.items() if amount > DUST]
-
-    def order(self, rank):
-        turns = self.turns(rank)
-        inputs = [turn for turn in turns if turn.far and (turn.far.spot == "job" or turn.end == "made-into")]
-        drawn = {turn.near for turn in inputs}
-        while True:
-            more = [turn for turn in turns if turn not in inputs and turn.near and turn.near.spot in ("stock", "goods", "plant") and turn.far and turn.far != turn.near and turn.far in drawn]
-            if not more:
-                break
-            inputs += more
-            drawn |= {turn.near for turn in more}
-        out = [], [], []
-        for turn in turns:
-            out[1 if turn in inputs else 0 if turn.near is None and code(turn.move.near) != "in:made" else 2].append(turn)
-        return out
-
-    def run(self, waiting, force):
-        while waiting:
-            later = []
-            for turn in waiting:
-                if turn.near and turn.near != turn.far and sum(self.pots[turn.near].values()) < turn.move.amount - DUST:
-                    later.append(turn)
-                else:
-                    self.step(turn)
-            if len(later) == len(waiting):
-                if not force:
-                    return later
-                self.step(later.pop(0))
-            waiting = later
-        return []
 
     def draw(self, turn):
         pot, left, out = self.pots[turn.near], turn.move.amount, Counter()
@@ -311,8 +299,6 @@ class Twin:
         return line(code(near))
 
     def step(self, turn):
-        if turn.near == turn.far:
-            return
         entry, move = self.entries[turn.rank], turn.move
         own = entry.id == self.asked
         if turn.near is None:

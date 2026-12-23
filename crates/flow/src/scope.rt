@@ -262,7 +262,7 @@ impl<'a> Scope<'a> {
 
     pub fn real(&self, rank: usize, index: usize) -> (u32, u32) {
         let m = &self.entry(rank).moves[index];
-        match self.gaps.get(&(rank, index)).filter(|gap| gap.back && gap.root.is_some()) {
+        match self.gaps.get(&(rank, index)).filter(|gap| gap.root.is_some()) {
             Some(gap) if gap.missing => (gap.m.from, m.to),
             Some(gap) => (m.from, gap.m.to),
             None => (m.from, m.to),

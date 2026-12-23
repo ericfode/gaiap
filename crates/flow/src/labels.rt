@@ -155,7 +155,7 @@ pub struct Labels<'a, 'b> {
     colours: BTreeMap<Label, u32>,
     born: BTreeMap<Origin<'a>, u32>,
     placed: BTreeMap<(Sym, &'a str, Sym), u32>,
-    sales: Vec<(&'a str, u32, u64)>,
+    sales: BTreeMap<usize, Vec<(&'a str, u32, u64)>>,
     taping: bool,
     short: (u32, u64),
     pub tape: Vec<Turned>,
@@ -211,7 +211,7 @@ impl<'a> Batch<'a> {
 
 impl<'a, 'b> Labels<'a, 'b> {
     pub fn new(scope: &'b Scope<'a>, tanks: &'b Tanks<'a>, taping: bool) -> Labels<'a, 'b> {
-        Labels { scope, tanks, labels: Vec::new(), colours: BTreeMap::new(), born: BTreeMap::new(), placed: BTreeMap::new(), sales: Vec::new(), taping, short: (NO, 0), tape: Vec::new(), origins: Vec::new(),
+        Labels { scope, tanks, labels: Vec::new(), colours: BTreeMap::new(), born: BTreeMap::new(), placed: BTreeMap::new(), sales: BTreeMap::new(), taping, short: (NO, 0), tape: Vec::new(), origins: Vec::new(),
             ends: BTreeMap::new(), books: BTreeMap::new(), over: BTreeMap::new(), holes: BTreeMap::new(), older: 0, handed: BTreeMap::new(), batches: vec![Batch::new(NONE, "", NONE)], loads: BTreeMap::new(), bills: BTreeMap::new(),
             before: BTreeMap::new(), after: BTreeMap::new(), last: vec![0; tanks.keys.len()] }
     }
@@ -283,7 +283,7 @@ impl<'a, 'b> Labels<'a, 'b> {
     pub fn settle(&mut self, rank: usize) -> R<()> {
         let scope = self.scope;
         let entry = scope.entry(rank);
-        let sales = std::mem::take(&mut self.sales);
+        let sales = self.sales.remove(&rank).unwrap_or_default();
         let mut prices: BTreeMap<&'a str, (i128, Sym)> = BTreeMap::new();
         for (index, m) in entry.moves.iter().enumerate() {
             let (from, to) = self.tanks.pair(scope, rank, index);
@@ -397,16 +397,16 @@ impl<'a, 'b> Labels<'a, 'b> {
         if turn.end == Some(End::Unexplained) || turn.was == Some(End::Unexplained) { self.gape(rank, step.index, Some(old.owner), size); }
         if let Some(was) = turn.was {
             self.batches[old.batch as usize].fate(was).add(kind, -size);
-            if was == End::Sold && kind == Kind::Goods { self.sales.push((turn.gives, old.batch, amount)); }
+            if was == End::Sold && kind == Kind::Goods { self.sales.entry(rank).or_default().push((turn.gives, old.batch, amount)); }
             self.tally(step, step.from, old, -size);
         }
         if old.batch != new.batch { self.pass(step, turn, old, new, size); }
-        if old.owner != new.owner && step.from != NO && self.scope.inside(rank) {
+        if old.owner != new.owner && self.scope.inside(rank) {
             self.handed.entry(Pass { from: old.owner, to: new.owner, item: turn.gives, place: turn.takes }).or_default().add(rank, kind, size);
         }
         let Some(end) = turn.end else { return Ok(()) };
         self.batches[new.batch as usize].fate(end).add(kind, size);
-        if end == End::Sold && kind == Kind::Goods { self.sales.push((turn.gives, new.batch, amount)); }
+        if end == End::Sold && kind == Kind::Goods { self.sales.entry(rank).or_default().push((turn.gives, new.batch, amount)); }
         self.tally(step, step.to, new, size);
         let lot = self.batches[new.batch as usize].lot;
         if matches!(end, End::Lost | End::Wasted) && kind == Kind::Money && !lot.is_none() {
@@ -424,7 +424,7 @@ impl<'a, 'b> Labels<'a, 'b> {
             batch.out.add(turn.kind, size);
             batch.rank = step.rank;
         }
-        if lifts && !lot.is_none() { return; }
+        if lifts { return; }
         self.batches[old.batch as usize].passed.add(turn.kind, size);
         if lot.is_none() { return; }
         let to = self.moved(step).to;
