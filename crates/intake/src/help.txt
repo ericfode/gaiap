@@ -14,6 +14,8 @@ Turns what ecdysis wrote down into events, a policy and a list of open questions
      gaiap book books/events.ndjson books/policy.json > books/journal.ndjson
      gaiap report books/journal.ndjson books/policy.json
 
+NAME is the tag that the game writes before the offers of your faction, in any case. Then your own offers are
+no market prices, and trades among yourselves earn nothing.
 FOLDER gets events.ndjson, policy.json and questions.json. The questions hold what nobody can see in the
 books: rows that name no goods, a job that nobody saw begin, a rent that is owed. Largest worth first.
 OWN is a policy with what only you know: limits, keep, reserve, turnMs, target. Its keys replace ours.

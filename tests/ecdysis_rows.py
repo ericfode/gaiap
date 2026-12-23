@@ -85,11 +85,11 @@ class World:
 
     def order(self, name, title=None, kind="revenue", parent=None, status="active", pilots=None, credits=None, given=0, ended=None, flows=(), made=None):
         at = lambda second: None if second is None else START + second * 1000
-        self.tables["orders"].append({"order_id": name, "parent_order_id": parent, "title": title or name, "kind": kind, "status": status, "budget_pilots": pilots, "budget_cr_scaled": credits,
+        self.tables["orders"].append({"order_id": name, "parent_order_id": parent, "title": name if title is None else title, "kind": kind, "status": status, "budget_pilots": pilots, "budget_cr_scaled": credits,
                                       "given_by": "lantern-leader", "given_at_ms": at(given), "ended_at_ms": at(ended), "withdrawn_at_ms": None})
-        for number, (second, state) in enumerate(made or [(given, "incumbent")], 1):
-            self.tables["order_revisions"].append({"order_id": name, "order_revision_id": f"{name}-r{number}", "status": state, "created_by": "lantern-leader", "created_at_ms": at(second),
-                                                   "activated_at_ms": at(second), "flows_json": list(flows)})
+        for number, (state, created, *active) in enumerate(made or [("incumbent", given, given)], 1):
+            self.tables["order_revisions"].append({"order_id": name, "order_revision_id": f"{name}-r{number}", "status": state, "created_by": "lantern-leader", "created_at_ms": at(created),
+                                                   "activated_at_ms": at(active[0]) if active else None, "flows_json": list(flows)})
 
     def fact(self, words, given):
         self.at = {"at": START + int(float(words[0]) * 1000), "who": "pilot-1", "base": "aurora", "order": "trade"}
@@ -262,7 +262,7 @@ def home(account, name):
     for pattern, place in PLACES.items():
         own = pattern.split(":")
         if len(own) == len(parts) and all(a in "WB" or a == b for a, b in zip(own, parts)):
-            holes = {a: b for a, b in zip(own, parts) if a in "WB"}
+            holes = {a: re.sub(r"[^\w:/-]", lambda odd: f".{ord(odd[0]):02X}", b) for a, b in zip(own, parts) if a in "WB"}
             return re.sub(r"\b[WB]\b", lambda found: holes.get(found[0], found[0]), place)
     return None
 
@@ -287,5 +287,5 @@ def short(event):
     at, seen, own, opening = event["at"], event["evidence"], event["id"].split("/")[0], event["id"].startswith("opening")
     where = marks(at, [(mark, key, None, "") for mark, key, _, _ in USUAL] if opening else USUAL)
     words = [second(event["effectiveMs"]), *where, event["kind"], at.get("lot"), f"<{at['party']}>" if "party" in at else None]
-    data = {**event["data"], **({} if seen == ([] if opening else [own]) else {"seen": [*seen, *([second(event["observedMs"])] if seen else [])]})}
+    data = {**event["data"], **({} if seen == ([] if opening else [own]) else {"seen": [*seen, *([second(event["observedMs"])] if event["observedMs"] else [])]})}
     return " ".join([word for word in words if word] + [f"{key}({shown(value)})" for key, value in data.items()])

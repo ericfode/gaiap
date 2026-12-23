@@ -288,6 +288,13 @@ class Worlds(Case):
         self.assertEqual(books.told(), LATE.strip().splitlines())
         self.assertEqual(books.asked(), ["1800 wallet:pilot-1: a message or a late answer names a sum that no reading shows: 900"])
 
+    def test_the_command_says_what_it_wrote_and_what_it_asks(self):
+        books, _ = self.world("one file")
+        self.assertIn(books.said.replace(str(books.folder), "books"), PAGE)
+        said = self.world("late")[0].said + self.world("every rule")[0].said
+        for line in ("9.00 cr: a message or a late answer names a sum that no reading shows (wallet:pilot-1, once, ask pilot-1)", "12.00 cr: a job delivered, and nobody saw it begin (hold:pilot-1, 6 ore, 2 times, ask pilot-1)"):
+            self.assertIn(line, said)
+
     def test_the_same_rows_give_the_same_bytes_in_whatever_order_the_events_stand(self):
         rows = (WORLDS / "every-rule/rows.ndjson").read_text()
         events = [row for row in rows.splitlines(True) if row.startswith('{"table":"events"')]

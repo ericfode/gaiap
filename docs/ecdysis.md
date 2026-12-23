@@ -26,11 +26,22 @@ The invented faction Lantern comes with three and a half hours of rows, written 
 
 ```sh
 gaiap import examples/ecdysis/lantern/rows.ndjson --entity lantern --out books
-gaiap book books/events.ndjson books/policy.json > books/journal.ndjson
-gaiap report books/journal.ndjson books/policy.json --brief
 ```
 
-`gaiap import --help` says how to take the rows out of your own database.
+```text
+lantern: 319 rows of ecdysis became 132 events.
+  books/events.ndjson
+  books/policy.json: 7 jobs, 21 places, 9 prices, 4 ways
+  books/questions.json: 3 questions that the books cannot show
+    55.00 cr: credits of guests that ecdysis reckons here, and no record says where they went (aurora, 2 times)
+    4.07 cr: rent that ecdysis reckons here, and no record says who paid it (aurora, 3 times)
+    worth unknown: nobody knows a price for this old stock (hold:pilot-3, 10 round, once)
+Next:
+  gaiap book books/events.ndjson books/policy.json > books/journal.ndjson
+  gaiap report books/journal.ndjson books/policy.json
+```
+
+`gaiap import --help` says how to take the rows out of your own database. The entity is the tag that the game writes before the offers of your faction. That is how your own offers and trades are told from those of others.
 
 | Rule | Reason |
 |---|---|
