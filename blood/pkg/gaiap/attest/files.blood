@@ -1,0 +1,105 @@
+namespace gaiap.attest
+
+const READING: u64 = 900_000
+const LARGEST: u64 = 0xffff_ffff
+
+pub struct Pilot { pub created: u64, pub faction: Option<str>, pub stats: Vec<Option<u64>> }
+
+pub struct Listing { pub path: str, priv folder_time: str, priv at: u64, priv print: str, priv rows: u64 }
+
+pub struct Build { pub built: str, pub print: str, pub at: u64, pub pilots: std.BTreeMap<str, Pilot> }
+
+pub fn listing(folder: str, manifest: str) -> Listing fails { gaiap.Refused } {
+    let row = gaiap.wire.parse(manifest) catch { gaiap.Refused { why } => fail gaiap.refuse("$folder/manifest.json: $why") }
+    let path = "$folder/players.ndjson.gz"
+    listed(row, path) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why") }
+}
+
+priv fn listed(row: gaiap.wire.J, path: str) -> Listing fails { gaiap.Refused } {
+    let version = row.at("version")?.text()?
+    if version != "v1" { fail gaiap.refuse("Version $version of the public files is unknown") }
+    for file in row.at("files")?.list()? {
+        if (file.at("name")?.text() ?? "") != "players" { continue }
+        let built = row.at("built_at")?.text()?.to_owned()
+        return Listing { path: path.clone(), at: clock(built)?, folder_time: built, print: file.at("sha256")?.text()?.to_owned(), rows: file.at("rows")?.nat()? }
+    }
+    fail gaiap.refuse("The manifest does not list it")
+}
+
+pub fn Listing.build(own: Listing, raw: [u8]) -> Build fails { gaiap.Refused } {
+    own.unpacked(raw) catch { gaiap.Refused { why } => fail gaiap.refuse("${own.path}: $why") }
+}
+
+priv fn Listing.unpacked(own: Listing, raw: [u8]) -> Build fails { gaiap.Refused } {
+    let print = std.bytes.Bytes.new()
+    for byte in std.crypto.sha256(raw) { print.push_hex(byte.to_u64(), 2, .Lower) }
+    let seen = print.to_str() ?? ""
+    if seen != own.print { fail gaiap.refuse("Is not the file that the manifest names: another SHA-256") }
+    let inside = std.bytes.Bytes.from_vec(plainly(raw)?)
+    let text = inside.to_str() catch { _ => fail gaiap.refuse("Not a text file") }
+    let pilots: std.BTreeMap<str, Pilot> = std.BTreeMap.new()
+    let sheet = gaiap.wire.Sheet.new()
+    let number: u64 = 0
+    for line in text.lines() {
+        number += 1
+        let (name, pilot) = pilot(mut sheet, line) catch { gaiap.Refused { why } => fail gaiap.refuse("Line $number: $why") }
+        if pilots.contains(name) { fail gaiap.refuse("Line $number: A name stands twice") }
+        pilots.insert(name, pilot)
+    }
+    if number != own.rows { fail gaiap.refuse("Holds another number of rows than the manifest says") }
+    Build { built: own.folder_time.clone(), print: seen, at: own.at, pilots }
+}
+
+priv fn plainly(raw: [u8]) -> Vec<u8> fails { gaiap.Refused } {
+    std.compress.gzip.decompress(raw, LARGEST) catch {
+        std.compress.gzip.Error.BadMagic => fail gaiap.refuse("Not a gzip file"),
+        std.compress.gzip.Error.Corrupt => fail gaiap.refuse("Broken gzip data"),
+        std.compress.gzip.Error.Truncated => fail gaiap.refuse("gzip file ends too early"),
+        std.compress.gzip.Error.ChecksumMismatch => fail gaiap.refuse("gzip checksum differs from the unpacked bytes"),
+        std.compress.gzip.Error.OutputTooLarge => fail gaiap.refuse("gzip file unpacks to more than 4 GiB"),
+    }
+}
+
+pub fn Build.surely_in(own: Build) -> u64 { own.at.saturating_sub(READING) }
+
+pub fn Build.surely_out(own: Build) -> u64 { own.at + READING }
+
+pub fn Build.spelling(own: Build, name: str) -> Option<str> {
+    if own.pilots.contains(name) { return .Some(name.clone()) }
+    let other = gaiap.ledger.spelled(name)
+    if own.pilots.contains(other) { .Some(other) } else { .None }
+}
+
+priv fn pilot(mut sheet: gaiap.wire.Sheet, line: str) -> (str, Pilot) fails { gaiap.Refused } {
+    sheet.read(line)?
+    let row = sheet.top(line)
+    let counts = row.at("stats")?
+    let stats: Vec<Option<u64>> = []
+    for counter in COUNTERS {
+        let count: Option<u64> = .None
+        if counts.get(counter.name) is .Some(value) { if !value.is_null() { count = .Some(value.nat()?) } }
+        stats.push(count)
+    }
+    let faction: Option<str> = .None
+    if row.get("faction") is .Some(value) { if !value.is_null() { faction = .Some(value.at("tag")?.text()?.to_owned()) } }
+    (gaiap.ledger.spelled(row.at("username")?.text()?), Pilot { created: clock(row.at("created_at")?.text()?.to_owned())?, faction, stats })
+}
+
+priv fn clock(text: str) -> u64 fails { gaiap.Refused } {
+    let shape = text.len() == 20 && text.byte(10) == 'T' && text.byte(13) == ':' && text.byte(16) == ':' && text.byte(19) == 'Z'
+    if !shape { fail undated(text) }
+    let date = std.time.parse_date(text[0..10]) catch { _ => fail undated(text) }
+    let days = std.time.days_from_civil(date)
+    let hour = two(text, 11)?
+    let minute = two(text, 14)?
+    let second = two(text, 17)?
+    if days < 0 || hour > 23 || minute > 59 || second > 59 { fail undated(text) }
+    (((days.to_u64() * 24 + hour) * 60 + minute) * 60 + second) * 1000
+}
+
+priv fn two(text: str, at: u64) -> u64 fails { gaiap.Refused } {
+    if !std.text.is_ascii_digit(text.byte(at)) || !std.text.is_ascii_digit(text.byte(at + 1)) { fail undated(text) }
+    (text.byte(at) - '0').to_u64() * 10 + (text.byte(at + 1) - '0').to_u64()
+}
+
+priv fn undated(text: str) -> gaiap.Refused { gaiap.refuse("$text is no time like 2026-12-01T04:13:00Z") }

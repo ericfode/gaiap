@@ -113,7 +113,7 @@ priv fn traded(mut d: Desk, mut tale: Tale, at: u64, fills: [Fill], who: Person)
     for fill in fills {
         let unit = d.intern(fill.unit)
         let party = d.known(fill.party)
-        let base = if fill.base.is_empty() { who.base.clone() } else { fill.base.clone() }
+        let base = if fill.base.is_empty() { who.base } else { fill.base }
         let store = d.spot(.Goods, "locker:$base:${who.pilot}")
         let asks = d.spot(.Ask, "asks:$base:${who.pilot}")
         if tale.flows[at].find_index({ flow => flow.unit == unit && flow.comes() }) is .Some(own) { store = tale.flows[at][own].to }

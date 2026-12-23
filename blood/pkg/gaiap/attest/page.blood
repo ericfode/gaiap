@@ -1,0 +1,147 @@
+namespace gaiap.attest
+
+const SPACE: std.text.Char = std.text.Char(' ')
+const APART: [(str, str); 5] = [
+    ("joined", "joined in between"), ("left", "left in between"), ("new-name", "older than the first files, but not in them"),
+    ("another-pilot", "the name now belongs to somebody else"), ("not-in-the-files", "not in the public files"),
+]
+
+const REASONS: [(str, str); 18] = [
+    ("in-the-exchange", "It is the difference of exchange credits earned"),
+    ("undated", "The books hold that much without a date"),
+    ("faction-order", "The books hold that much paid from or into a till of the faction. The game seems to count it for the pilot"),
+    ("on-account", "The books hold that much that nobody paid at once. The game seems to count it"),
+    ("other-service", "The books hold that much for other services. The game seems to count them"),
+    ("refuelling", "The books hold that many purchases of fuel. The game seems to count them"),
+    ("resting-order", "The books hold that many orders that somebody else filled. The game seems to count them"),
+    ("by-a-facility", "The books say that facilities made that much. The game seems to count it for the pilot"),
+    ("asset-built", "The books hold that many ships or machines that were built. The game seems to count them"),
+    ("taken-not-destroyed", "The books hold that many ships that were taken. The game seems to count them as destroyed"),
+    ("at-the-edges", "It can lie at the edges. Each file was read within 15 minutes of its date, and a shift may reach over that"),
+    ("books-too-short", "The books do not reach 15 minutes beyond both files. Take files from inside the time that the books cover"),
+    ("not-in-the-files", "The files do not hold this counter for every pilot"),
+    ("counter-fell", "The counter of a pilot went down, so the makers changed it"),
+    ("nothing-booked", "The books hold nothing of the kind"),
+    ("one-entry", "One entry is exactly that large. It may stand twice, or the game never saw it"),
+    ("one-pilot", "It lies with one pilot"),
+    ("many-pilots", "It is spread over several pilots. Perhaps one side counts a kind of deal that the other does not"),
+]
+
+pub fn Table.page(own: Table, entity: str, before: Build, after: Build) -> gaiap.wire.J {
+    let verdict = "cannot say"
+    if own.count("differs") > 0 { verdict = "differs" } else if own.count("cannot say") == 0 { verdict = "agrees" }
+    let apart: Vec<gaiap.wire.J> = []
+    for one in own.apart {
+        let line = gaiap.wire.Row {}
+        line.word("pilot", one.pilot)
+        line.word("why", one.why)
+        apart.push(line.done())
+    }
+    let out = gaiap.wire.Row {}
+    out.word("format", "gaiap-verdict/1")
+    out.word("entity", entity)
+    out.word("verdict", verdict)
+    out.add("before", before.shown_as())
+    out.add("after", after.shown_as())
+    out.sum("pilots", own.pilots.to_i64())
+    out.list("rows", [row.told() for row in own.rows])
+    out.list("apart", apart)
+    out.list("strangers", [gaiap.wire.s(name) for name in own.strangers])
+    out.list("notKept", [gaiap.wire.s(name) for name in own.unkept()])
+    out.done()
+}
+
+priv fn Build.shown_as(own: Build) -> gaiap.wire.J {
+    let line = gaiap.wire.Row {}
+    line.word("builtAt", own.built)
+    line.word("sha256", own.print)
+    line.done()
+}
+
+priv fn Finding.told(own: Finding) -> gaiap.wire.J {
+    let look: Vec<gaiap.wire.J> = []
+    for place in own.look {
+        let line = gaiap.wire.Row {}
+        line.add("pilot", if place.pilot is .Some(name) { .Str(name.clone()) } else { .Null })
+        line.sum("ours", place.ours)
+        line.sum("theirs", place.theirs)
+        line.list("entries", [gaiap.wire.s(id) for id in place.entries])
+        look.push(line.done())
+    }
+    let row = gaiap.wire.Row {}
+    row.word("counter", COUNTERS[own.counter].name)
+    row.word("unit", COUNTERS[own.counter].unit)
+    row.sum("ours", own.ours)
+    row.known("theirs", own.theirs)
+    row.known("difference", own.gap())
+    row.known("share", own.share)
+    row.word("verdict", own.verdict)
+    row.add("reason", if own.reason.is_empty() { .Null } else { .Str(own.reason.clone()) })
+    row.list("look", look)
+    row.done()
+}
+
+priv fn Table.count(own: Table, verdict: str) -> u64 {
+    let count: u64 = 0
+    for row in own.rows { if row.verdict == verdict { count += 1 } }
+    count
+}
+
+priv fn Table.unkept(own: Table) -> Vec<str> {
+    let out: Vec<str> = []
+    for counter in 0..COUNTERS.len() { if !own.rows.any({ row => row.counter == counter }) { out.push(COUNTERS[counter].name.clone()) } }
+    out
+}
+
+pub fn Table.brief(own: Table, entity: str, before: Build, after: Build) -> str {
+    let out = "$entity beside the public counters, ${minute(before.built)} to ${minute(after.built)} UTC\n${own.pilots} pilots. "
+    out.push("${own.count("agrees")} counters agree, ${own.count("differs")} differ, ${own.count("cannot say")} cannot be judged.\n\n")
+    out.push(line(["", "books", "public", "difference", "share", ""]))
+    for row in own.rows {
+        let theirs = if row.theirs is .Some(amount) { money(row.counter, amount) } else { "?" }
+        let gap = if row.gap() is .Some(amount) { "${if amount > 0 { "+" } else { "" }}${money(row.counter, amount)}" } else { "?" }
+        let share = if row.share is .Some(share) { "${share / 100}.${share % 100 / 10}${share % 10} %" } else { "?" }
+        out.push(line([named(row.counter), money(row.counter, row.ours), theirs, gap, share, row.verdict.clone()]))
+    }
+    out.push("\n")
+    for row in own.rows { if row.verdict != "agrees" { out.push(row.because()) } }
+    for (why, says) in APART {
+        let names: Vec<str> = [one.pilot.clone() for one in own.apart if one.why == why]
+        if !names.is_empty() { out.push("Not compared, $says: ${few(names)}.\n") }
+    }
+    if !own.strangers.is_empty() { out.push("On the public roster, but not in the books: ${few(own.strangers)}.\n") }
+    let unkept: Vec<str> = [name.replace("_", " ") for name in own.unkept()]
+    if !unkept.is_empty() { out.push("The books do not keep: ${std.text.join(unkept, ", ")}.\n") }
+    out
+}
+
+priv fn minute(built: str) -> str { "${built[0..10]} ${built[11..16]}" }
+
+priv fn Finding.because(own: Finding) -> str {
+    let says = if REASONS.find_index({ row => row.0 == own.reason }) is .Some(at) { REASONS[at].1.clone() } else { "" }
+    let out = "${named(own.counter)}: $says.\n"
+    for place in own.look {
+        let who = place.pilot ?? "nobody named"
+        let entries = if place.entries.is_empty() { "no entry" } else { std.text.join(place.entries, ", ") }
+        out.push("  $who: books ${money(own.counter, place.ours)}, public ${money(own.counter, place.theirs)}. See $entries.\n")
+    }
+    out
+}
+
+priv fn named(counter: u64) -> str { "${COUNTERS[counter].name.replace("_", " ")}${if COUNTERS[counter].unit == "s" { ", s" } else { "" }}" }
+
+priv fn few(names: Vec<str>) -> str {
+    let first = std.text.join(names[0..std.num.min(names.len(), 5)].to_vec(), ", ")
+    if names.len() > 5 { "$first and ${names.len() - 5} more" } else { first }
+}
+
+priv fn money(counter: u64, amount: i64) -> str { if COUNTERS[counter].unit == "cr" { gaiap.manage.credits(amount) } else { gaiap.manage.units(amount) } }
+
+priv fn line(cells: [str; 6]) -> str {
+    let out = ""
+    std.text.push_pad_end(mut out, cells[0], 24, SPACE)
+    for at in 1..4 { std.text.push_pad_start(mut out, cells[at], 18, SPACE) }
+    std.text.push_pad_start(mut out, cells[4], 10, SPACE)
+    out.push("  ${cells[5]}")
+    "${out.trim_end()}\n"
+}

@@ -61,6 +61,17 @@ priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { g
         }
         ("wheel", 3) => lines(gaiap.wheel.answer(file(args[1])?, file(args[2])?)?),
         ("wheel", _) => fail gaiap.refuse(gaiap.wheel.USAGE),
+        ("verify", _) => {
+            let asks = gaiap.attest.asks(args[1..])?
+            let j = gaiap.ledger.journal(file(asks.paths[0])?)?
+            let p = gaiap.policy.read(file(asks.paths[1])?)?
+            if j.entity != p.entity { fail gaiap.refuse("The journal is about ${j.entity} and the policy about ${p.entity}") }
+            if asks.paths.len() == 2 { return lines(gaiap.attest.counters(j, p)) }
+            let before = build(asks.paths[2])?
+            let after = build(asks.paths[3])?
+            let table = gaiap.attest.compare(j, p, before, after)?
+            if asks.brief { plain(table.brief(j.entity, before, after)) } else { lines(table.page(j.entity, before, after)) }
+        }
         ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
         _ => fail gaiap.refuse(USAGE),
     }
@@ -81,6 +92,13 @@ priv fn imported(asked: gaiap.intake.Asked) -> str needs { std.sys.Fs } fails { 
     save("${asked.out}/policy.json", plain(made.policy))?
     save("${asked.out}/questions.json", plain(made.questions))?
     made.said
+}
+
+priv fn build(folder: str) -> gaiap.attest.Build needs { std.sys.Fs } fails { gaiap.Refused } {
+    let folder = gaiap.attest.folder(folder)
+    let listing = gaiap.attest.listing(folder, file("$folder/manifest.json")?)?
+    let raw = std.sys.Fs.read(listing.path) catch { _ => fail gaiap.refuse("${listing.path}: Cannot be read") }
+    listing.build(raw)?
 }
 
 priv fn save(path: str, move text: std.bytes.Bytes) needs { std.sys.Fs } fails { gaiap.Refused } {

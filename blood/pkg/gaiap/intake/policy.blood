@@ -160,10 +160,10 @@ priv fn steps(order: gaiap.wire.View, made: [gaiap.wire.J]) -> Vec<Step> {
     let out: Vec<Step> = []
     for step in move all {
         let at = step.at
-        while !out.is_empty() && out[out.len() - 1].at >= at { 
+        while !out.is_empty() && out[out.len() - 1].at >= at {
             at = out[out.len() - 1].at
-            let _ = try out.pop()
-         }
+            out.truncate(out.len() - 1)
+        }
         out.push(Step { at, status: step.status.clone(), officer: step.officer.clone(), authority: step.authority.clone() })
     }
     out

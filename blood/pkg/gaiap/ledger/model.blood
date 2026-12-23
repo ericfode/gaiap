@@ -210,3 +210,17 @@ pub fn Journal.balances(own: Journal, until: u64, known: u64) -> Vec<i64> fails 
     }
     out
 }
+
+pub fn spelled(name: view str) -> str {
+    let out = std.bytes.Bytes.new()
+    for at in 0..name.len() {
+        let c = name.byte(at)
+        if std.text.is_ascii_alnum(c) || c == ':' || c == '_' || c == '/' || c == '-' {
+            out.push_byte(c)
+        } else {
+            out.push_byte('.')
+            out.push_hex(c.to_u64(), 2, .Upper)
+        }
+    }
+    out.to_str() ?? ""
+}

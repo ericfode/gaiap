@@ -115,20 +115,7 @@ pub fn tree(row: gaiap.wire.View, key: str) -> gaiap.wire.J { if row.get(key) is
 
 pub fn number(text: str) -> i64 { text.parse_i64() catch { std.Malformed { .. } => 0, std.Overflow => 0 } }
 
-pub fn plain(name: view str) -> str {
-    if gaiap.ledger.valid(name) { return name.to_owned() }
-    let out = std.bytes.Bytes.new()
-    for at in 0..name.len() {
-        let c = name.byte(at)
-        if std.text.is_ascii_alnum(c) || c == ':' || c == '_' || c == '/' || c == '-' {
-            out.push_byte(c)
-        } else {
-            out.push_byte('.')
-            out.push_hex(c.to_u64(), 2, .Upper)
-        }
-    }
-    out.to_str() ?? ""
-}
+pub fn plain(name: view str) -> str { if gaiap.ledger.valid(name) { name.to_owned() } else { gaiap.ledger.spelled(name) } }
 
 pub fn units_in(value: gaiap.wire.J) -> i64 {
     match value {
