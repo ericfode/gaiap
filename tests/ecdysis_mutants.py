@@ -48,7 +48,7 @@ MUTANTS = (
     ("the tag of our faction has one case", "claim.rt", "for name in [entity.to_lowercase(), entity.to_uppercase(), entity.to_string()]", "for name in [entity.to_string()]"),
     ("the first half of a trade that fits is joined", "cross.rt", "for sure in [true, false] {", "for sure in [false] {"),
     ("a seller gets more than the buyer paid", "cross.rt", "gives.cash <= gets.cash && ", ""),
-    ("the fee of a trade between our pilots is lost", "cross.rt", "if left > 0 { tale", "if left < 0 { tale"),
+    ("the fee of a trade between our pilots is lost", "cross.rt", "Flow::went(give.unit, left,", "Flow::went(give.unit, 0,"),
     ("the name of the faction is a stranger", "cross.rt", "if named == faction { treasury } else { named }", "named"),
     ("halves days apart are one trade", "cross.rt", "].at <= HOUR)", "].at <= 100 * HOUR)"),
     ("a correction is a fact of its own", "fact.rt", "again: tail.starts_with('v'),", "again: tail == \"v\","),
