@@ -93,6 +93,8 @@ MUTANTS = (
     ("only the first of two equal bids counts", "levers", "row.0.saturating_add(bid.depth.unwrap_or(1))", "if row.0 > 0 { row.0 } else { bid.depth.unwrap_or(1) }"),
     ("two recipes for one good are one craft", "levers", ".chain(row.recipe.as_deref())", ""),
     ("a stop is named twice", "levers", 'if !lever.after.contains(&format!("stop {job}")) {', 'if !job.is_empty() {'),
+    ("a claim without a day has one", "ask", 'if dated { ", due on" } else { " since" }', '", due on"'),
+    ("what we claimed is owed to us", "levers", 'if open.kind == "claimed" {', 'if open.kind == "claim" {'),
     ("a claim comes again", "levers", "says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0),", "says, job: open.job.clone(), place: open.place.clone(), units: 1, again: true, once: Some(0),"),
     ("the plan buys ships", "plan", "if row.buys() == 0 && ready {", "if ready {"),
     ("the plan uses a bid twice", "plan", "*free -= count;", "*free -= count / u64::MAX;"),

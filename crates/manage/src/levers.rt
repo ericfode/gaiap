@@ -339,9 +339,14 @@ impl Yard<'_, '_> {
             self.send(Lever { kind: "sell", name: format!("{} {}", good.item, good.place), item: good.item.clone(), place: good.place.clone(), units: good.sales.iter().map(|row| row.units).sum(), proof: sales.chain(chain(&good.chain)).collect(), ..Lever::default() }, false, &says)?;
         }
         let to = self.facts.policy.period.to;
-        let single = |kind: &'static str, open: &Open, says: String| Lever { kind, name: format!("{kind} {}", if open.lot.is_empty() { &open.party } else { &open.lot }), says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0), proof: vec![line(if kind == "free" { "order" } else { "claim" }, open.amount)], ..Lever::default() };
-        for open in &self.idle.claims { self.push(single("collect", open, format!("{}{}.", if open.party.is_empty() { "find out who owes it".to_string() } else { format!("ask {} for it", title(&open.party)) }, open.due.map_or(String::new(), |due| format!(". It was due on {}", day(due)))))); }
-        for open in &self.idle.orders { self.push(single("free", open, format!("take back the bid {} that nobody has filled for {}.", at(&open.place), long(to - open.last)))); }
+        let single = |kind: &'static str, open: &Open, from: &str, says: String| Lever { kind, name: format!("{kind} {}{from}", open.lot), says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0), proof: vec![line(if kind == "free" { "order" } else { "claim" }, open.amount)], ..Lever::default() };
+        for open in &self.idle.claims {
+            let (asks, from) = if open.party.is_empty() { ("find out who owes it".to_string(), String::new()) } else { (format!("ask {} for it", title(&open.party)), format!(" from {}", open.party)) };
+            let (word, since) = if open.kind == "claimed" { (" claimed", "You claimed it on") } else { ("", "It has been owed since") };
+            let since = open.due.map_or(format!("{since} {}", day(open.since)), |due| format!("It was due on {}", day(due)));
+            self.push(single("collect", open, &(word.to_string() + &from), format!("{asks}. {since}.")));
+        }
+        for open in &self.idle.orders { self.push(single("free", open, "", format!("take back the bid {} that nobody has filled for {}.", at(&open.place), long(to - open.last)))); }
         Ok(())
     }
 }

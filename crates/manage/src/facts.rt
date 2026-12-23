@@ -203,6 +203,7 @@ pub fn read<'a>(journal: &'a Journal, seen: &'a Journal, policy: &'a Policy, hom
 impl<'a> Facts<'a> {
     pub fn trust(&self) -> &Trust { &self.books.trust }
     pub fn questions(&self) -> &[Question<'a>] { &self.books.questions }
+    pub fn dated(&self, row: &Question) -> bool { row.since.is_some() && self.books.claims.iter().any(|own| (own.due, own.at.lot, own.at.party) == (row.since, row.lot, row.party)) }
     pub fn lost(&self, job: &str) -> Vec<(String, u64)> {
         self.arrows.iter().filter(|row| row.job == job && row.word == "lost").filter_map(|row| Some((row.unit.strip_prefix("item:")?.to_string(), size(row.amount)))).collect()
     }

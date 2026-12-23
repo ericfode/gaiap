@@ -328,7 +328,7 @@ class Twin:
                 if sales:
                     self.send("sell", f"{item} {place}", sum(row[3] for row in sales), sum(row[2] * row[3] for row in sales), uses, False, [(("bid", item, there, each), count) for source, there, each, count in sales if source == "bid"], False)
         for amount in self.world.claims:
-            self.push("collect claim-1", amount, again=False)
+            self.push("collect claim-1 from insurer", amount, again=False)
         for amount in self.world.bids:
             self.push("free bid-1", amount, again=False)
 

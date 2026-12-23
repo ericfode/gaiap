@@ -75,12 +75,6 @@ cents = lambda text: None if text == "-" else round(Fraction(text) * CR)
 whole = lambda value: None if value is None else int(value)
 
 
-def at(node, path):
-    for name in path.split("."):
-        node = node and (node[int(name)] if isinstance(node, list) else node[name])
-    return node
-
-
 READ = {
     "received": lambda own: own["result"]["credits"]["received"],
     **{name: lambda own, name=name: total(own["went"]["credits"]["out"]["rows"], name) for name in ("fuel", "fees", "ore", "hauler")},
@@ -89,7 +83,7 @@ READ = {
     "carry": lambda own: job(own, "sell-plates")["result"], "carry-hour": lambda own: job(own, "sell-plates")["perHour"],
     "mine": lambda own: job(own, "bring-ore")["result"], "mine-hour": lambda own: job(own, "bring-ore")["perHour"], "smelt": lambda own: job(own, "smelt")["result"],
     "usual": lambda own: own["jobs"]["usual"]["rows"][0]["perHour"], "crafting": lambda own: own["crafts"]["adds"], "saving": lambda own: own["crafts"]["saves"],
-    "left": lambda own: own["wheel"]["turns"][-1]["left"], "more": lambda own: at(own["wheel"]["turns"][-1], "more.amount"),
+    "left": lambda own: own["wheel"]["turns"][-1]["left"], "more": lambda own: (own["wheel"]["turns"][-1]["more"] or {"amount": None})["amount"],
     "payback": lambda own: None if own["wheel"]["turns"][-1]["payback"] is None else Fraction(own["wheel"]["turns"][-1]["payback"]) / 100,
 }
 SAID = {"verdict": lambda own: own["wheel"]["turns"][-1]["verdict"], "holds": lambda own: own["wheel"]["turns"][-1]["holdsBack"]["by"]}
@@ -364,13 +358,17 @@ class Small(unittest.TestCase):
         bid = lambda name, hour, amount: event(name, hour, "begin", {"as": "bid", "cash": [till(amount * CR)]}, lot=name, **at)
         go = lambda name, hour: event(f"{name}-go", hour, "begin", {"as": "run", "with": pilot.SHIP}, lot=name, **at)
         end = lambda name, hour: event(f"{name}-end", hour, "close", {"into": [line("kind")]}, lot=name, **at)
-        events = [event("start", 0, "open", {"balances": [cash(500 * CR)], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}),
+        events = [event("start", -300, "open", {"balances": [cash(500 * CR)], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}), event("damage", -190, "begin", {"as": "claim", "claimed": str(15 * CR)}, lot="bill-1", party="vega"),
+                  *(event(name, -200, "earn", {"services": [line("berth", amount * CR)], "by": [{"as": "receivable", "lot": "bill-1"}]}, party=name, **at) for name, amount in (("vega", 30), ("kestrel", 20))),
                   go("trip-1", 1), end("trip-1", 11), bid("half-filled", 12, 40), go("trip-2", 13), end("trip-2", 23), bid("old", 100, 50), go("late", 143), go("fair", 153), bid("new", 160, 30),
                   event("half", 161, "buy", {"goods": [good("fuel", 4, 20 * CR)], "by": [{"as": "escrow", "lot": "half-filled"}]}, party="yard", **at)]
         own = page(booked("late", events, pilot.policy()))
         self.assertEqual([(open["lot"], open["amount"], int(open["quietMs"]) // HOUR) for open in own["stuck"]["orders"]["rows"]], [("old", "5000", 68)])
         self.assertEqual([(open["lot"], int(open["ageMs"]) // HOUR) for open in own["stuck"]["unfinished"]["rows"]], [("late", 25)])
-        self.assertEqual([(lever["name"], lever["adds"]) for lever in own["levers"]["rows"] if not lever["per"] == "turn"], [("free old", "5000")])
+        self.assertEqual([(lever["name"], lever["adds"], lever["says"]) for lever in own["levers"]["rows"] if lever["per"] == "once"], [
+            ("free old", "5000", "take back the bid at Foundry that nobody has filled for 68 hours."), ("collect bill-1 from vega", "3000", "ask Vega for it. It has been owed since 24 October."),
+            ("collect bill-1 from kestrel", "2000", "ask Kestrel for it. It has been owed since 24 October."), ("collect bill-1 claimed from vega", "1500", "ask Vega for it. You claimed it on 25 October.")])
+        self.assertEqual([ask["says"] for ask in own["ask"]["rows"] if ask["kind"] == "late"][:2], ["Vega owes 30.00 since 24 October. Ask for it, or agree on a day.", "Kestrel owes 20.00 since 24 October. Ask for it, or agree on a day."])
         self.assertEqual((own["result"]["credits"]["setAside"], own["result"]["credits"]["free"], own["stuck"]["ships"]["rows"]), ("10000", "38000", []))
 
     def test_goods_that_nobody_took_for_a_week_are_stuck(self):
@@ -518,8 +516,7 @@ class Pages(unittest.TestCase):
         journal, policy = booked("pilot", pilot.events(), pilot.policy())
         for words in ((), (journal,), (journal, policy, "--short"), (journal, policy, "--rows"), (journal, policy, "--rows", "few")):
             done = run("report", *words)
-            self.assertNotEqual(done.returncode, 0)
-            self.assertIn("Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]", done.stderr)
+            self.assertTrue(done.returncode and "Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]" in done.stderr)
         Path(journal).write_text(Path(journal).read_text().replace('"unit":"item:ore","amount":"60"', '"unit":"item:ore","amount":"50"', 1))
         self.assertIn("trip-10-sale: More ore left foundry than ever came: 10", run("report", journal, policy).stderr)
 

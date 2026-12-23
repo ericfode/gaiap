@@ -1007,7 +1007,7 @@
   "rows":[
    {
     "kind":"collect",
-    "name":"collect claim-1",
+    "name":"collect claim-1 claimed from insurer",
     "says":"ask Insurer for it. It was due on 9 December.",
     "job":"sell-plates",
     "item":null,
@@ -1045,7 +1045,7 @@
    }
   ],
   "rest":null,
-  "plan":{"rows":[{"lever":"collect claim-1","units":"1","of":"1","adds":"125000","per":"once"},{"lever":"sell relic borealis","units":"40","of":"40","adds":"40000","per":"once"}],"rest":null,"adds":"0","once":"165000","result":null}
+  "plan":{"rows":[{"lever":"collect claim-1 claimed from insurer","units":"1","of":"1","adds":"125000","per":"once"},{"lever":"sell relic borealis","units":"40","of":"40","adds":"40000","per":"once"}],"rest":null,"adds":"0","once":"165000","result":null}
  },
  "wheel":{
   "turns":[
