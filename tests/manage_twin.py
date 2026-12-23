@@ -37,8 +37,7 @@ class Market:
         self.bids = [row for row in world.quotes if row[2] == "bid"]
         self.sold = {(item, place): [price * depth, depth] for item, place, side, price, depth in world.quotes if side == "sold"}
         for spot, (units, amount) in world.sold.items():
-            row = self.sold.setdefault(spot, [0, 0])
-            self.sold[spot] = [row[0] + amount, row[1] + units]
+            self.sold[spot] = [there + more for there, more in zip(self.sold.get(spot, (0, 0)), (amount, units))]
 
     def tiers(self, item, place):
         out = [(Fraction(price), depth, [("ask", item, place, Fraction(1), Fraction(price), None, Fraction(0))]) for what, where, _, price, depth in self.asks if (what, where) == (item, place)]
@@ -183,13 +182,10 @@ class Twin:
         self.rows, self.stops, self.room = {}, [], defaultdict(int)
         for item, place, side, price, depth in world.quotes:
             self.room[{"bid": ("bid", item, place, price), "ask": ("ask", item, place)}.get(side)] += depth
-        for way in world.ways:
-            self.room["way", way["id"]] = way["most"] or math.inf
+        self.room |= {("way", way["id"]): way["most"] or math.inf for way in world.ways} | {("craft", name): 1 for _, _, name in world.crafts}
         for ship in world.ships.values():
             if ship["here"]:
                 self.room["ships", ship["kind"], max(ship["hours"], key=ship["hours"].get) if ship["hours"] else ""] += 1
-        for _, _, name in world.crafts:
-            self.room["craft", name] = 1
         self.purse = world.purse + world.cash + world.gap - world.aside
         self.room["credits"] = self.purse
         for name in reversed(sorted(world.jobs, key=lambda name: (-self.result[name], name))):
@@ -326,10 +322,8 @@ class Twin:
                 sales = [row for row in sales if row[0] != "gets"]
                 if sales:
                     self.send("sell", f"{item} {place}", sum(row[3] for row in sales), sum(row[2] * row[3] for row in sales), uses, [(("bid", item, there, each), count) for source, there, each, count in sales if source == "bid"], False)
-        for amount in self.world.claims:
-            self.push("collect claim-1 from insurer", amount, again=False)
-        for amount in self.world.bids:
-            self.push("free bid-1", amount, again=False)
+        for name, amount in [("collect claim-1 from insurer", amount) for amount in self.world.claims] + [("free bid-1", amount) for amount in self.world.bids]:
+            self.push(name, amount, again=False)
 
     def fill(self, order):
         room, taken = dict(self.room), {}

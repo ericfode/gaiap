@@ -8,11 +8,7 @@ use crate::facts::{Facts, Lump, Spot};
 use crate::shape::part;
 
 #[derive(Debug, Clone, Copy)]
-pub struct Price {
-    pub amount: i128,
-    pub source: &'static str,
-    pub blind: Lump,
-}
+pub struct Price { pub amount: i128, pub source: &'static str, pub blind: Lump }
 
 pub fn handed(facts: &Facts, prices: &Prices) -> R<BTreeMap<Spot, (Lump, Price)>> {
     let mut sums: BTreeMap<Spot, Lump> = BTreeMap::new();

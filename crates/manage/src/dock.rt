@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::Element;
-use ledger::model::{Entry, Journal, Move, Sym};
+use ledger::model::{Dims, Entry, Journal, Move, NONE, Sym};
 use ledger::policy::{Goods, Place, Policy};
 use wire::R;
 
@@ -9,16 +9,13 @@ const DEEP: usize = 8;
 
 pub type Homes = BTreeMap<String, String>;
 
+struct Dock<'a> { journal: &'a Journal, homes: BTreeMap<Sym, Sym>, ships: BTreeSet<Sym>, loaded: BTreeMap<(Sym, &'a str), Sym> }
+
 pub fn homes(policy: &Policy) -> Homes {
     let all: BTreeMap<&str, &Place> = policy.places.iter().map(|row| (row.id.as_str(), row)).collect();
-    let above = |id: &str| all.get(id).filter(|row| INSIDE.contains(&row.kind.as_str())).and_then(|row| row.parent.clone()).filter(|home| all.contains_key(home.as_str()));
-    let mut out = Homes::new();
-    for id in all.keys() {
-        let mut home = above(id);
-        for _ in 0..DEEP { home = home.map(|own| above(&own).unwrap_or(own)); }
-        if let Some(home) = home { out.insert(id.to_string(), home); }
-    }
-    out
+    let inside = |row: &&Place| INSIDE.contains(&row.kind.as_str());
+    let above = |id: &String| all.get(id.as_str()).copied().filter(inside).and_then(|row| row.parent.clone()).filter(|home| all.contains_key(home.as_str()));
+    policy.places.iter().filter(inside).map(|row| (row.id.clone(), (0..DEEP).fold(row.id.clone(), |home, _| above(&home).unwrap_or(home)))).collect()
 }
 
 pub fn moor(policy: &mut Policy, homes: &Homes) {
@@ -31,30 +28,48 @@ pub fn moor(policy: &mut Policy, homes: &Homes) {
     policy.keep = keep.into_iter().map(|((item, place), units)| Goods { item, place, units }).collect();
 }
 
-pub fn docked(journal: &Journal, homes: &Homes) -> R<Journal> {
+pub fn docked(journal: &Journal, homes: &Homes, trips: Option<&Policy>) -> R<Journal> {
     let mut out = Journal::new(&journal.entity, &journal.source, &journal.epoch);
     out.names = journal.names.clone();
-    let homes: BTreeMap<Sym, Sym> = homes.iter().filter_map(|(place, home)| Some((journal.names.find(place)?, out.names.intern(home)))).collect();
+    let homes = homes.iter().filter_map(|(place, home)| Some((journal.names.find(place)?, out.names.intern(home)))).collect();
+    let ships = trips.iter().flat_map(|policy| &policy.places).filter(|row| row.kind == "ship").filter_map(|row| journal.names.find(&row.id)).collect();
+    let (mut dock, mut rows) = (Dock { journal, homes, ships, loaded: BTreeMap::new() }, Vec::new());
     for entry in &journal.entries {
+        if let Some(policy) = trips { if !journal.visible(entry, policy.period.to, policy.period.known)? { continue; } }
+        rows.push((entry, if dock.homes.contains_key(&entry.at.place) { NONE } else { entry.at.place }));
+    }
+    if trips.is_some() { rows.sort_by_key(|(entry, _)| entry.effective); }
+    for (entry, here) in rows.iter().rev() { for m in &entry.moves { dock.load(m.from, *here); dock.load(m.to, *here); } }
+    for (entry, here) in rows {
+        for m in &entry.moves { if journal.class(m.from).code != "in:found" { dock.load(m.to, here); } }
+        let sale = trips.is_some() && entry.moves.iter().any(|m| [m.from, m.to].iter().any(|cell| journal.class(*cell).code == "out:sold"));
         let mut moves = Vec::new();
         for m in &entry.moves {
-            let (from, to) = (moored(journal, &mut out, &homes, entry, m.from)?, moored(journal, &mut out, &homes, entry, m.to)?);
-            if from != to { moves.push(Move { from, to, ..*m }); }
+            let mut path = Vec::new();
+            for (cell, sale) in [(m.from, false), (m.from, sale), (m.to, sale), (m.to, false)] {
+                let own = journal.cells[cell as usize];
+                path.push(out.cell(own.unit, own.account, Dims { place: dock.place(cell, here, sale), ..own.at })?);
+            }
+            for step in path.windows(2) { if step[0] != step[1] { moves.push(Move { from: step[0], to: step[1], ..*m }); } }
         }
         if !moves.is_empty() { out.add(Entry { moves, ..entry.clone() })?; }
     }
     Ok(out)
 }
 
-fn moored(journal: &Journal, out: &mut Journal, homes: &BTreeMap<Sym, Sym>, entry: &Entry, cell: u32) -> R<u32> {
-    let own = journal.cells[cell as usize];
-    let passes = matches!(journal.element(cell), Element::Revenue | Element::Expense | Element::In | Element::Out);
-    let place = match homes.get(&own.at.place) {
-        Some(_) if passes && !entry.at.place.is_none() && !homes.contains_key(&entry.at.place) => entry.at.place,
-        Some(home) => *home,
-        None => own.at.place,
-    };
-    let mut at = own.at;
-    at.place = place;
-    out.cell(own.unit, own.account, at)
+impl<'a> Dock<'a> {
+    fn good(&self, cell: u32) -> (Sym, &'a str) {
+        let own = &self.journal.cells[cell as usize];
+        (own.at.place, self.journal.text(own.unit).strip_prefix("item:").unwrap_or(self.journal.text(own.at.item)))
+    }
+
+    fn aboard(&self, cell: u32) -> Option<(Sym, &'a str)> { Some(self.good(cell)).filter(|good| self.ships.contains(&good.0) && self.journal.element(cell) == Element::Held) }
+
+    fn load(&mut self, cell: u32, here: Sym) { if let Some(good) = self.aboard(cell).filter(|_| !here.is_none()) { self.loaded.insert(good, here); } }
+
+    fn place(&self, cell: u32, here: Sym, sale: bool) -> Sym {
+        let good = self.good(cell);
+        let passes = sale || matches!(self.journal.element(cell), Element::Revenue | Element::Expense | Element::In | Element::Out);
+        if passes && !here.is_none() && self.homes.contains_key(&good.0) { here } else { self.loaded.get(&good).or(self.homes.get(&good.0)).copied().unwrap_or(good.0) }
+    }
 }

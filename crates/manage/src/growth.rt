@@ -92,6 +92,7 @@ fn unclear(wheel: &J, turn: &str) -> String {
 fn holds(hold: &J) -> Option<String> {
     let (item, place, count) = (word(hold, "item"), at(word(hold, "place")), number(hold, "units").unwrap_or(0) as u64);
     let waits = || format!("a bid for {} more {} {place} waits", units(count), many(item, count));
+    let price = |amount: i128| if amount == 0 { "nothing".to_string() } else { credits(amount) };
     match word(hold, "by") {
         "ships" => Some(match number(hold, "idle").filter(|idle| *idle > 0) {
             Some(idle) => format!("Ships without work hold you back: {} {} idle while {}.", some(word(hold, "ship"), idle as u64), if idle == 1 { "stands" } else { "stand" }, waits()),
@@ -101,8 +102,8 @@ fn holds(hold: &J) -> Option<String> {
             let goods = many(item, 2);
             let (holds, it) = if uncounted(item) { ("holds", "it") } else { ("hold", "them") };
             let because = match (number(hold, "each"), number(hold, "gets")) {
-                (Some(each), Some(gets)) if word(hold, "side") == "bid" => format!("{}. It pays {} each, and you can get {it} for {}", waits(), credits(each), credits(gets)),
-                (Some(each), Some(gets)) => format!("you paid {} each {place} and can get {it} for {}", credits(each), credits(gets)),
+                (Some(each), Some(gets)) if word(hold, "side") == "bid" => format!("{}. It pays {} each, and you can get {it} for {}", waits(), credits(each), price(gets)),
+                (Some(each), Some(gets)) => format!("you paid {} each {place} and can get {it} for {}", credits(each), price(gets)),
                 _ => format!("{}, and nobody gives more of {it}", waits()),
             };
             Some(format!("{} {holds} you back: {because}.", title(&goods)))

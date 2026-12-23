@@ -4,12 +4,7 @@ use wire::{J, R, obj, s};
 
 pub const HOUR: u64 = 3_600_000;
 
-pub struct Row {
-    pub weight: i128,
-    pub name: String,
-    pub sums: Vec<(&'static str, i128)>,
-    pub body: J,
-}
+pub struct Row { pub weight: i128, pub name: String, pub sums: Vec<(&'static str, i128)>, pub body: J }
 
 pub fn list(rows: Vec<Row>, most: usize) -> J { largest(rows, most, &|a, b| b.weight.cmp(&a.weight).then_with(|| a.name.cmp(&b.name))) }
 

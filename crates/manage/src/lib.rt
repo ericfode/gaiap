@@ -27,7 +27,7 @@ const USAGE: &str = "Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [-
 const ROWS: usize = 25;
 
 pub fn report(journal: &Journal, policy: &Policy, homes: &dock::Homes, rows: usize) -> R<(J, String)> {
-    let docked = if homes.is_empty() { None } else { Some(dock::docked(journal, homes)?) };
+    let docked = if homes.is_empty() { None } else { Some(dock::docked(journal, homes, None)?) };
     let seen = docked.as_ref().unwrap_or(journal);
     let prices = Prices::new(seen, policy)?;
     let facts = facts::read(journal, seen, policy, homes)?;
@@ -38,7 +38,8 @@ pub fn report(journal: &Journal, policy: &Policy, homes: &dock::Homes, rows: usi
     crafts.retain(|row| !row.item.starts_with("unpriced:"));
     crafts.sort_by_key(|row| (!row.loses, row.adds.is_none(), -row.adds.unwrap_or(0).abs(), row.item.clone(), row.place.clone()));
     let from = crafts.iter().map(|row| worth::from(&prices, row)).collect::<R<Vec<_>>>()?;
-    let wheel = wheel::turns(seen, policy, &prices)?;
+    let sailed = if homes.is_empty() { None } else { Some(dock::docked(journal, homes, Some(policy))?) };
+    let wheel = wheel::turns(sailed.as_ref().unwrap_or(journal), policy, &prices)?;
     let levers = levers::read(&facts, &prices, &jobs, &idle, &crafts, &wheel)?;
     let questions = ask::read(&facts, &jobs, &idle, &levers, &brings, &wheel);
     let (shelves, low) = (worth::shelves(&facts, &brings), idle::low(&facts));

@@ -244,24 +244,12 @@ class World:
     def quote(self):
         roll, few = self.roll, self.few
         self.quotes, self.ways = [], []
-        ask = lambda item, place, price, depth: self.quotes.append((item, place, "ask", price, depth))
-        for item, low, high, deep in (("ore", 100, 400, 400), ("plate", 300, 900, 200)):
-            for _ in range(few(0, 2)):
-                ask(item, "foundry", few(low, high), few(1, deep // 2) * 2)
-        if self.seed % 10:
-            ask("fuel", "foundry", 500, 100_000)
-        for kind, price in PRICES.items():
-            if self.coin(0.7):
-                ask(kind, "aurora", price, 5)
-        for place in ("aurora", "borealis"):
-            for _ in range(few(0, 2)):
-                self.quotes.append(("plate", place, "bid", few(600, 1_800), few(5, 150) * 2))
-        for place in ("aurora", "borealis"):
-            if self.coin():
-                self.quotes.append(("relic", place, "bid", few(100, 900), few(1, 60)))
-        for item, low, high in (("ore", 80, 300), ("plate", 300, 900)):
-            if self.coin():
-                self.quotes.append((item, "foundry", "sold", few(low, high), few(5, 200) * 2))
+        self.quotes += [(item, "foundry", "ask", few(low, high), few(1, deep // 2) * 2) for item, low, high, deep in (("ore", 100, 400, 400), ("plate", 300, 900, 200)) for _ in range(few(0, 2))]
+        self.quotes += [("fuel", "foundry", "ask", 500, 100_000)] if self.seed % 10 else []
+        self.quotes += [(kind, "aurora", "ask", price, 5) for kind, price in PRICES.items() if self.coin(0.7)]
+        self.quotes += [("plate", place, "bid", few(600, 1_800), few(5, 150) * 2) for place in ("aurora", "borealis") for _ in range(few(0, 2))]
+        self.quotes += [("relic", place, "bid", few(100, 900), few(1, 60)) for place in ("aurora", "borealis") if self.coin()]
+        self.quotes += [(item, "foundry", "sold", few(low, high), few(5, 200) * 2) for item, low, high in (("ore", 80, 300), ("plate", 300, 900)) if self.coin()]
         way = lambda name, gives, needs, fees, ship, hours, most=None: self.ways.append({"id": name, "gives": gives, "needs": needs, "fees": fees, "ship": ship, "hours": hours, "most": most})
         if self.coin(0.8):
             hours = few(4, 20)

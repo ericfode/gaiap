@@ -15,14 +15,7 @@ pub struct Fleet { pub kind: String, pub names: Vec<String>, pub ms: u64, pub wo
 
 pub struct Good { pub item: String, pub place: String, pub units: u64, pub cost: i128, pub brings: i128, pub sales: Vec<Use>, pub chain: Vec<Use> }
 
-pub struct Idle {
-    pub ships: Vec<Fleet>,
-    pub goods: Vec<Good>,
-    pub orders: Vec<Open>,
-    pub claims: Vec<Open>,
-    pub unfinished: Vec<Open>,
-    pub unresolved: Vec<Open>,
-}
+pub struct Idle { pub ships: Vec<Fleet>, pub goods: Vec<Good>, pub orders: Vec<Open>, pub claims: Vec<Open>, pub unfinished: Vec<Open>, pub unresolved: Vec<Open> }
 
 pub fn read(facts: &Facts, prices: &Prices, jobs: &Jobs) -> R<Idle> {
     let (policy, to, limits) = (facts.policy, facts.policy.period.to, &facts.policy.limits);

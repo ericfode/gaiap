@@ -29,7 +29,7 @@ HOME = tempfile.TemporaryDirectory()
 DESK = Desk(sys.argv.pop(1), HOME.name)
 run, told, booked, page, brief = DESK.run, DESK.told, DESK.booked, DESK.page, DESK.brief
 CR, DAY, WEEKS = 100, 24 * HOUR, (1, 2, 3, 4)
-NEVER = r"null|None (?!of)|[Oo]nly 0\.00|say 0\.00|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted (?:[^.]* )?([\w-]+),[^.]* \2(?![\w-])"
+NEVER = r"null|None (?!of)|[Oo]nly 0\.00|say 0\.00|for 0\.00|_| \n| [,.;:]|\.\.|\(\)|\b1 [a-z]+s (at|in|are)\b|(?m:^(?! +-?[\d.,]+  ).*\S  \S)|counted (?:[^.]* )?([\w-]+),[^.]* \2(?![\w-])"
 
 PLATES = """
 received      1200   2400   2400   2400
@@ -158,8 +158,7 @@ class Plates(unittest.TestCase):
             self.assertIn(f"3. +{brings}.00 once: sell {sell}. Send hauler-3. It needs 60.00 for goods and fees first. It needs the same bid as 4 and the same ships as 1.", text)
 
     def test_plates_that_cost_less_outside_are_bought_and_two_levers_share_them(self):
-        def cheaper(_, policy):
-            row(policy["quotes"], item="plate", side="ask").update(price="280", depth="150")
+        cheaper = lambda _, policy: row(policy["quotes"], item="plate", side="ask").update(price="280", depth="150")
         own = page(self.altered(cheaper))["levers"]
         buy, best = row(own["rows"], kind="buy"), row(own["rows"], kind="open")
         self.assertEqual((buy["adds"], buy["says"]), ("14000", "buy 100 plates at Foundry for 280.00 instead of making them. The 200 ore in them would have brought 320.00, and the fees were 100.00."))
@@ -214,14 +213,12 @@ class Large(unittest.TestCase):
                 result += last
             self.assertEqual((int(found["result"]), int(found["trips"]["apart"])), (result, 0), key)
             everything += result
-        self.assertEqual(int(self.page["result"]["result"]), everything)
-        self.assertEqual(everything, 3_572_885)
+        self.assertEqual((int(self.page["result"]["result"]), everything), (3_572_885, 3_572_885))
 
     def test_the_faction_adds_up_to_its_own_totals(self):
         money, own = self.page["result"]["credits"], self.page
         self.assertEqual((money["start"], money["end"], money["free"], own["trust"]["gaps"]), ("20548960", "24000000", "12000000", str(faction.UNEXPLAINED)))
-        self.assertEqual(sum(int(kind["ships"]) for kind in own["stuck"]["ships"]["rows"]) + sum(faction.JOBS[key]["ships"] for key in faction.JOBS), 312)
-        self.assertEqual([(kind["kind"], kind["ships"]) for kind in own["stuck"]["ships"]["rows"]], [("hauler", "26")])
+        self.assertEqual(([(kind["kind"], kind["ships"]) for kind in own["stuck"]["ships"]["rows"]], sum(row["ships"] for row in faction.JOBS.values())), ([("hauler", "26")], 312 - 26))
         hands = [(own["id"], hand["to"], hand["item"], hand["units"], hand["price"]) for own in own["jobs"]["rows"] for hand in own["gave"]["rows"]]
         self.assertEqual(hands, [("ice", "guests", "water", "2850", str(2_850 * faction.WATER_ASK))])
         self.assertEqual([lever["lever"] for lever in own["levers"]["plan"]["rows"]], ["stop outer", "open plate aurora at 9.10", "open fare borealis at 9.25", "stop vega"])
@@ -236,8 +233,7 @@ class Small(unittest.TestCase):
         self.assertEqual([(found["id"], found["result"], found["perHour"], found["trip"]["each"]) for found in own["jobs"]["rows"]], [("mine", "40000", "250", "4000")])
         self.assertEqual([(step["what"], step["as"], step["amount"], step["each"]) for step in own["jobs"]["rows"][0]["trip"]["steps"]["rows"]], [("fuel", "spent", "-80000", "-8000"), ("ore", "received", "120000", "12000")])
         self.assertEqual([(lever["kind"], lever["adds"], lever["once"]) for lever in own["levers"]["rows"]], [("open", "20000", None), ("move", "12000", "0")])
-        self.assertEqual(own["levers"]["plan"]["result"], "52000")
-        self.assertEqual([(ask["kind"], ask["worth"]) for ask in own["ask"]["rows"]], [("no-price", None)])
+        self.assertEqual((own["levers"]["plan"]["result"], [(ask["kind"], ask["worth"]) for ask in own["ask"]["rows"]]), ("52000", [("no-price", None)]))
 
     def test_a_trip_tells_each_step_where_it_happened(self):
         trip = {"lot": "trip-1", "purpose": "trade", "actor": "pilot-1"}
@@ -308,9 +304,7 @@ class Small(unittest.TestCase):
     def test_the_last_gap_is_the_one_that_hides_the_growth(self):
         count = lambda name, hour, amount: event(name, hour, "count", {"cash": [till(amount * CR)]}, actor="pilot-1")
         events = [event("start", -168, "open", {"balances": [cash(100 * CR)]}), fare("first", -100, 40), count("old", -1, 145), fare("second", 100, 40), count("new", 167, 195)]
-        text = " ".join(brief(booked("gaps", events, pilot.policy())).split())
-        self.assertIn("DOES IT GROW BY ITSELF? Nobody can say: 20.00% of what moved in this week is unexplained.", text)
-        self.assertIn("40.00 came in for fares.", text)
+        self.assertRegex(" ".join(brief(booked("gaps", events, pilot.policy())).split()), r" 40\.00 came in for fares\..* DOES IT GROW BY ITSELF\? Nobody can say: 20\.00% of what moved in this week is unexplained\.")
 
     def test_a_gap_of_last_week_that_is_given_up_is_a_loss_of_this_one(self):
         events = [event("start", -168, "open", {"balances": [cash(100 * CR)]}), fare("first", -100, 40), event("count", -1, "count", {"cash": [till(130 * CR)]}, actor="pilot-1"), fare("second", 100, 40),
@@ -335,13 +329,13 @@ class Small(unittest.TestCase):
 
     def test_ships_and_goods_that_were_put_in_are_told_apart(self):
         at = {"purpose": "mine", "actor": "pilot-1", "place": "foundry", "party": "yard"}
-        policy = pilot.policy(quotes=[quote("ore", "bid", "foundry", 9, 40), quote("ore", "ask", "foundry", 3, 40)])
-        for others, says, keep in ((["hauler"], "1,450.00 went into 2 haulers, ore and water.", 0), (["miner"], "1,400.00 went into more ships and stations, and 50.00 into more goods.", 4), (["hauler"] * 27, "1,450.00 went into more ships, stations and goods.", 0)):
+        for others, says, keep, each in ((["hauler"], "1,450.00 went into 2 haulers, ore and water.", 0, 3), (["miner"], "1,400.00 went into more ships and stations, and 50.00 into more goods.", 4, 3), (["hauler"] * 27, "1,450.00 went into more ships, stations and goods.", 0, 3), (["hauler"], "1,420.00 went into 2 haulers and water.", 0, 0)):
+            policy = pilot.policy(quotes=[quote("ore", "bid", "foundry", 9, 40), quote("ore", "ask", "foundry", each, 40)], keep=[pilot.spot("ore", "foundry", keep)])
             plant = [asset(f"ship:{number}", 1400 * CR // (1 + len(others)), item=kind, place="foundry") for number, kind in enumerate(["hauler", *others])]
             events = [event("start", 0, "open", {"balances": [cash(3000 * CR)]}), event("ships", 2, "buy", {"by": [cash(1400 * CR)], "plant": plant}, **at),
                       event("goods", 3, "buy", {"by": [cash(50 * CR)], "goods": [good("ore", 10, 30 * CR), good("water", 5, 20 * CR)]}, **at)]
-            text = " ".join(brief(booked("put-in", events, {**policy, "keep": [{"item": "ore", "place": "foundry", "units": str(keep)}]})).split())
-            self.assertIn(f"{says} Ore holds you back: a bid for {30 + keep} more ore at Foundry waits. It pays 9.00 each, and you can get it for 3.00.", text)
+            text = " ".join(brief(booked("put-in", events, policy)).split())
+            self.assertIn(f"{says} Ore holds you back: a bid for {30 + keep} more ore at Foundry waits. It pays 9.00 each, and you can get it for {'3.00' if each else 'nothing'}.", text)
             self.assertIn(f"sell {30 + keep} more ore at Foundry for 9.00 each.", text)
 
     def test_a_page_about_many_things_still_fits(self):
@@ -357,9 +351,8 @@ class Small(unittest.TestCase):
         text, own = brief(books), page(books)
         self.assertLessEqual(len(text.splitlines()), 80)
         self.assertEqual([(len(part["rows"]), part["rest"] and part["rest"]["count"]) for part in (own["stuck"]["ships"], own["stuck"]["goods"], own["levers"], own["jobs"])], [(25, "1"), (25, "1"), (25, "1"), (14, None)])
-        for what in ("10 a batteries at Aurora that nobody uses", "Also recorded: meals 5 and beds 5", *(rf"\d+ more {name} are in the full report\." for name in ("kinds", "goods", "bids"))):
+        for what in ("10 a batteries at Aurora that nobody uses", "Also recorded: meals 5 and beds 5", r"-\d+\.00  \d+ more jobs in between", *(rf"\d+ more {name} are in the full report\." for name in ("kinds", "goods", "bids"))):
             self.assertRegex(text, what)
-        self.assertRegex(text, r"-\d+\.00  \d+ more jobs in between")
         self.assertEqual(sum(int(amount) for amount in re.findall(r"^ +-(\d+)\.00  (?:Hall \d+|\d+ more jobs)", text, re.M)), sum(10 + number for number in range(14)))
 
     def test_only_what_waits_too_long_is_late(self):
@@ -448,12 +441,23 @@ class Aboard(unittest.TestCase):
         self.assertEqual({line["says"]: line["names"] for line in own["ask"]["rows"]}, {"Nobody counted hauler-1 at Foundry. The books say 720.00.": ["ship:hauler-1"], "Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.": ["water"],
                          "1 water worth 10.00 is missing in the hold of hauler-1, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?": ["count"]})
 
+    def test_growth_counts_goods_aboard_where_they_were_loaded_until_they_are_sold(self):
+        when, inside = lambda hour: str(pilot.START + hour * HOUR), lambda hold, *goods: [good(item, units, units * CR, place=hold) for item, units in goods]
+        deal = lambda name, hour, kind, place, *goods, hold="hold:hauler-1": event(name, hour, kind, {"goods": inside(hold, *goods), "by": [cash()]}, place=place, purpose="mine", actor="pilot-1", party="yard")
+        events = [event("start", 0, "open", {"balances": [cash(500 * CR)], "goods": inside("hold:hauler-1", ("lamp", 6))}), deal("load", 2, "buy", "borealis", ("water", 10), ("ore", 10)), deal("tea", 3, "buy", "aurora", ("tea", 5), hold="store:foundry"),
+                  {**deal("late", 5, "buy", "foundry", ("water", 8)), "admittedMs": when(12)}, event("count", 8, "count", {"goods": [good("ore", 11, place="hold:hauler-1")]}, place="aurora", actor="pilot-1"), deal("sale", 9, "sell", "aurora", ("water", 4), ("ore", 4), ("lamp", 2)), deal("rest", 30, "sell", "borealis", ("water", 1), ("lamp", 3))]
+        sale = {"water aurora": 4, "ore aurora": 4, "lamp aurora": 2}
+        for parent, until, sold, stock in ((None, 168, {**sale, "water borealis": 1, "lamp borealis": 3}, {"water borealis": 10, "water foundry": 3, "ore borealis": 6, "lamp aurora": -5, "tea foundry": 5}), ("foundry", 11, sale, {"water borealis": 6, "ore borealis": 6, "lamp aurora": -2, "tea foundry": 5})):
+            policy = pilot.policy(period={"fromMs": when(0), "toMs": when(until), "knownByMs": when(until)})
+            policy["places"] += [{"id": name, "parent": own, "kind": kind} for name, own, kind in (("borealis", None, "station"), ("store:foundry", "foundry", "storage"), ("hold:hauler-1", parent, "ship"))]
+            turn = page(booked("loaded", events, policy))["wheel"]["turns"][-1]
+            self.assertEqual([{f"{row['item']} {row['place']}": int(row["units"]) for row in turn[name]["rows"] if row["units"]} for name in ("received", "stock", "once")], [sold, stock, {"ore borealis": 1}])
+
 
 class Pages(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cases = EXAMPLES / "book"
-        cls.books = {path.stem: (path, loaded(cases / "policy.json")) for path in sorted((cases / "cases").glob("*.ndjson"))}
+        cls.books = {path.stem: (path, loaded(EXAMPLES / "book" / "policy.json")) for path in sorted((EXAMPLES / "book" / "cases").glob("*.ndjson"))}
         events, policy = EXAMPLES / "lantern" / "events.ndjson", loaded(EXAMPLES / "lantern" / "policy.json")
         start = int(policy["period"]["fromMs"])
         for first, last in itertools.combinations(range(0, 11, 2), 2):
@@ -462,12 +466,17 @@ class Pages(unittest.TestCase):
         folder = Path(tempfile.mkdtemp(dir=HOME.name))
         subprocess.run([sys.executable, EXAMPLES / "wheel" / "make.py", folder], check=True)
         cls.books |= {path.stem: (path, loaded(path.with_suffix(".policy.json"))) for path in sorted(folder.glob("*.ndjson"))}
+        for story in ("dear", "lower-bid", "saved-up"):
+            (path, policy), hold = cls.books[story], {"place": "hold:hauler-1"}
+            events = [{**event, "data": {**event["data"], **({"to": hold} if event["data"].get("how") == "landed" else {"from": hold} if event["kind"] == "sell" else {})}} for event in loaded(path)]
+            cls.books[f"{story}-aboard"] = (events, {**policy, "places": [*policy["places"], {"id": hold["place"], "parent": "foundry", "kind": "ship"}]})
         for story in ("loan", "old-stock"):
             events, policy = cls.books[story]
             start, end = (int(policy["period"][name]) - 2 * 7 * DAY for name in ("fromMs", "toMs"))
             cls.books[f"{story}-2"] = (events, {**policy, "period": {"fromMs": str(start), "toMs": str(end), "knownByMs": policy["period"]["knownByMs"]}})
 
     def test_every_page_adds_up_and_fits(self):
+        turns = {}
         for name, (events, policy) in self.books.items():
             with self.subTest(name):
                 books = booked(f"pages/{name}", events, policy)
@@ -479,7 +488,7 @@ class Pages(unittest.TestCase):
                 close, flows, value, wheel = (json.loads(told(word, *books)) for word in ("close", "flows", "value", "wheel"))
                 self.assertEqual((own["result"]["result"], own["trust"]["share"], own["result"]["owns"]["end"]), (close["result"]["net"], close["trust"]["share"], close["equity"][-1]["amount"]))
                 self.assertEqual({found["id"]: found["books"] for found in own["jobs"]["rows"] if found["books"] != "0"}, {found["id"] or "shared": found["result"] for found in flows["jobs"] if found["result"] != "0"})
-                self.assertEqual((own["wheel"]["turns"], len(own["crafts"]["rows"]) + int((own["crafts"]["rest"] or {"count": 0})["count"])), (wheel["turns"][-8:], len([craft for craft in value["crafts"] if not craft["item"].startswith("unpriced:")])))
+                self.assertEqual((own["wheel"]["turns"], len(own["crafts"]["rows"]) + int((own["crafts"]["rest"] or {"count": 0})["count"])), (turns.setdefault(name.removesuffix("-aboard"), wheel["turns"][-8:]), len([craft for craft in value["crafts"] if not craft["item"].startswith("unpriced:")])))
 
     def test_books_from_a_game_can_be_read(self):
         for path in sorted((EXAMPLES / "ecdysis").glob("*/rows.ndjson")):

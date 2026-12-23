@@ -59,17 +59,7 @@ pub struct Trip {
 pub struct Ship { pub kind: String, pub place: String, pub owned: u64, pub worked: u64, pub here: bool, pub busy: bool }
 
 #[derive(Debug, Clone, Default)]
-pub struct Shelf {
-    pub units: u64,
-    pub aside: u64,
-    pub away: u64,
-    pub unpriced: u64,
-    pub cost: i128,
-    pub moved: u64,
-    pub used: u64,
-    pub by: String,
-    pub still: bool,
-}
+pub struct Shelf { pub units: u64, pub aside: u64, pub away: u64, pub unpriced: u64, pub cost: i128, pub moved: u64, pub used: u64, pub by: String, pub still: bool }
 
 #[derive(Debug, Clone, Default)]
 pub struct Need { pub start: u64, pub fell: u64, pub used: u64, pub by: String }
