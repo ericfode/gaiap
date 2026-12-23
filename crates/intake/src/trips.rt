@@ -150,7 +150,7 @@ impl Story<'_> {
             way.units += units;
             way.fuel += up(trip.fuel * units, all);
             way.fees += up(trip.fees * units, all);
-            way.time += (now.at - trip.begun) as i128 * units / all;
+            way.time += up((now.at - trip.begun) as i128 * units, all);
         }
     }
 }

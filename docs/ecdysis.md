@@ -84,7 +84,7 @@ A trip ends when its goods land, when the ship is empty where it began, when its
 | In the fleet | In the books of ecdysis | Here |
 |---|---|---|
 | Goods or fuel bought | A cost on that day | `buy`. Stock until it is sold, used or lost |
-| An offer to buy | The price is set aside, the tax is spent | What is filled at once is a `buy`. For the rest `begin`: price and tax are set aside, and each fill is a `buy` with its share of the tax |
+| An offer to buy | The price is set aside, the tax is spent | What is filled at once is a `buy`. For the rest `begin`: price and tax are set aside, and each fill is a `buy` with its share of the tax, rounded down. The last fill takes the rest |
 | An offer to sell | The goods are set aside | What is filled at once is a `sell`. For the rest `begin`, and each fill is a `sell` |
 | Ore mined, goods looted or salvaged | Units, at the price of today | `gain`. They cost what the trip cost, often nothing |
 | A job in a plant | The fee is a cost | `begin`, `with` the plant if it is ours, and `yield`. Parts and fee go into the product |
@@ -190,9 +190,9 @@ The importer never guesses. What it cannot place shows up in one of two ways.
 
 | In `policy.json` | From |
 |---|---|
-| `purposes` | Orders with parents, versions and budget. Their `plan`: hours = pilots × time, units = the rate that the order states × these hours |
+| `purposes` | Orders with parents, versions and budget. Their `plan`: hours = pilots × time, units = the rate that the order states × these hours, rounded down |
 | `quotes` | `bid` and `ask` with depth from the market books, without our own offers. `ask` for fuel from what was paid for it. `sold` from the sales of the file before |
-| `ways` | `carry` from trips that were flown, `fetch` from those that dug something. Goods of one load share fuel, fees and time by units. `make` from the bills of our jobs |
+| `ways` | `carry` from trips that were flown, `fetch` from those that dug something. Goods of one load share fuel, fees and time by units, rounded up. `make` from the bills of our jobs |
 | `uses` | What an order takes out of a station is `supply` there |
 | `places`, `parties` | Every place with the one it lies in. Pilots are members, partners have their name |
 
