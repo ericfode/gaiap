@@ -17,7 +17,7 @@ def start(amount=100_00, goods=(), plant=(), **own):
 
 
 case("101", "101-leaver", "`pilot-3` leaves with a ship that cost 80 cr and with 12 cr", "Shared out 80 + 12 = 92 cr. No cost, no loss",
-     {"equity:opening": -180_00, "asset:cash": 88_00, "equity:distributed": 92_00},
+     {"equity:opening": -180_00, "asset:cash": 88_00, "equity:distributed": 92_00, "item:scout held:service": 0, "item:scout out:given:distributed": 1},
      start(plant=[asset("ship-3", 80_00, item="scout", **AURORA)]),
      ("close", {"into": [line("distributed")]}, {"lot": "ship-3", "party": "pilot-3"}),
      ("spend", {"by": [cash(12_00)], "into": [line("distributed")]}, {"party": "pilot-3"}))

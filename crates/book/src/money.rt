@@ -170,13 +170,20 @@ pub fn aim(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)
         Aim::Account => {
             let (at, account) = (Dims { item: line.own.item.or(item).or(own.item), ..own }, b.text(line.account).to_string());
             let out = match code(&account) {
-                "expense:aid" | "expense:labor" | "equity:distributed" => "out:given",
+                "expense:aid" | "expense:labor" => "out:given",
+                "equity:distributed" => "out:given:distributed",
                 "expense:waste" | "expense:loss" | "expense:shrinkage" => "out:lost",
                 _ => "out:used",
             };
             Ok((b.money(&account, at)?, out, at))
         }
     }
+}
+
+pub fn takes(b: &mut Books, line: &Line, item: Sym) -> R<(u32, &'static str, Dims)> {
+    let found = aim(b, line, item)?;
+    require(!found.1.is_empty(), "").map_err(|_| format!("{} takes no goods", b.text(line.to)))?;
+    Ok(found)
 }
 
 pub fn pot(b: &mut Books, id: Sym, word: Sym) -> R<u32> {
