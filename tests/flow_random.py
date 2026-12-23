@@ -25,7 +25,7 @@ class World:
     def __init__(self, seed, scale=1_000_003):
         self.r, self.scale, self.book, self.hour = random.Random(seed), scale, Journal(), 0
         self.held, self.count, self.works, self.sales, self.gaps, self.net = Counter(), Counter(), {}, [], [], {}
-        self.odd = self.r.choice((0, 0, .05, .3))
+        self.odd, self.pace = self.r.choice((0, 0, .05, .3)), self.r.choice(((0, 0, 1, 1, 2, 5),) * 4 + ((0,) * 9 + (1,),))
 
     def pick(self, options):
         return self.r.choice(tuple(options))
@@ -59,7 +59,7 @@ class World:
     def say(self, kind, at, *lines):
         lines = [line for line in lines if line and line.split()[1] != "0" and len(set(moves({"at": dims(at.split()), "moves": [move(line)]})[0][1:3])) == 2]
         if lines:
-            self.hour += self.pick((0, 0, 1, 1, 2, 5))
+            self.hour += self.pick(self.pace)
             hour = None if self.often(.01) else max(self.hour - self.r.randint(1, 40), 0) if self.often(.04) and "clears=" not in str(lines) else self.hour
             return self.note(self.book.add(f"{kind}-{len(self.book.rows) + 1}", hour, at, *lines, kind=kind, known=self.hour))
 
