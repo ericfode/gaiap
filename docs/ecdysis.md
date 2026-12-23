@@ -95,6 +95,7 @@ A trip ends when its goods land, when the ship is empty where it began, or when 
 | Insurance | A cost when paid | `begin` as `prepaid`. When it runs out or pays, a cost of the job that bought it |
 | Water that a station uses up | A cost at the price of today | `use` as `upkeep:station`, at cost |
 | A command without an answer | Unexplained | `begin` as `unresolved`. What went is set aside until the answer or a reading comes |
+| An answer that comes late | It explains the oldest loss of the pilot | Told with its own numbers, at the moment when a reading showed them. What does not match is a `gap` |
 | Something came or went for no known reason | Unexplained, or a cost | `gap`, found or missing. Never part of the result |
 | Old stock at the start | No price | `open`, `estimated`: what it would bring, else what it takes to get it |
 | A pilot who joins | Paid in | Ship, credits and goods come in as `contributed` |
@@ -166,7 +167,7 @@ The importer never guesses. What it cannot place shows up in one of two ways.
 |---|---|
 | A sale, and nobody saw which goods left | The credits are booked. Ask the pilot what was sold |
 | A trade inside the faction, and only one half was seen | It is booked, and nobody is named as the partner. Ask the other pilot |
-| A sum that no reading shows, or partners whose parts do not add up | The sum is not booked, or the trade is booked without its partners |
+| A sum that a message names and no reading shows, or partners whose parts do not add up | The sum is not booked, or the trade is booked without its partners |
 | A job that delivered, and nobody saw it begin | Its goods count as old stock |
 | A debt, a building, a drone or another change without a reason | It is not booked. Ask the pilot |
 | Goods of others that are gone | You may owe them. ecdysis does not say how much |

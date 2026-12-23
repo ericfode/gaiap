@@ -341,7 +341,7 @@ What [rows.sql](../examples/ecdysis/rows.sql) takes out of [ecdysis](ecdysis.md)
 
 | `table` | Holds |
 |---|---|
-| `export` | The first line: `format`, `from_ms` and `until_ms` in full hours, `snapshot_ms` |
+| `export` | The first line: `format`, `from_ms` and `until_ms` in full hours, `snapshot_ms`, and `treasury_seen_ms`, the last reading of the treasury |
 | `postings`, `events` | What moved and what was seen in these hours. The full state of a pilot and long market answers stay out |
 | `balances` | Each account, unit and basis: `before_scaled` the hours of the file and `within_scaled` them |
 | `sights`, `storage_observation_latest`, `market_books` | The last reading of each pilot, store and market |

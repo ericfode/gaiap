@@ -2136,7 +2136,7 @@ had 90000 cr wallet
 = 120 open plant(ship:postgres:2 ship ?)
 = 120 sell plant(ship:postgres:2) by(cash wallet:pilot-1 10000)
 == what a scrapped ship gives back, and what goes with it
-had 1 module hold, 1 drill hold, 5000 cr wallet
+had 1 module hold, 1 drill hold, 5000 cr wallet, 1 ore shelf
 60 spacemolt/install_mod
   1 module hold > expense:ship_fitting
 70 spacemolt/install_mod
@@ -2147,6 +2147,7 @@ had 1 module hold, 1 drill hold, 5000 cr wallet
 180 spacemolt_ship/scrap_ship ship=scout {"scrapped_ship_id":"s1","scrapped_class":"hauler","modules_to_storage":[{"module_type":"module"}],"cargo_to_storage":[{"item_id":"ore","quantity":3}]}
   1 ore expense:casualty_or_disposal > locker
   2 scrap expense:casualty_or_disposal > locker
+  1 ore shelf > nobody
 240 read
   1 module nobody > locker
   2 ore nobody > locker
@@ -2158,6 +2159,7 @@ had 1 module hold, 1 drill hold, 5000 cr wallet
 = 180 close cover:postgres:3 into(premium)
 = 180 close ship:pilot-1 into(disposal)
 = 180 gain how(salvaged) goods(ore 3 locker:aurora:pilot-1, scrap 2 locker:aurora:pilot-1)
+= 180 gap how(missing) goods(ore 1 aurora)
 == a new cover ends the old one, and the last one ends when the ship is sold
 had 5000 cr wallet
 60 spacemolt_salvage/insure {"premium":5}
