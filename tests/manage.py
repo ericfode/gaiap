@@ -440,8 +440,8 @@ class Aboard(unittest.TestCase):
         self.assertEqual({line["place"]: [line[name] for name in ("units", "cost", "gets", "brings", "from", "lastsMs", "usedBy")] for line in own["stock"]["rows"]},
                          {"foundry": ["5", "5000", None, None, [], str(210 * HOUR), "trade"], "aurora": ["3", "3000", None, "3600", ["sold"], None, None]})
         self.assertEqual([[lever[name] for name in ("name", "adds", "units")] for lever in own["levers"]["rows"]], [["make water borealis", "9000", "10"], ["sell water aurora", "3600", "3"]])
-        self.assertEqual([line["says"] for line in own["ask"]["rows"]], ["Nobody counted hauler-1 at Foundry. The books say 720.00.", "Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.",
-                         "1 water worth 10.00 is missing in the hold of hauler-1, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?"])
+        self.assertEqual({line["says"]: line["names"] for line in own["ask"]["rows"]}, {"Nobody counted hauler-1 at Foundry. The books say 720.00.": ["ship:hauler-1"], "Nobody wrote down a price for water at Foundry. The 5 there cost 50.00.": ["water"],
+                         "1 water worth 10.00 is missing in the hold of hauler-1, counted on 9 November. Nobody had counted there before. Who took it, or which record is missing?": ["count"]})
 
 
 class Pages(unittest.TestCase):
