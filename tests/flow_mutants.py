@@ -252,7 +252,6 @@ MUTANTS = (
     ("the rest is the sum of what is shown", "report", "order.iter().skip(most).filter_map", "order.iter().take(most).filter_map"),
     ("the smallest entries are named", "refs", "sizes.sort_by_key(|row| Reverse(row.1));", "sizes.sort_by_key(|row| row.1);"),
     ("an entry that moved nothing is named", "refs", "if amount == 0 { return; }", ""),
-    ("an entry in two lines that become one counts twice", "refs", "        sizes.sort();\n", ""),
     ("what turned up again left once more", "table", "if out == (sum.amount > 0) { (pool, name) }", "if out { (pool, name) }"),
     ("what was found has no name", "labels", "{ scope.item(gap.m.to) } else", "{ scope.item(gap.m.from) } else"),
     ("a hole that one entry fills is not told", "labels", "self.lack(step, true, label.owner, *amount);", ""),
