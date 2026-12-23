@@ -101,6 +101,7 @@ MUTANTS = (
     ("a stop is named twice", "levers", 'if !lever.after.contains(&format!("stop {job}")) {', 'if !job.is_empty() {'),
     ("a claim without a day has one", "ask", 'if dated { ", due on" } else { " since" }', '", due on"'),
     ("what we claimed is owed to us", "levers", 'if open.kind == "claimed" {', 'if open.kind == "claim" {'),
+    ("what a party owes on one bill is only the last of it", "facts", "(row.amount + own.late, ", "(own.late, "),
     ("a claim comes again", "levers", "says, job: open.job.clone(), place: open.place.clone(), units: 1, once: Some(0),", "says, job: open.job.clone(), place: open.place.clone(), units: 1, again: true, once: Some(0),"),
     ("the plan buys ships", "plan", "if row.buys() == 0 && ready {", "if ready {"),
     ("the plan uses a bid twice", "plan", "*free -= count;", "*free -= count / u64::MAX;"),

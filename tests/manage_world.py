@@ -99,8 +99,7 @@ class World:
         said, load = {}, 0
         if sells:
             item, place, units, price = sells
-            load = self.take(job, item, "foundry", units)
-            said = {"goods": [good(item, units)], "from": {"place": "foundry"}}
+            load, said = self.take(job, item, "foundry", units), {"goods": [good(item, units)], "from": {"place": "foundry"}}
         self.tell(f"{trip}-go", hour, "begin", {"as": "run", "with": ship, **said}, **at)
         if self.shelf["fuel", "foundry"] and sum(row[1] for row in self.shelf["fuel", "foundry"]) >= fuel:
             cost, self.eaten["fuel", "foundry"][job] = self.take(job, "fuel", "foundry", fuel), self.eaten["fuel", "foundry"][job] + fuel

@@ -367,7 +367,7 @@ class Small(unittest.TestCase):
         bid = lambda name, hour, amount: event(name, hour, "begin", {"as": "bid", "cash": [till(amount * CR)]}, lot=name, **at)
         go = lambda name, hour: event(f"{name}-go", hour, "begin", {"as": "run", "with": pilot.SHIP}, lot=name, **at)
         end = lambda name, hour: event(f"{name}-end", hour, "close", {"into": [line("kind")]}, lot=name, **at)
-        events = [event("start", -300, "open", {"balances": [cash(500 * CR)], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}), event("damage", -190, "begin", {"as": "claim", "claimed": str(15 * CR)}, lot="bill-1", party="vega"),
+        events = [event("start", -300, "open", {"balances": [cash(500 * CR), {"as": "lent", "lot": "bill-1", "party": "kestrel", "amount": str(5 * CR)}], "plant": [asset(pilot.SHIP, 700 * CR, item="hauler", place="foundry")]}), event("damage", -190, "begin", {"as": "claim", "claimed": str(15 * CR)}, lot="bill-1", party="vega"),
                   *(event(name, -200, "earn", {"services": [line("berth", amount * CR)], "by": [{"as": "receivable", "lot": "bill-1"}]}, party=name, **at) for name, amount in (("vega", 30), ("kestrel", 20))),
                   go("trip-1", 1), end("trip-1", 11), bid("half-filled", 12, 40), go("trip-2", 13), end("trip-2", 23), bid("old", 100, 50), go("late", 143), go("fair", 153), bid("new", 160, 30),
                   event("half", 161, "buy", {"goods": [good("fuel", 4, 20 * CR)], "by": [{"as": "escrow", "lot": "half-filled"}]}, party="yard", **at)]
@@ -376,7 +376,7 @@ class Small(unittest.TestCase):
         self.assertEqual([(open["lot"], int(open["ageMs"]) // HOUR) for open in own["stuck"]["unfinished"]["rows"]], [("late", 25)])
         self.assertEqual([(lever["name"], lever["adds"], lever["says"]) for lever in own["levers"]["rows"] if lever["per"] == "once"], [
             ("free old", "5000", "take back the bid at Foundry that nobody has filled for 68 hours."), ("collect bill-1 from vega", "3000", "ask Vega for it. It has been owed since 24 October."),
-            ("collect bill-1 from kestrel", "2000", "ask Kestrel for it. It has been owed since 24 October."), ("collect bill-1 claimed from vega", "1500", "ask Vega for it. You claimed it on 25 October.")])
+            ("collect bill-1 from kestrel", "2500", "ask Kestrel for it. It has been owed since 20 October."), ("collect bill-1 claimed from vega", "1500", "ask Vega for it. You claimed it on 25 October.")])
         self.assertEqual([ask["says"] for ask in own["ask"]["rows"] if ask["kind"] == "late"][:2], ["Vega owes 30.00 since 24 October. Ask for it, or agree on a day.", "Kestrel owes 20.00 since 24 October. Ask for it, or agree on a day."])
         self.assertEqual((own["result"]["credits"]["setAside"], own["result"]["credits"]["free"], own["stuck"]["ships"]["rows"]), ("10000", "38000", []))
 

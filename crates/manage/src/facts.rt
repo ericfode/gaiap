@@ -412,9 +412,15 @@ fn open(books: &close::table::Table) -> Vec<Open> {
 }
 
 fn claims(books: &close::table::Table) -> Vec<Open> {
-    books.claims.iter().filter(|own| ["owed-to-us", "claimed"].contains(&own.kind) && own.unit == "cr" && own.late != 0).map(|own| Open { lot: own.at.lot.to_string(), kind: own.kind.to_string(),
-        job: owner(own.at.purpose), party: own.at.party.to_string(), place: own.at.place.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0),
-        due: own.due, amount: own.late, ..Open::default() }).collect()
+    let mut out: BTreeMap<(&str, &str, &str), Open> = BTreeMap::new();
+    for own in books.claims.iter().filter(|own| ["owed-to-us", "claimed"].contains(&own.kind) && own.unit == "cr" && own.late != 0) {
+        let row = out.entry((own.at.lot, own.kind, own.at.party)).or_insert_with(|| Open { lot: own.at.lot.to_string(), kind: own.kind.to_string(), job: owner(own.at.purpose), party: own.at.party.to_string(),
+            place: own.at.place.to_string(), since: own.since.unwrap_or(0), last: own.last.unwrap_or(0), due: own.due, ..Open::default() });
+        (row.amount, row.since, row.last, row.due) = (row.amount + own.late, row.since.min(own.since.unwrap_or(0)), row.last.max(own.last.unwrap_or(0)), row.due.into_iter().chain(own.due).min());
+    }
+    let mut rows: Vec<Open> = out.into_values().collect();
+    rows.sort_by(|a, b| b.amount.cmp(&a.amount));
+    rows
 }
 
 fn before(journal: &Journal, policy: &Policy) -> R<Option<i128>> {
