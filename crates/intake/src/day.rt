@@ -467,7 +467,7 @@ impl Story<'_> {
         let shares = |sum: i128| tally::split(sum as u64, &weights).unwrap_or(vec![0; parts.len()]);
         for ((ship, left, _), (active, offline)) in parts.iter().zip(shares(active).into_iter().zip(shares(offline))) {
             let time = [("work", active), ("offline", offline)].iter().filter(|one| one.1 > 0).map(|one| obj(vec![("as", s(one.0)), ("amount", txt(one.1 as i128))])).collect();
-            let data = with(vec![("time", time), ("spent", if *left >= from + HOUR - 1 { std::mem::take(&mut spent) } else { Vec::new() })]);
+            let data = with(vec![("time", time), ("spent", std::mem::take(&mut spent))]);
             self.now.at = at.min(*left);
             if !data.is_empty() { self.put("work", "work", *ship, NONE, data); }
         }

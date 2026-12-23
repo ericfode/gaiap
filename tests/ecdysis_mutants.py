@@ -39,6 +39,7 @@ MUTANTS = (
     ("goods that no reading shows yet are counted at once", "claim.rt", "!flow.settled && unseen.contains(", "flow.settled && unseen.contains("),
     ("a move answers a message", "claim.rt", "(own.word, own.from.kind, own.to.kind) == (flow.word, flow.from.kind, flow.to.kind)", "own.word == flow.word"),
     ("a gift from a stranger is one of ours that waited", "pass.rt", "giver.is_none() && self.text(*row.0).starts_with(\"gift:\")", "self.text(*row.0).starts_with(\"gift:\")"),
+    ("what an hour spent goes with the ship that was lost in it", "day.rt", "(\"spent\", std::mem::take(&mut spent))", "(\"spent\", if *left >= from + HOUR - 1 { std::mem::take(&mut spent) } else { Vec::new() })"),
     ("an old building stands nowhere", "day.rt", "strip_prefix(\"asset:ppe:facilities\")", "strip_prefix(\"asset:ppe:nowhere\")"),
     ("fuel for another ship of ours is gone", "claim.rt", "if gives && flow.unit == fuel &&", "if gives && flow.unit == NONE &&"),
     ("fuel from our own pilot is a gift", "claim.rt", "..Flow::moved(fuel, units(&field(one, \"fuel\")), self.spot(Kind::Between, String::new()), tank) });", "..Flow::came(fuel, units(&field(one, \"fuel\")), tank, \"gain:given\") });"),

@@ -2681,23 +2681,26 @@ hour 0 pilot-1 trade 3600 3600
 = 900 gain <reserve> plant(ship:pilot-1:2 ship) how(given)
 = 899.999 @- work ship:pilot-1 time(work 900000)
 = 3599.999 @- work ship:pilot-1:2 time(work 2700000)
-== an hour with two orders gives each ship the time it served each
+== an hour with three orders gives each ship the time it served each, and the first of them what the order spent
 had 100 cr wallet
 0 read
 1200 assigned #sell
 1800 ship_lost #sell
-hour 0 pilot-1 trade 1200 1200
-hour 0 pilot-1 sell 2400 1200
+2400 assigned #guard
+hour 0 pilot-1 trade 1200 1200 {"tokens":7}
+hour 0 pilot-1 sell 1200 600 {"tokens":8}
+hour 0 pilot-1 guard 1200 1200 {"tokens":9}
 = 1800 #sell lose cause(casualty) plant(ship:pilot-1)
-= 1800 #sell gain <reserve> plant(ship:pilot-1:2 ship) how(given)
-= 1799.999 @- #sell work ship:pilot-1 time(work 300000, offline 300000)
-= 3599.999 @- #sell work ship:pilot-1:2 time(work 900000, offline 900000)
-= 1799.999 @- work ship:pilot-1 time(work 1200000)
+= 1800 #sell gain <reserve> plant(ship:pilot-1:2 hauler) how(given)
+= 3599.999 @- #guard work ship:pilot-1:2 time(work 1200000) spent(tokens 9)
+= 1799.999 @- #sell work ship:pilot-1 time(work 300000, offline 300000) spent(tokens 8)
+= 3599.999 @- #sell work ship:pilot-1:2 time(work 300000, offline 300000)
+= 1799.999 @- work ship:pilot-1 time(work 1200000) spent(tokens 7)
 == rounds and fights are counted
 had 1 fuel tank
 30 read
 row order_cycles {"cycle_id":"c1","order_id":"trade","pilot_id":"pilot-1","ended_at_ms":1800000900000}
-row combat_conflicts {"conflict_id":"fight:pilot-1:dawn","status":"ended","outcome":"victory","system_id":"dawn","last_event_at_ms":1800001200000,"enemy_kills":2,"ships_captured":1}
+row combat_conflicts {"conflict_id":"fight:dawn:pilot-1","status":"ended","outcome":"victory","system_id":"dawn","last_event_at_ms":1800001200000,"enemy_kills":2,"ships_captured":1}
 row combat_conflicts {"conflict_id":"fight:pilot-1:dusk","status":"open","outcome":"","system_id":"dusk","last_event_at_ms":1800001300000,"enemy_kills":0,"ships_captured":0}
 = 900 @- achieve results(cycles 1)
 = 1200 @dawn achieve results(fights-won 1, ships-destroyed 2, ships-taken 1)
