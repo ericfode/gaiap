@@ -1,16 +1,8 @@
 pub mod Claims
-pub mod Coverage
 pub mod Files
-pub mod Hidden
 pub mod History
-pub mod Lean
 pub mod Looks
-pub mod Members
-pub mod Merge
-pub mod Narrow
 pub mod Posts
-pub mod Premises
-pub mod Products
 pub mod Ranges
 pub mod Reach
 pub mod Readable
@@ -22,18 +14,10 @@ pub mod Evidence
 pub mod Secrets
 
 pub from Claims use *
-pub from Coverage use *
 pub from Files use *
-pub from Hidden use *
 pub from History use *
-pub from Lean use *
 pub from Looks use *
-pub from Members use *
-pub from Merge use *
-pub from Narrow use *
 pub from Posts use *
-pub from Premises use *
-pub from Products use *
 pub from Ranges use *
 pub from Reach use *
 pub from Readable use *

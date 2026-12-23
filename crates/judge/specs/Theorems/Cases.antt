@@ -2,9 +2,8 @@ from Rattle.judge.specs.Evidence use Backed
 from Rattle.judge.specs.Files use
     Amidst, Explained, Shares, beyond, counts_on, crew_in, dated, dated_as, has_stretch, loosened, needs_high, period_of, side,
     sorted
-from Rattle.judge.specs.History use Every, Explains, History, claimed, total
+from Rattle.judge.specs.History use Every, Explains, History, any, claimed, some, total
 from Rattle.judge.specs.Looks use Dated, Dating, all_apart, apart, gap, last_pilot, stretched
-from Rattle.judge.specs.Premises use any, some
 from Rattle.judge.specs.Reach use Below, ceiling, floor
 from Rattle.judge.specs.Readable use counts_in, last_used, or_zero, rising, rows_rise, sights_rise
 from Rattle.judge.specs.Slots use crew
@@ -90,12 +89,6 @@ dated-counts [] (_ ∷ _) none = absurd none
 dated-counts (_ ∷ _) [] none = absurd none
 dated-counts (pilot ∷ pilots) (row ∷ rows) (_, dating, dated) =
     omega (dating-counts pilot.looks row.sights dating, dated-counts pilots rows dated)
-
-pub dated-some : (pilots : List Looks) (rows : List Row) → Dated pilots rows → some rows ≡ some pilots
-dated-some [] [] _ = refl
-dated-some [] (_ ∷ _) none = absurd none
-dated-some (_ ∷ _) [] none = absurd none
-dated-some (_ ∷ _) (_ ∷ _) _ = refl
 
 pub in-order : (files : Files) → sorted files ≡ true → (all_apart 0 files.pilots ≡ true) × (rising files.metric files.lists ≡ true)
 in-order files order = (grind order, grind order)

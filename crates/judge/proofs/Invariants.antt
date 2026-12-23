@@ -2,22 +2,15 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.judge.crate.given use
-    coverage-impl-Cover-add_up-given, dates-copied-given, dates-has_stretch-given, dates-impl-Files-dated-given, dates-impl-Files-rows-given,
-    dates-impl-Looks-dates-given, dates-impl-Looks-is_stretched-given, judge-impl-Files-range-given, judge-impl-Files-tale-given,
-    lean-impl-Files-ease_lists-given, looks-impl-Evidence-rosters-given, looks-impl-Looks-roll-given, looks-impl-Looks-touching-given,
-    looks-unsorted-given, members-attending-given, members-impl-Evidence-by_members-given, members-impl-Evidence-members-given,
-    members-impl-Evidence-presence-given, merge-merged-given,
-    narrow-impl-Look-narrow-given, narrow-impl-Looks-narrow-given, narrow-impl-Looks-newest-given, narrow-impl-Looks-oldest-given,
-    narrow-narrowed-given, posts-impl-Period-entries-given,
-    premises-complete-given, premises-only_ours-given, reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
-    seats-impl-Evidence-since-given, seats-impl-Period-seat-given, slots-impl-Period-row-given, slots-impl-Period-slots-given
+    dates-has_stretch-given, dates-impl-Files-rows-given, dates-impl-Looks-dates-given,
+    dates-impl-Looks-is_stretched-given, judge-impl-Files-range-given, judge-impl-Files-tale-given,
+    looks-impl-Looks-touching-given, looks-unsorted-given, posts-impl-Period-entries-given,
+    reach-impl-Trust-ceiling-given, reach-impl-Trust-floor-given, reach-impl-Trust-tell-given,
+    slots-impl-Period-row-given, slots-impl-Period-slots-given
 from Rattle.judge.specs use
-    Allows, Eases, Every, Fine, Holds, Shares, Stands, all_apart, amounts_on, any, apart, attending, ceiling, covered,
-    covered_line, crew, dated, dates, entries, extended, floor, has_stretch, if_beside, last_pilot, maybe_ours, merged, narrow_looks, narrow_rows,
-    newest_by, newest_in, oldest_by, oldest_in, onto, parts,
-    period_of, plus, presences, present, rising, roll, roll_rows, row, seat, seats, side, sights_of, stretched, surely_ours, tale, tales, tell
+    Allows, Every, Holds, Shares, all_apart, amounts_on, any, apart, ceiling, crew, dated, dates, entries, extended,
+    floor, has_stretch, last_pilot, period_of, plus, rising, row, side, stretched, tale, tales, tell
 from RattleGenerated.Prelude use None, Some, length, ℤ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌↔◌
-from RattleIntegers.Integer use magnitude
 
 abbrev pub slots-impl-Period-row {𝓁} : slots-impl-Period-row-given {𝓁, _}
 slots-impl-Period-row = record {
@@ -60,83 +53,10 @@ posts-impl-Period-entries = record {
   loop-post = λ now. now.out ++ entries now.self now.post-iterator ≡ entries now.self now.posts.now;
 }
 
-abbrev pub premises-only_ours {𝓁} : premises-only_ours-given {𝓁, _}
-premises-only_ours = record {
-  loop-list = λ now.
-    any (λ list. list.trust.only_this) now.list-iterator ≡ any (λ list. list.trust.only_this) now.lists.now;
-}
-
-abbrev pub premises-complete {𝓁} : premises-complete-given {𝓁, _}
-premises-complete = record {
-  loop-list = λ now.
-    any (λ list. list.trust.all_of_this) now.list-iterator ≡ any (λ list. list.trust.all_of_this) now.lists.now;
-}
-
-abbrev pub seats-impl-Period-seat {𝓁} : seats-impl-Period-seat-given {𝓁, _}
-seats-impl-Period-seat = record {
-  loop-sight = λ now. seat now.self now.was now.sight-iterator now.at ≡ seat now.self None now.sights.now now.at;
-}
-
-abbrev pub seats-impl-Evidence-since {𝓁} : seats-impl-Evidence-since-given {𝓁, _}
-seats-impl-Evidence-since = record {
-  loop-row = λ now.
-    seats now.self.now.period now.self.now.trust now.least now.row-iterator now.who now.at
-      ≡ seats now.self.now.period now.self.now.trust 0 now.self.now.rows now.who now.at;
-}
-
-abbrev pub coverage-impl-Cover-add_up {𝓁} : coverage-impl-Cover-add_up-given {𝓁, _}
-coverage-impl-Cover-add_up = record {
-  loop-item = λ now.
-    (parts now.cover + now.left ≡ magnitude now.line)
-      × (if_beside now.cover (covered now.down now.left now.item-iterator) ≡ covered_line now.line now.items.now)
-      × (Every Fine now.item-iterator → Every Fine now.items.now);
-}
-
-abbrev pub merge-merged {𝓁} : merge-merged-given {𝓁, _}
-merge-merged = record {
-  loop-x = λ now. onto now.out (merged now.who now.left.now now.right.now) ≡ merged now.who now.one.now now.other.now;
-  loop-x-measure = λ now. length now.left + length now.right;
-}
-
-abbrev pub members-attending {𝓁} : members-attending-given {𝓁, _}
-members-attending = record {
-  loop-sight = λ now. attending now.was now.sight-iterator now.complete now.at ≡ attending None now.sights.now now.complete now.at;
-}
-
-abbrev pub members-impl-Evidence-presence {𝓁} : members-impl-Evidence-presence-given {𝓁, _}
-members-impl-Evidence-presence = record {
-  loop-row = λ now.
-    attending None (sights_of now.row-iterator now.post.who) now.self.now.trust.roster_complete now.post.at
-      ≡ present now.self.now now.post.who now.post.at;
-}
-
-abbrev pub members-impl-Evidence-members {𝓁} : members-impl-Evidence-members-given {𝓁, _}
-members-impl-Evidence-members = record {
-  loop-post = λ now. now.out ++ presences now.self.now now.post-iterator ≡ presences now.self.now now.posts.now;
-}
-
-abbrev pub members-impl-Evidence-by_members {𝓁} : members-impl-Evidence-by_members-given {𝓁, _}
-members-impl-Evidence-by_members = record {
-  loop-post = λ now.
-    (now.surely ++ surely_ours now.self.now now.post-iterator ≡ surely_ours now.self.now now.posts.now)
-      × (now.maybe ++ maybe_ours now.self.now now.post-iterator ≡ maybe_ours now.self.now now.posts.now);
-}
-
 abbrev pub looks-impl-Looks-touching {𝓁} : looks-impl-Looks-touching-given {𝓁, _}
 looks-impl-Looks-touching = record {
   loop-rest = λ now. apart now.first now.rest.now ≡ apart 0 now.self.now.looks;
   loop-rest-measure = λ now. length now.rest;
-}
-
-abbrev pub looks-impl-Looks-roll {𝓁} : looks-impl-Looks-roll-given {𝓁, _}
-looks-impl-Looks-roll = record {
-  loop-rest = λ now. now.out ++ roll now.complete now.rest.now ≡ roll now.complete now.self.now.looks;
-  loop-rest-measure = λ now. length now.rest;
-}
-
-abbrev pub looks-impl-Evidence-rosters {𝓁} : looks-impl-Evidence-rosters-given {𝓁, _}
-looks-impl-Evidence-rosters = record {
-  loop-pilot = λ now. now.rows ++ roll_rows now.complete now.pilot-iterator ≡ roll_rows now.complete now.pilots.now;
 }
 
 abbrev pub looks-unsorted {𝓁} : looks-unsorted-given {𝓁, _}
@@ -144,36 +64,6 @@ looks-unsorted = record {
   loop-pilot = λ now.
     (all_apart now.least now.pilot-iterator ≡ all_apart 0 now.pilots.now)
       × (last_pilot now.pilot-iterator ≡ last_pilot now.pilots.now);
-}
-
-abbrev pub narrow-impl-Look-narrow {𝓁} : narrow-impl-Look-narrow-given {𝓁, _}
-narrow-impl-Look-narrow = record {
-  loop-pilot = λ now.
-    (newest_in now.self.sure now.self.last now.pilot-iterator now.sure ≡ newest_in now.self.sure now.self.last now.pilots.now now.self.sure)
-      × (oldest_in now.self.sure now.self.last now.pilot-iterator now.last ≡ oldest_in now.self.sure now.self.last now.pilots.now now.self.last);
-}
-
-abbrev pub narrow-impl-Looks-newest {𝓁} : narrow-impl-Looks-newest-given {𝓁, _}
-narrow-impl-Looks-newest = record {
-  loop-look = λ now.
-    newest_by now.file.sure now.file.last now.look-iterator now.first ≡ newest_by now.file.sure now.file.last now.self.now.looks now.args.first;
-}
-
-abbrev pub narrow-impl-Looks-oldest {𝓁} : narrow-impl-Looks-oldest-given {𝓁, _}
-narrow-impl-Looks-oldest = record {
-  loop-rest = λ now.
-    oldest_by now.file.sure now.file.last now.rest.now now.end ≡ oldest_by now.file.sure now.file.last now.self.now.looks now.args.end;
-  loop-rest-measure = λ now. length now.rest;
-}
-
-abbrev pub narrow-impl-Looks-narrow {𝓁} : narrow-impl-Looks-narrow-given {𝓁, _}
-narrow-impl-Looks-narrow = record {
-  loop-look = λ now. now.looks ++ narrow_looks now.pilots.now now.look-iterator ≡ narrow_looks now.pilots.now now.self.now.looks;
-}
-
-abbrev pub narrow-narrowed {𝓁} : narrow-narrowed-given {𝓁, _}
-narrow-narrowed = record {
-  loop-pilot = λ now. now.out ++ narrow_rows now.pilots.now now.pilot-iterator ≡ narrow_rows now.pilots.now now.pilots.now;
 }
 
 abbrev pub dates-impl-Looks-is_stretched {𝓁} : dates-impl-Looks-is_stretched-given {𝓁, _}
@@ -190,17 +80,11 @@ dates-impl-Looks-dates = record {
 abbrev pub dates-has_stretch {𝓁} : dates-has_stretch-given {𝓁, _}
 dates-has_stretch = record { loop-pilot = λ now. has_stretch now.pilot-iterator ≡ has_stretch now.pilots.now; }
 
-abbrev pub dates-copied {𝓁} : dates-copied-given {𝓁, _}
-dates-copied = record { loop-post = λ now. now.out ++ now.post-iterator ≡ now.posts.now; }
-
 abbrev pub dates-impl-Files-rows {𝓁} : dates-impl-Files-rows-given {𝓁, _}
 dates-impl-Files-rows = record {
   loop-pilot = λ now.
     now.out ++ side (period_of now.self.now) now.high now.pilot-iterator ≡ side (period_of now.self.now) now.high now.self.now.pilots;
 }
-
-abbrev pub dates-impl-Files-dated {𝓁} : dates-impl-Files-dated-given {𝓁, _}
-dates-impl-Files-dated = record { loop-list = λ now. now.lists ++ now.list-iterator ≡ now.self.now.lists; }
 
 abbrev pub judge-impl-Files-range {𝓁} : judge-impl-Files-range-given {𝓁, _}
 judge-impl-Files-range = record {
@@ -215,9 +99,4 @@ abbrev pub judge-impl-Files-tale {𝓁} : judge-impl-Files-tale-given {𝓁, _}
 judge-impl-Files-tale = record {
   loop-list = λ now.
     now.out ++ tales (period_of now.self.now) now.amount now.list-iterator ≡ tale (dated now.self.now now.high) now.amount;
-}
-
-abbrev pub lean-impl-Files-ease_lists {𝓁} : lean-impl-Files-ease_lists-given {𝓁, _}
-lean-impl-Files-ease_lists = record {
-  loop-place = λ now. Eases now.args.self.old now.self.old × Stands now.self.old now.claim now.first.now;
 }

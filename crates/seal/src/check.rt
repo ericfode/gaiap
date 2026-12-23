@@ -125,7 +125,7 @@ impl Checked {
         let nodes = self.growth.as_ref().ok_or("The seal carries no growth nodes")?;
         match grow(old.entries, now.entries, nodes) {
             Some((before, after)) if before == old.journal_root() && after == now.journal_root() => Ok(()),
-            _ => Err("The journal under the seal does not start with the journal under the prior seal. Compare seal --canon of both journals".to_string()),
+            _ => Err("The journal under the seal does not start with the journal under the prior seal".to_string()),
         }
     }
 }
@@ -167,10 +167,6 @@ fn whole(item: &J, head: &Head, j: &mut Journal) -> R<Full> {
     item.only(&["at", "key", "entry"])?;
     let key = hash(item.at("key")?.text()?).map_err(|e| format!("key: {e}"))?;
     let row = item.at("entry")?;
-    if row.at("format")?.text()? != "gaiap-ledger/2" { return Err("A disclosed entry is a gaiap-ledger/2 line".to_string()); }
-    for (field, own) in [("entity", &head.entity), ("source", &head.source), ("epoch", &head.epoch)] {
-        if row.at(field)?.text()? != own { return Err(format!("A disclosed entry has another {field} than the seal")); }
-    }
     let id = j.names.intern(ledger::read::name(row, "id")?);
     let entry = ledger::read::entry(j, id, row).map_err(|e| format!("{}: {}", j.text(id), e))?;
     j.add(entry.clone()).map_err(|e| format!("{}: {}", j.text(id), e))?;
@@ -264,7 +260,6 @@ impl<'a> Walk<'a> {
             row.only(&["at", "name", "parts", "opened", "shut"])?;
             if kind == CELL { self.posts(row, unit, line, name, parts)? } else { self.level(row, kind - 1, unit, line, parts)? }
         };
-        if parts == 0 || inner.sums[0] < parts as u128 { return Err(format!("{unit} {name}: too few postings for its parts")); }
         if kind == UNIT {
             if inner.sums[1] != inner.sums[2] || inner.sums[3] != inner.sums[4] { return Err(format!("{unit}: what moved in is not what moved out")); }
             if row.get("shut").is_some() && row.at("shut")?.list()?.is_empty() { self.units.push(unit.to_string()); }

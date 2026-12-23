@@ -1,6 +1,6 @@
 from RattleGenerated.Prelude use ℤ, ◌≡◌
 from Rattle.judge.specs.Ranges use Holds
-from Rattle.judge.types use Bounded, Conflict, Contradicted, Range, Undetermined, Verdict, Verified
+from Rattle.judge.types use Bounded, Contradicted, Range, Undetermined, Verdict, Verified
 
 abbrev pub Forced : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → (says : Range) → Type 0
 Forced {H} Fits claim says = (history : H) → Fits history → Holds says (claim history)
@@ -24,7 +24,6 @@ Means Fits claim before says Verified = Agreeing Fits claim says × Forced Fits 
 Means Fits claim before says Contradicted = Differing Fits claim says × ((history : _) → Fits history → ¬ Holds says (claim history))
 Means Fits claim before says Bounded = Agreeing Fits claim says × Differing Fits claim says × Informative Fits claim before
 Means Fits claim before says Undetermined = Agreeing Fits claim says × Differing Fits claim says × Silent Fits claim before
-Means Fits claim before says Conflict = (history : _) → ¬ Fits history
 
 abbrev pub Exact : {H : Type 0} → (Fits : H → Type 0) → (claim : H → ℤ) → Range → Type 0
 Exact {H} Fits claim range =

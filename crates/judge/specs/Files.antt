@@ -1,7 +1,6 @@
 from Rattle.judge.specs.Evidence use Allows, Fits, Judges, Meets, stated, tale, told_by
-from Rattle.judge.specs.History use Every, History, total
+from Rattle.judge.specs.History use Every, History, any, total
 from Rattle.judge.specs.Looks use Dated, all_apart, begins, ends, last_pilot, next_since, stretched
-from Rattle.judge.specs.Premises use any
 from Rattle.judge.specs.Ranges use AtMost, Holds, lifted, share_of
 from Rattle.judge.specs.Reach use ceiling, floor
 from Rattle.judge.specs.Readable use Refusal, amounts_on, end_size, or_zero, rising

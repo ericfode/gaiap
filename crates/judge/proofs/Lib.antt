@@ -3,76 +3,34 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.judge.crate.needs use
-    coverage-impl-Cover-of-returns-clause-none-goal, coverage-impl-Cover-of-returns-clause-some-goal,
-    judge-impl-Files-judge-returns-clause-concluded-goal, judge-impl-Files-judge-returns-else-meet-clause-concluded-goal,
-    judge-impl-Files-judge-returns-else-plus-clause-concluded-goal, judge-impl-Files-range-returns-else-meet-clause-err-goal,
-    judge-impl-Files-range-returns-else-range-2-clause-err-goal, judge-impl-Files-range-returns-else-range-clause-err-goal,
-    judge-impl-Files-range-returns-in_err-highs-clause-err-goal, judge-impl-Files-range-returns-in_err-lows-clause-err-goal,
-    lean-impl-Files-ease-returns-clause-eased-goal, lean-impl-Files-ease-returns-clause-stands-goal,
-    lean-impl-Files-ease-returns-then-not-flag-clause-eased-goal, lean-impl-Files-ease_lists-loop-place-init-goal,
-    lean-impl-Files-ease_lists-loop-place-preserved-goal, lean-impl-Files-lean-returns-clause-eased-goal,
-    lean-impl-Files-lean-returns-then-is_open-clause-eased-goal, looks-impl-Evidence-rosters-returns-clause-attests-goal,
-    members-impl-Evidence-by_members-returns-clause-ok-goal, members-impl-Evidence-crew-returns-clause-err-goal,
-    members-impl-Evidence-members-returns-clause-ok-goal, narrow-narrowed-returns-clause-order-goal,
-    narrow-narrowed-returns-clause-together-goal, range-impl-Range-judge-returns-in-None-clause-means-goal,
-    range-impl-Range-plus-returns-clause-exact-goal
+    judge-impl-Files-judge-returns-clause-concluded-goal,
+    judge-impl-Files-judge-returns-else-meet-clause-concluded-goal,
+    judge-impl-Files-judge-returns-else-plus-clause-concluded-goal,
+    judge-impl-Files-range-returns-else-meet-clause-err-goal,
+    judge-impl-Files-range-returns-else-range-2-clause-err-goal,
+    judge-impl-Files-range-returns-else-range-clause-err-goal,
+    judge-impl-Files-range-returns-in_err-highs-clause-err-goal,
+    judge-impl-Files-range-returns-in_err-lows-clause-err-goal,
+    range-impl-Range-judge-returns-in-None-clause-means-goal, range-impl-Range-plus-returns-clause-exact-goal
 from Rattle.judge.specs use
-    Attended, Attests, Narrows, Ordered, Small, Spans, Stands, Unfit, all_apart, amounts_on, ceiling, crew, crew_in, downward, entries, floor, joined, last_pilot, maybe_ours,
-    narrow_rows, period_of, presences, rosters_from, surely_ours, two_lists
+    Ordered, Small, Spans, Unfit, all_apart, amounts_on, ceiling, crew_in, entries, floor, joined, last_pilot, period_of
 from Rattle.judge.specs.Theorems.Concluded use Sums, concluded, no-room
-from Rattle.judge.specs.Theorems.Coverage use covers, misfits
-from Rattle.judge.specs.Theorems.Covers use blank-covered, if_beside-beside
-from Rattle.judge.specs.Theorems.Crews use rows-fail
-from Rattle.judge.specs.Theorems.Lean use eases-off, eases-refl, eases-same, eases-trans, restored
 from Rattle.judge.specs.Theorems.Lists use extended-before, extended-extended
-from Rattle.judge.specs.Theorems.Merge use merged-nil, onto-nil, onto-onto
 from Rattle.judge.specs.Theorems.Ranges use joined-adds, some-amount
-from Rattle.judge.specs.Theorems.Rolls use attests
-from Rattle.judge.specs.Theorems.Roster use attended, shares_out
 from Rattle.judge.specs.Theorems.Stops use crew-stops, crews-large, list-large, lists-clash, sum-large
-from Rattle.judge.specs.Theorems.Together use narrows, still-apart
 from Rattle.judge.types use Disagree, TooLarge
 from RattleGenerated.Prelude use Err, Ok, false, inl, inr, refl, true, ◌∷◌, ◌≡◌, ◌≤◌
-from RattleIntegers.Integer use magnitude
 from native.List use get_elem?-eq-none
 from std.List use append-nil, append_assoc
-from std.Path use ap, subst, sym, ◌∙◌
+from std.Path use subst, sym, ◌∙◌
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc, blank-covered, extended-before, extended-extended, get_elem?-eq-none, if_beside-beside, merged-nil, onto-nil, onto-onto)
+pub ruleset default_tactic = (auto, append-nil, append_assoc, extended-before, extended-extended, get_elem?-eq-none)
 
 pub range-impl-Range-judge-returns-in-None-clause-means {𝓁} : range-impl-Range-judge-returns-in-None-clause-means-goal {𝓁}
 range-impl-Range-judge-returns-in-None-clause-means known =
   let all = known.differing-differs.ensures.none known.in-None.is in
   let some = some-amount known.args.self known.ranges.self-invariant.some in
   ((some.0, some.1, all some.0 some.1), all)
-
-pub members-impl-Evidence-crew-returns-clause-err {𝓁} : members-impl-Evidence-crew-returns-clause-err-goal {𝓁}
-members-impl-Evidence-crew-returns-clause-err known trouble is =
-  let evidence = known.args.self.now in
-  rows-fail evidence trouble
-      (ap (crew evidence.period evidence.trust 0) (sym known.deref.ensures.value) ∙ sym known.slots.ensures.value ∙ is)
-
-pub members-impl-Evidence-members-returns-clause-ok {𝓁} : members-impl-Evidence-members-returns-clause-ok-goal {𝓁}
-members-impl-Evidence-members-returns-clause-ok known found is =
-  let evidence = known.args.self.now in
-  let posts = known.args.posts.now in
-  let answers : presences evidence posts ≡ found =
-        grind (known.loop-post.invariant, known.next.ensures.value, known.in-None.is, append-nil known.loop-post.out, is) in
-  subst (Attended evidence posts) answers
-      (attended evidence known.in_ok-crew.field-0 (sym known.crew.ensures.value ∙ known.in_ok-crew.is) posts)
-
-pub members-impl-Evidence-by_members-returns-clause-ok {𝓁} : members-impl-Evidence-by_members-returns-clause-ok-goal {𝓁}
-members-impl-Evidence-by_members-returns-clause-ok known lists is =
-  let evidence = known.args.self.now in
-  let posts = known.args.posts.now in
-  let surely : known.loop-post.surely ≡ surely_ours evidence posts =
-        grind (known.loop-post.invariant.0, known.next.ensures.value, known.in-None.is, append-nil known.loop-post.surely) in
-  let maybe : known.loop-post.maybe ≡ maybe_ours evidence posts =
-        grind (known.loop-post.invariant.1, known.next.ensures.value, known.in-None.is, append-nil known.loop-post.maybe) in
-  let both : lists ≡ two_lists known.args.complete known.loop-post.surely known.loop-post.maybe =
-        grind (is, known.new-out.ensures.value, known.push-2.ensures.value, known.push-3.ensures.value) in
-  (known.loop-post.surely, known.loop-post.maybe, both,
-   rw (surely, maybe) (shares_out evidence known.in_ok-crew.field-0 (sym known.crew.ensures.value ∙ known.in_ok-crew.is) posts))
 
 pub judge-impl-Files-range-returns-in_err-lows-clause-err {𝓁} : judge-impl-Files-range-returns-in_err-lows-clause-err-goal {𝓁}
 judge-impl-Files-range-returns-in_err-lows-clause-err known trouble is =
@@ -170,77 +128,3 @@ range-impl-Range-plus-returns-clause-exact known range is amount =
   let ends = known.between.ensures.some range is in
   joined-adds known.args.self known.args.other range amount known.ranges.self-invariant.some known.ranges.other-invariant.some
       (ends.0 ∙ known.joined.ensures.value) (ends.1 ∙ known.joined-2.ensures.value)
-
-pub coverage-impl-Cover-of-returns-clause-some {𝓁} : coverage-impl-Cover-of-returns-clause-some-goal {𝓁}
-coverage-impl-Cover-of-returns-clause-some known cover is =
-    covers (downward known.args.line) (magnitude known.args.line) known.args.items.now cover
-        (known.add_up.ensures.fine cover is) (sym known.add_up.ensures.value ∙ is)
-
-pub coverage-impl-Cover-of-returns-clause-none {𝓁} : coverage-impl-Cover-of-returns-clause-none-goal {𝓁}
-coverage-impl-Cover-of-returns-clause-none known is =
-    misfits (downward known.args.line) (magnitude known.args.line) known.args.items.now (sym known.add_up.ensures.value ∙ is)
-
-pub lean-impl-Files-ease-returns-then-not-flag-clause-eased {𝓁} : lean-impl-Files-ease-returns-then-not-flag-clause-eased-goal {𝓁}
-lean-impl-Files-ease-returns-then-not-flag-clause-eased known = eases-same known.args.self.old known.args.self.new known.end-self
-
-pub lean-impl-Files-ease-returns-clause-stands {𝓁} : lean-impl-Files-ease-returns-clause-stands-goal {𝓁}
-lean-impl-Files-ease-returns-clause-stands known = elim known.if-not-alike.branch [
-    inl way ↦
-      let same = restored known.args.self.old known.borrow-mark.new known.args.self.new known.args.place
-            (sym known.flag.ensures.value ∙ known.if-not-flag.is) known.mark.ensures.value way.mark-then-not-alike.ensures.value in
-      subst (λ now. Stands now known.args.claim known.args.first.now) (sym same) known.requires
-  | inr way ↦
-      subst (λ now. Stands now known.args.claim known.args.first.now) (sym way.end-self)
-          (known.judge.result, known.judge.ensures.concluded, known.alike.ensures.value way.if-not-alike.is)
-]
-
-pub lean-impl-Files-ease-returns-clause-eased {𝓁} : lean-impl-Files-ease-returns-clause-eased-goal {𝓁}
-lean-impl-Files-ease-returns-clause-eased known = elim known.if-not-alike.branch [
-    inl way ↦
-      eases-same known.args.self.old known.args.self.new
-          (restored known.args.self.old known.borrow-mark.new known.args.self.new known.args.place
-              (sym known.flag.ensures.value ∙ known.if-not-flag.is) known.mark.ensures.value way.mark-then-not-alike.ensures.value)
-  | inr way ↦ eases-off known.args.self.old known.args.self.new known.args.place (way.end-self ∙ known.mark.ensures.value)
-]
-
-pub lean-impl-Files-ease_lists-loop-place-init {𝓁} : lean-impl-Files-ease_lists-loop-place-init-goal {𝓁}
-lean-impl-Files-ease_lists-loop-place-init known = (eases-refl known.args.self.old, known.requires)
-
-pub lean-impl-Files-ease_lists-loop-place-preserved {𝓁} : lean-impl-Files-ease_lists-loop-place-preserved-goal {𝓁}
-lean-impl-Files-ease_lists-loop-place-preserved known =
-    (eases-trans known.args.self.old known.loop-place.self known.borrow-ease.new known.loop-place.invariant.0 known.ease.ensures.eased,
-     known.ease.ensures.stands)
-
-pub lean-impl-Files-lean-returns-then-is_open-clause-eased {𝓁} : lean-impl-Files-lean-returns-then-is_open-clause-eased-goal {𝓁}
-lean-impl-Files-lean-returns-then-is_open-clause-eased known = eases-same known.args.self.old known.args.self.new known.end-self
-
-pub lean-impl-Files-lean-returns-clause-eased {𝓁} : lean-impl-Files-lean-returns-clause-eased-goal {𝓁}
-lean-impl-Files-lean-returns-clause-eased known =
-  let old = known.args.self.old in
-  let one = eases-trans old known.borrow-ease_lists.new known.borrow-ease.new known.ease_lists.ensures.eased known.ease.ensures.eased in
-  let two = eases-trans old known.borrow-ease.new known.borrow-ease-2.new one known.ease-2.ensures.eased in
-  let three = eases-trans old known.borrow-ease-2.new known.borrow-ease-3.new two known.ease-3.ensures.eased in
-  eases-trans old known.borrow-ease-3.new known.args.self.new three known.ease_lists-2.ensures.eased
-
-pub looks-impl-Evidence-rosters-returns-clause-attests {𝓁} : looks-impl-Evidence-rosters-returns-clause-attests-goal {𝓁}
-looks-impl-Evidence-rosters-returns-clause-attests known evidence is =
-  let pilots = known.args.pilots.now in
-  let same : rosters_from known.args.period known.args.complete pilots ≡ evidence =
-        grind (known.loop-pilot.invariant, known.next.ensures.value, known.in-None-next.is, append-nil known.loop-pilot.rows,
-            known.new.ensures.value, is) in
-  subst (Attests known.args.complete pilots) same
-      (attests known.args.period known.args.complete pilots (known.unsorted.ensures.none known.in-None.is).0)
-
-pub narrow-narrowed-returns-clause-together {𝓁} : narrow-narrowed-returns-clause-together-goal {𝓁}
-narrow-narrowed-returns-clause-together known kept is =
-  let pilots = known.args.pilots.now in
-  let same : narrow_rows pilots pilots ≡ kept =
-        grind (known.loop-pilot.invariant, known.next.ensures.value, known.in-None-next.is, append-nil known.loop-pilot.out, is) in
-  subst (Narrows pilots) same (narrows pilots (known.unsorted.ensures.none known.in-None.is).0)
-
-pub narrow-narrowed-returns-clause-order {𝓁} : narrow-narrowed-returns-clause-order-goal {𝓁}
-narrow-narrowed-returns-clause-order known kept is =
-  let pilots = known.args.pilots.now in
-  let same : narrow_rows pilots pilots ≡ kept =
-        grind (known.loop-pilot.invariant, known.next.ensures.value, known.in-None-next.is, append-nil known.loop-pilot.out, is) in
-  subst (λ rows. all_apart 0 rows ≡ true) same (still-apart pilots pilots 0 (known.unsorted.ensures.none known.in-None.is).0)

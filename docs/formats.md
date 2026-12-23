@@ -285,26 +285,40 @@ What `--trace`, `--origin` or `--end` print: the way of one amount. The same wee
 
 ## gaiap-verdict/1
 
+`gaiap verify JOURNAL POLICY BEFORE/ AFTER/`. What the words mean stands in [Public counters](public-data.md).
+
 ```json
-{"format":"gaiap-verdict/1","statement":"sha256:…","entity":"lantern",
- "public":[{"file":"players.ndjson","build":"2026-12-21-041345","sha256":"…"}],
- "claims":[
-  {"id":"c1","path":"public/trades_completed","says":"1","verdict":"verified","low":"1","high":"1",
-   "reads":[{"file":"players.ndjson","field":"stats.trades_completed","before":"40","after":"41"}],
-   "assumes":["counter-counts-only-this","roster-complete"],"theorem":"verdict.exact","histories":[]},
-  {"id":"c2","path":"position/cash/closing","says":"15200","verdict":"undetermined","low":"0","high":null,
-   "reads":[],"assumes":[],"theorem":"verdict.undetermined",
-   "histories":[{"name":"A","claim":"15200","facts":["no private payment"]},{"name":"B","claim":"0","facts":["a private payment of 152 cr"]}]}],
- "coverage":[{"line":"sales","amount":"6000","verified":"6000","bounded":"0","undetermined":"0","contradicted":"0","unavailable":"0"}]}
+{"format":"gaiap-verdict/1","entity":"lantern","verdict":"differs",
+ "before":{"builtAt":"2026-12-02T04:13:00Z","sha256":"…"},"after":{"builtAt":"2026-12-10T04:13:00Z","sha256":"…"},"pilots":"5",
+ "rows":[{"counter":"exchange_credits_earned","unit":"cr","ours":"148000","theirs":"144000","difference":"4000","share":"271",
+          "verdict":"differs","reason":"one-pilot",
+          "look":[{"pilot":"pilot-4","ours":"124000","theirs":"120000","entries":["plates-sold-2","plates-sold-3","plates-sold-1"]}]}],
+ "apart":[{"pilot":"pilot-6","why":"joined"}],"strangers":[],"notKept":["damage_dealt"]}
 ```
 
-| `verdict` | True of every history that fits the public files |
+| Key | Meaning |
 |---|---|
-| `verified` | The claim holds in all of them |
-| `contradicted` | The claim holds in none of them |
-| `bounded` | The claim holds in some, and the files force the amount into `low` to `high` |
-| `undetermined` | The claim holds in some and not in others, and the files give no bound. `histories` shows one of each. |
-| `unavailable` | The files that would decide it are missing, late or unreadable |
+| `verdict` | Of the whole page: `differs` if one row does, else `cannot say` if one row does, else `agrees` |
+| `before` `after` | The two public files: the date in the manifest and the SHA-256 of `players.ndjson.gz` |
+| `pilots` | How many are compared |
+| `ours` `theirs` | The rise from file to file, by the books and by the files. Credits are centi-credits on both sides. `theirs`, `difference` and `share` are `null` if a file does not say it |
+| `difference` `share` | `ours` less `theirs`, and its part of the larger number in parts of 10,000, rounded up |
+| `reason` | `null` if there is no difference |
+| `look` | Up to three pilots with the largest differences, and up to three entries of each. `pilot` is `null` for deals that name nobody |
+| `apart` `strangers` | Pilots of the books who are not compared, and members on the public roster whom the books do not know |
+| `notKept` | Counters that the books say nothing about |
+
+## gaiap-seal/1 and gaiap-disclosure/1
+
+`gaiap seal`. What they are for stands in [Seals](seal.md), and [every byte](seal.md#the-exact-bytes) too. The [schema](../schema/seal-v1.schema.json) names every field.
+
+| Format | Holds |
+|---|---|
+| `gaiap-seal/1` | The published file: whose books, which period, how many entries, the hash of the journal and of the totals, and the total of every open line |
+| `gaiap-disclosure/1` | Opened parts. `journal`: entries at their place, whole or field by field. `books`: units, lines, balances and ends of moves. `shut`: the hashes of all that stays closed |
+| `gaiap-seal-check/1` | What `--check` read in one file. For several files it is a `gaiap-seal-checks/1` |
+| `gaiap-draw/1` | The random numbers of `--draw` |
+| `gaiap-match/1` | The deals of two books side by side, from `--match` |
 
 ## gaiap-value/1
 

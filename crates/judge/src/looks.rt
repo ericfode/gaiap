@@ -1,5 +1,5 @@
 use crate::slots::same;
-use crate::{Evidence, Flaw, Look, Looks, Period, Row, Sight, Spot, Trouble, Trust};
+use crate::{Flaw, Look, Looks, Spot, Trouble};
 
 pub(crate) fn unsorted(pilots: &[Looks]) -> Option<Trouble>
     ensures none { result ≡ None → (specs.all_apart 0 pilots.now ≡ true) × (specs.last_pilot pilots.now ≡ false) }
@@ -61,16 +61,6 @@ impl Look {
     {
         if same(self.since, later) { self.last } else { Look { sure: self.begins(), ..self }.before_join(later) }
     }
-
-    fn rolled(self, complete: bool, later: Option<u64>) -> Option<Sight>
-        ensures { result ≡ specs.rolled complete self later }
-    {
-        if let Some(since) = self.since {
-            return Some(Sight { at: self.mark(since), count: None, since: self.since });
-        }
-        let at = self.before_join(later);
-        if complete || at <= self.sure { Some(Sight { at, count: None, since: None }) } else { None }
-    }
 }
 
 impl Looks {
@@ -88,38 +78,5 @@ impl Looks {
             rest = after;
         }
         None
-    }
-
-    fn roll(&self, complete: bool) -> Vec<Sight>
-        ensures { result ≡ specs.roll complete self.now.looks }
-    {
-        let mut out = Vec::new();
-        let mut rest: &[Look] = &self.looks;
-        while let [look, after @ ..] = rest {
-            let later = match after { [next, ..] => next.since, [] => None };
-            if let Some(sight) = look.rolled(complete, later) {
-                out.push(sight);
-            }
-            rest = after;
-        }
-        out
-    }
-}
-
-impl Evidence {
-    pub fn rosters(period: Period, complete: bool, pilots: &[Looks]) -> Result<Evidence, Trouble>
-        ensures ok { (evidence : _) → result ≡ Ok evidence → evidence ≡ specs.rosters_from period complete pilots.now }
-        ensures attests { (evidence : _) → result ≡ Ok evidence → specs.Attests complete pilots.now evidence }
-        ensures err { (trouble : _) → result ≡ Err trouble → specs.Unsorted pilots.now trouble.flaw }
-    {
-        if let Some(trouble) = unsorted(pilots) {
-            return Err(trouble);
-        }
-        let mut rows = Vec::new();
-        for pilot in pilots {
-            rows.push(Row { who: pilot.who, sights: pilot.roll(complete) });
-        }
-        let trust = Trust { only_this: false, all_of_this: false, roster_complete: complete };
-        Ok(Evidence { metric: 0, period, trust, rows, lists: Vec::new() })
     }
 }

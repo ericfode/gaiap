@@ -1,0 +1,14 @@
+{
+ "version": "v1",
+ "built_at": "2026-12-10T04:13:00Z",
+ "date": "2026-12-10",
+ "files": [
+  {
+   "name": "players",
+   "url": "https://feed.example/public/v1/2026-12-10-041300/players.ndjson.gz",
+   "rows": 8,
+   "bytes": 779,
+   "sha256": "654637a95c369867634c86a4dc407759a4b3269bd810f5a21173f09110556979"
+  }
+ ]
+}
