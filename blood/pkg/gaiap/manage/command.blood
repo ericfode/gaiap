@@ -1,0 +1,88 @@
+namespace gaiap.manage
+
+pub const USAGE: str = "Usage: gaiap report JOURNAL.ndjson POLICY.json [--brief] [--rows N|all]"
+const ROWS: u64 = 25
+
+@derive(Copy)
+pub struct Asks { pub brief: bool = false, pub rows: u64 = ROWS }
+
+pub enum Answer { Text(str), Page(gaiap.wire.J) }
+
+pub fn asks(args: [str]) -> Asks fails { gaiap.Refused } {
+    let out = Asks {}
+    let at: u64 = 0
+    while at < args.len() {
+        if args[at] == "--brief" { out.brief = true } else if args[at] == "--rows" && at + 1 < args.len() {
+            at += 1
+            out.rows = if args[at] == "all" { std.u64.MAX } else { args[at].parse_u64() catch { _ => fail gaiap.refuse(USAGE) } }
+        } else {
+            fail gaiap.refuse(USAGE)
+        }
+        at += 1
+    }
+    out
+}
+
+pub fn answer(journal: str, policy: str, asks: Asks) -> Answer fails { gaiap.Refused } { report(gaiap.ledger.journal(journal)?, gaiap.policy.read(policy)?, asks)? }
+
+pub fn report(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, asks: Asks) -> Answer fails { gaiap.Refused } {
+    let places = homes(p)
+    moor(mut p, places)
+    let names = words(journal, p)
+    let j = journal.ordered(names)
+    let berths = berths(j, places)
+    let seen = if places.is_empty() { j.clone() } else { docked(j, berths, .None)? }
+    let prices = gaiap.value.prices(seen, p)?
+    let f = facts(j, seen, p, berths)?
+    let jobs = jobs_read(f, prices)?
+    let brings = brings(f, prices)?
+    let idle = idle_read(f, prices, jobs)?
+    let crafts = crafts_read(f, seen, prices)?
+    let from: Vec<Vec<str>> = []
+    for row in crafts { from.push(origins(prices, row)?) }
+    let sailed = if places.is_empty() { j } else { docked(j, berths, .Some(p.clone()))? }
+    let wheel = gaiap.wheel.told(sailed, p)?
+    let levers = levers_read(f, seen, prices, jobs, idle, crafts, wheel)?
+    let questions = ask_read(f, jobs, idle, levers, brings, wheel)
+    let shelves = shelves_worth(f, brings)
+    let low = low(f)
+    let checked = checks(f, jobs, levers)?
+    let stock = stock(f, prices, brings, low, asks.rows)?
+    if asks.brief { return .Text(brief(Told { f, jobs, crafts, from, low, idle, levers, wheel, asks: questions, shelves })) }
+    let period = gaiap.wire.Row {}
+    period.clock("fromMs", .Some(p.period.from))
+    period.clock("toMs", .Some(p.period.to))
+    period.clock("knownByMs", .Some(p.period.known))
+    let out = gaiap.wire.Row {}
+    out.word("format", "gaiap-report/1")
+    out.word("entity", f.books.f.j.entity)
+    out.word("source", f.books.f.j.source)
+    out.word("epoch", f.books.f.j.epoch)
+    out.add("period", period.done())
+    out.sum("turnMs", p.turn ?? f.whole())
+    out.add("trust", trust_shown(f))
+    out.add("result", result_shown(f, shelves))
+    out.add("went", went_shown(f, asks.rows))
+    out.add("jobs", jobs_shown(f, jobs, asks.rows))
+    out.add("crafts", crafts_shown(f, crafts, from, asks.rows))
+    out.add("stock", stock)
+    out.add("stuck", idle.show(f, asks.rows))
+    out.add("levers", levers.show(f, asks.rows))
+    out.add("wheel", cut(wheel))
+    out.add("ask", ask_show(questions, asks.rows))
+    out.add("checks", checked)
+    .Page(out.done())
+}
+
+priv fn crafts_read(f: Facts, seen: gaiap.ledger.Journal, prices: gaiap.value.Prices) -> Vec<gaiap.value.Craft> fails { gaiap.Refused } {
+    let out = prices.crafts(seen, f.p().period)?
+    out.retain({ row => !row.item.starts_with("unpriced:") })
+    out.sort_by({ a, b =>
+        (!a.loses).cmp(!b.loses)
+            .then(a.adds.is_none().cmp(b.adds.is_none()))
+            .then((b.adds ?? 0).abs().cmp((a.adds ?? 0).abs()))
+            .then(a.item.cmp(b.item))
+            .then(a.place.cmp(b.place))
+    })
+    out
+}

@@ -1,0 +1,213 @@
+namespace gaiap.manage
+
+const SMALL: i64 = 10
+const MILLION: i64 = 1_000_000
+const UNFINISHED: [str; 4] = ["run", "job", "build", "parcel"]
+
+pub struct Fleet { pub kind: gaiap.ledger.Sym, pub names: Vec<gaiap.ledger.Sym>, pub ms: i64, pub worth: Option<i64> }
+
+pub struct Good { pub item: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym, pub units: i64, pub cost: i64, pub brings: i64, pub sales: Vec<gaiap.value.Use>, pub chain: Vec<gaiap.value.Use> }
+
+pub struct Idle { pub ships: Vec<Fleet>, pub goods: Vec<Good>, pub orders: Vec<Open>, pub claims: Vec<Open>, pub unfinished: Vec<Open>, pub unresolved: Vec<Open> }
+
+struct Rest { names: Vec<gaiap.ledger.Sym> = [], ms: i64 = 0, fit: i64 = 0 }
+
+struct Short { kept: bool, rank: i64, row: gaiap.wire.J }
+
+pub fn idle_read(f: Facts, prices: gaiap.value.Prices, jobs: Jobs) -> Idle fails { gaiap.Refused } {
+    let to = f.p().period.to.to_i64()
+    let out = Idle { ships: resting(f, jobs), goods: goods(f, prices)?, orders: [], claims: f.claims.clone(), unfinished: [], unresolved: [] }
+    let fresh = f.p().limits.fresh.to_i64()
+    let rested = f.p().limits.idle.to_i64()
+    for open in f.open {
+        if open.kind == "bid" && open.amount > 0 && to - open.last.to_i64() > fresh { out.orders.push(open.clone()) }
+        if open.kind == "unresolved" { out.unresolved.push(open.clone()) }
+        let long = if f.usually.lookup(open.job) is .Some(ms) { std.num.min(2 * ms, rested) } else { rested }
+        if gaiap.wire.among(UNFINISHED, open.kind) && to - open.since.to_i64() > long { out.unfinished.push(open.clone()) }
+    }
+    out
+}
+
+pub fn shops(sales: [gaiap.value.Use]) -> Vec<str> {
+    let out: Vec<str> = []
+    for row in sales { joins(mut out, row.place) }
+    out
+}
+
+pub fn Idle.names(own: Idle, kind: gaiap.ledger.Sym) -> Vec<gaiap.ledger.Sym> {
+    for row in own.ships { if row.kind == kind { return row.names.clone() } }
+    []
+}
+
+pub fn Idle.show(own: Idle, f: Facts, most: u64) -> gaiap.wire.J {
+    let to = f.p().period.to.to_i64()
+    let ships: Vec<Row> = []
+    for at in 0..own.ships.len() {
+        let fleet = own.ships[at].clone()
+        let body = gaiap.wire.Row {}
+        body.add("kind", gaiap.wire.s(f.text(fleet.kind)))
+        body.sum("ships", fleet.names.len().to_i64())
+        body.sum("hoursMs", fleet.ms)
+        body.known("worth", fleet.worth)
+        body.list("names", [gaiap.wire.s(f.text(fleet.names[name])) for name in 0..std.num.min(most, fleet.names.len())])
+        ships.push(Row { weight: (own.ships.len() - at).to_i64(), sums: [("ships", fleet.names.len().to_i64()), ("hoursMs", fleet.ms), ("worth", fleet.worth ?? 0)], body: body.done() })
+    }
+    let goods: Vec<Row> = []
+    for good in own.goods {
+        let body = gaiap.wire.Row {}
+        body.word("item", f.text(good.item))
+        body.word("place", f.text(good.place))
+        body.sum("units", good.units)
+        body.sum("cost", good.cost)
+        body.sum("brings", good.brings)
+        body.add("at", sources(shops(good.sales)))
+        let from = distinct([sale.source.clone() for sale in good.sales])
+        body.add("from", sources(from))
+        goods.push(Row { weight: good.brings, name: "${f.text(good.item)} ${f.text(good.place)}", sums: [("cost", good.cost), ("brings", good.brings)], body: body.done() })
+    }
+    let out = gaiap.wire.Row {}
+    out.add("ships", list(ships, most))
+    out.add("goods", list(goods, most))
+    out.add("orders", waiting(f, own.orders, to, most))
+    out.add("claims", waiting(f, own.claims, to, most))
+    out.add("unfinished", waiting(f, own.unfinished, to, most))
+    out.add("unresolved", waiting(f, own.unresolved, to, most))
+    out.done()
+}
+
+pub fn low(f: Facts) -> Vec<gaiap.wire.J> {
+    let spots: Set<Spot> = Set.new()
+    for (spot, _) in f.needs.entries() { let _ = spots.insert(spot) }
+    for row in f.p().keep { let _ = spots.insert(f.spot(row.item, row.place)) }
+    let names: Vec<Spot> = [spot for spot in spots.items()]
+    names.sort()
+    let out: Vec<Short> = []
+    for spot in names { if short(f, spot) is .Some(row) { out.push(row) } }
+    out.sort_by_key({ row => (row.kept, row.rank) })
+    let rows: Vec<gaiap.wire.J> = []
+    for row in move out { rows.push(row.row) }
+    rows
+}
+
+pub fn stock(f: Facts, prices: gaiap.value.Prices, brings: Map<Spot, Brings>, low: [gaiap.wire.J], most: u64) -> gaiap.wire.J fails { gaiap.Refused } {
+    let rows: Vec<Row> = []
+    let to = f.p().period.to.to_i64()
+    for (spot, shelf) in f.shelves.entries() {
+        let gets = prices.gets(f.text(spot.item), f.text(spot.place), shelf.units)?
+        let own = brings.lookup(spot) ?? Brings { amount: .None, from: [] }
+        let body = gaiap.wire.Row {}
+        body.word("item", f.text(spot.item))
+        body.add("place", f.j(spot.place))
+        body.sum("units", shelf.units)
+        body.sum("setAside", shelf.aside)
+        body.sum("underWay", shelf.away)
+        body.sum("unpriced", shelf.unpriced)
+        body.known("cost", if shelf.unpriced < shelf.units || shelf.units == 0 { .Some(shelf.cost) } else { .None })
+        body.known("gets", if gets.short == 0 { .Some(gets.amount) } else { .None })
+        body.known("brings", own.amount)
+        body.add("from", sources(own.from))
+        body.sum("stillMs", to - shelf.moved.to_i64())
+        body.known("lastsMs", per(shelf.units, shelf.used, f.whole()))
+        body.add("usedBy", f.j(shelf.by))
+        rows.push(Row { weight: std.num.max(shelf.cost, own.amount ?? 0), name: "${f.text(spot.item)} ${f.text(spot.place)}", sums: [("cost", shelf.cost), ("brings", own.amount ?? 0)], body: body.done() })
+    }
+    let ends: Vec<Row> = []
+    for at in 0..low.len() { ends.push(Row { weight: (low.len() - at).to_i64(), body: low[at].clone() }) }
+    let out = gaiap.wire.Row { fields: largest_first(rows, most) }
+    out.add("runsOut", list(ends, most))
+    out.done()
+}
+
+priv fn resting(f: Facts, jobs: Jobs) -> Vec<Fleet> {
+    let fleets: Map<gaiap.ledger.Sym, Rest> = Map.new()
+    for (name, ship) in f.ships.entries() {
+        if !ship.here || ship.worked != 0 || ship.busy { continue }
+        let at = fleets.ensure(ship.kind, Rest {})
+        let rows = fleets.values_view_mut()
+        rows[at].names.push(name)
+        rows[at].ms += ship.owned
+        let each: i64 = if jobs.kind(ship.kind) is .Some(kind) { kind.each } else { 0 }
+        rows[at].fit += std.num.min(ship.owned, each)
+    }
+    let out: Vec<Fleet> = []
+    for (kind, rest) in move sorted(fleets).into_entries() {
+        let worth: Option<i64> = if jobs.kind(kind) is .Some(own) { per(std.num.max(own.result, 0), own.ms, rest.fit) } else { .None }
+        out.push(Fleet { kind, names: rest.names, ms: rest.ms, worth })
+    }
+    out.sort_by({ a, b => (b.worth ?? -1).cmp(a.worth ?? -1).then(b.ms.cmp(a.ms)).then(a.kind.cmp(b.kind)) })
+    out
+}
+
+priv fn supplies(f: Facts, spot: Spot) -> bool {
+    let item = f.text(spot.item)
+    let place = f.text(spot.place)
+    for own in f.p().uses {
+        if own.item != item || own.designation != "supply" { continue }
+        if own.place is .Some(name) { if name != place { continue } }
+        return true
+    }
+    false
+}
+
+priv fn goods(f: Facts, prices: gaiap.value.Prices) -> Vec<Good> fails { gaiap.Refused } {
+    let out: Vec<Good> = []
+    for (spot, shelf) in f.shelves.entries() {
+        if !shelf.still || supplies(f, spot) { continue }
+        let units = f.spare(spot)
+        let best = prices.best(f.text(spot.item), f.text(spot.place), units)?
+        let sales = best.sales.clone()
+        sales.retain({ sale => sale.source != "gets" })
+        let brings: i64 = 0
+        for sale in sales { brings += sale.amount }
+        for step in best.chain { brings -= step.amount }
+        if brings > 0 { out.push(Good { item: spot.item, place: spot.place, units, cost: part(shelf.cost, shelf.units, units)?, brings, sales, chain: best.chain.clone() }) }
+    }
+    out.sort_by({ a, b => b.brings.cmp(a.brings).then(a.item.cmp(b.item)).then(a.place.cmp(b.place)) })
+    out
+}
+
+priv fn waiting(f: Facts, rows: [Open], to: i64, most: u64) -> gaiap.wire.J {
+    let out: Vec<Row> = []
+    for open in rows {
+        let body = gaiap.wire.Row {}
+        body.word("lot", f.text(open.lot))
+        body.word("kind", open.kind)
+        body.add("job", f.j(open.job))
+        body.add("party", f.j(open.party))
+        body.add("place", f.j(open.place))
+        body.sum("amount", open.amount)
+        body.sum("ageMs", to - open.since.to_i64())
+        body.sum("quietMs", to - open.last.to_i64())
+        body.clock("dueMs", open.due)
+        out.push(Row { weight: open.amount, name: f.text(open.lot), sums: [("amount", open.amount)], body: body.done() })
+    }
+    list(out, most)
+}
+
+priv fn short(f: Facts, spot: Spot) -> Option<Short> {
+    let shelf = f.shelves.lookup(spot) ?? Shelf {}
+    let left = shelf.units - shelf.away
+    let keep = f.keep(spot)
+    let need = f.needs.lookup(spot) ?? Need { start: left }
+    let ends: Option<i64> = if need.used > 0 && need.fell.saturating_mul(SMALL) >= need.used { per(left, need.fell, f.whole()) } else { .None }
+    if left >= keep && (ends ?? std.i64.MAX) > (f.p().turn ?? f.whole()) { return .None }
+    let item = f.text(spot.item)
+    let place = at(f.text(spot.place))
+    let (is_word, it) = if left == 1 || uncounted(item) { ("is", "it") } else { ("are", "them") }
+    let says = if left == 0 { "No ${many(item, 2)} $is_word left $place" } else if need.start > left { "${units(left)} of ${some(item, need.start)} $is_word left $place" } else { "Only ${some(item, left)} $is_word left $place" }
+    let lasts = ends ?? 0
+    if lasts > 0 { says.push(", enough for ${long(if lasts < 2 * DAY { lasts } else { lasts - lasts % DAY })} at this pace") }
+    if left < keep { says.push(". You want to keep ${units(keep)}") }
+    if f.purpose(need.by) is .Some(job) { says.push(". ${capital(job.title)} needs $it") }
+    says.push(".")
+    let row = gaiap.wire.Row {}
+    row.word("item", item)
+    row.add("place", f.j(spot.place))
+    row.sum("units", left)
+    row.sum("start", need.start)
+    row.known("keep", if keep > 0 { .Some(keep) } else { .None })
+    row.known("emptyMs", ends)
+    row.add("usedBy", f.j(need.by))
+    row.word("says", says)
+    .Some(Short { kept: left >= keep, rank: if left < keep { floored(left, MILLION, keep) } else { lasts }, row: row.done() })
+}

@@ -1,0 +1,259 @@
+namespace gaiap.manage
+
+@derive(Copy, Eq, Ord, Hash)
+struct Leg { place: gaiap.ledger.Sym, what: gaiap.ledger.Sym, how: How }
+
+@derive(Copy)
+struct Total { leg: Leg, amount: i64 = 0, after: u64 = 0, times: u64 = 0 }
+
+pub fn jobs_shown(f: Facts, jobs: Jobs, most: u64) -> gaiap.wire.J {
+    let usual: Vec<Row> = []
+    for kind in jobs.kinds {
+        let body = gaiap.wire.Row {}
+        body.word("kind", f.text(kind.kind))
+        body.sum("ships", kind.ships)
+        body.sum("hoursMs", kind.ms)
+        body.sum("ofMs", kind.of)
+        body.sum("result", kind.result)
+        body.known("perHour", hourly(kind.result, kind.ms))
+        usual.push(Row { weight: kind.result, name: f.text(kind.kind), sums: [("ships", kind.ships), ("hoursMs", kind.ms), ("ofMs", kind.of), ("result", kind.result)], body: body.done() })
+    }
+    let rows = [Row { weight: work.result, name: f.text(work.id), sums: [("result", work.result), ("hoursMs", work.ms)], body: job(f, jobs, work, most) } for work in jobs.works]
+    let out = gaiap.wire.Row {}
+    out.word("status", f.trust().status())
+    out.add("usual", list(usual, most))
+    out.fields.append_move(largest_first(rows, most))
+    out.done()
+}
+
+pub fn crafts_shown(f: Facts, crafts: [gaiap.value.Craft], from: [Vec<str>], most: u64) -> gaiap.wire.J {
+    let rows: Vec<Row> = []
+    let adds: Option<i64> = .None
+    let saves: Option<i64> = .None
+    let unknown: i64 = 0
+    for at in 0..crafts.len() {
+        let own = crafts[at].clone()
+        if own.adds is .Some(amount) { adds = .Some((adds ?? 0) + amount) } else { unknown += 1 }
+        if own.saves is .Some(amount) { saves = .Some((saves ?? 0) + amount) }
+        let body = gaiap.wire.Row {}
+        if gaiap.value.craft(own) is .Obj(fields) { body.fields = fields.clone() }
+        body.add("from", sources(from[at]))
+        rows.push(Row { weight: (crafts.len() - at).to_i64(), sums: [("adds", own.adds ?? 0), ("saves", own.saves ?? 0)], body: body.done() })
+    }
+    let out = gaiap.wire.Row {}
+    out.word("status", f.trust().status())
+    out.known("adds", adds)
+    out.known("saves", saves)
+    out.sum("unknown", unknown)
+    out.fields.append_move(largest_first(rows, most))
+    out.done()
+}
+
+priv fn words_shown(f: Facts, rows: Map<gaiap.ledger.Sym, i64>, most: u64) -> gaiap.wire.J {
+    let out: Vec<Row> = []
+    for (what, amount) in rows.entries() {
+        if amount == 0 { continue }
+        let body = gaiap.wire.Row {}
+        body.word("what", f.text(what))
+        body.sum("amount", amount)
+        out.push(Row { weight: amount, name: f.text(what), sums: [("amount", amount)], body: body.done() })
+    }
+    list(out, most)
+}
+
+priv fn given_shown(f: Facts, rows: [Given], word: str, most: u64) -> gaiap.wire.J {
+    let out: Vec<Row> = []
+    for row in rows {
+        let body = gaiap.wire.Row {}
+        body.word(word, f.text(row.other))
+        body.word("item", f.text(row.item))
+        body.add("place", f.j(row.place))
+        body.sum("units", row.units)
+        body.sum("cost", row.cost)
+        body.sum("price", row.price)
+        body.word("source", row.source)
+        out.push(Row { weight: row.price, name: "${f.text(row.other)} ${f.text(row.item)} ${f.text(row.place)}", sums: [("cost", row.cost), ("price", row.price)], body: body.done() })
+    }
+    list(out, most)
+}
+
+priv fn job(f: Facts, jobs: Jobs, work: Work, most: u64) -> gaiap.wire.J {
+    let ships: Vec<gaiap.wire.J> = []
+    for (kind, flown) in work.ships.entries() {
+        let body = gaiap.wire.Row {}
+        body.word("kind", f.text(kind))
+        body.sum("ships", flown.ships)
+        body.sum("hoursMs", flown.ms)
+        ships.push(body.done())
+    }
+    let gone: Vec<Row> = []
+    for (item, units) in f.lost(work.id) {
+        let body = gaiap.wire.Row {}
+        body.word("item", f.text(item))
+        body.sum("units", units)
+        gone.push(Row { weight: units, name: f.text(item), sums: [("units", units)], body: body.done() })
+    }
+    let steps = legs(work.flights)
+    let above = work.above()
+    let out = gaiap.wire.Row {}
+    out.word("id", f.text(work.id))
+    out.word("title", work.title)
+    out.add("parent", f.j(work.parent))
+    out.add("aim", named(work.aim))
+    out.list("ships", ships)
+    out.sum("pilots", work.own.pilots)
+    out.sum("hoursMs", work.ms)
+    out.sum("received", work.received)
+    out.add("receivedFor", words_shown(f, work.own.received, most))
+    out.sum("spent", work.spent)
+    out.add("spentOn", words_shown(f, work.own.spent, most))
+    out.sum("lost", work.lost)
+    out.add("lostBy", words_shown(f, work.own.lost, most))
+    out.add("lostGoods", list(gone, most))
+    out.add("gave", given_shown(f, work.gave, "to", most))
+    out.add("took", given_shown(f, work.took, "from", most))
+    out.sum("kept", work.kept())
+    out.sum("books", work.own.books)
+    out.sum("result", work.result)
+    out.known("perHour", work.each())
+    out.known("usual", if work.usual is .Some(usual) { hourly(usual, work.ms) } else { .None })
+    out.known("above", above)
+    out.list("plan", [plan_shown(row) for row in work.plan])
+    out.list("goals", [goal_shown(goal) for goal in work.goals])
+    out.add("trip", average(f, work.flights, steps, most))
+    out.add("trips", trips_shown(f, work, steps, most))
+    out.add("whole", whole_shown(f, jobs, work.id))
+    out.word("verdict", work.verdict)
+    out.word("reason", work.reason)
+    out.done()
+}
+
+priv fn plan_shown(row: Aimed) -> gaiap.wire.J {
+    let price: Option<i64> = .None
+    if row.quantity is .Some(quantity) { if row.more() is .Some(more) { price = .Some(more - quantity) } }
+    let out = gaiap.wire.Row {}
+    out.word("measure", row.measure)
+    out.sum("plan", row.plan)
+    out.known("actual", row.actual)
+    out.known("more", row.more())
+    out.known("quantity", row.quantity)
+    out.known("price", price)
+    out.done()
+}
+
+priv fn goal_shown(goal: Goal) -> gaiap.wire.J {
+    let out = gaiap.wire.Row {}
+    out.word("metric", goal.metric)
+    out.known("goal", goal.goal)
+    out.known("reached", goal.reached)
+    out.known("each", goal.each)
+    out.done()
+}
+
+priv fn whole_shown(f: Facts, jobs: Jobs, id: gaiap.ledger.Sym) -> gaiap.wire.J {
+    let count: i64 = 0
+    let result: i64 = 0
+    let ms: i64 = 0
+    for work in jobs.works {
+        if !is_within(f, work.id, id) { continue }
+        count += 1
+        result += work.result
+        ms += work.ms
+    }
+    if count < 2 { return .Null }
+    let out = gaiap.wire.Row {}
+    out.sum("jobs", count)
+    out.sum("result", result)
+    out.sum("hoursMs", ms)
+    out.done()
+}
+
+priv fn is_within(f: Facts, id: gaiap.ledger.Sym, top: gaiap.ledger.Sym) -> bool {
+    let at = id
+    while at != top {
+        let .Some(row) = f.purpose(at) else { return false }
+        let .Some(parent) = row.parent else { return false }
+        at = f.find(parent)
+    }
+    true
+}
+
+pub fn legs(flights: [Flight]) -> Vec<Total> {
+    let sums: Map<Leg, Total> = Map.new()
+    for flight in flights {
+        for step in flight.steps {
+            let leg = Leg { place: step.place, what: step.what, how: step.how }
+            let old = sums.lookup(leg) ?? Total { leg }
+            sums.insert(leg, Total { leg, amount: old.amount + step.amount, after: old.after + step.after, times: old.times + 1 })
+        }
+    }
+    let out = [Total { after: sum.after / sum.times, ..sum } for sum in sums.values_view()]
+    out.sort_by({ a, b => a.after.cmp(b.after).then(a.leg.cmp(b.leg)) })
+    out
+}
+
+priv fn average(f: Facts, flights: [Flight], steps: [Total], most: u64) -> gaiap.wire.J {
+    if flights.is_empty() { return .Null }
+    let count = flights.len().to_i64()
+    let rows: Vec<Row> = []
+    for at in 0..steps.len() {
+        let step = steps[at]
+        let body = gaiap.wire.Row {}
+        body.add("place", f.j(step.leg.place))
+        body.word("what", f.text(step.leg.what))
+        body.word("as", step.leg.how.word())
+        body.clock("afterMs", .Some(step.after))
+        body.sum("amount", step.amount)
+        body.known("each", per(step.amount, count, 1))
+        rows.push(Row { weight: step.amount, name: padded(at), sums: [("amount", step.amount)], body: body.done() })
+    }
+    let result: i64 = 0
+    let ms: i64 = 0
+    for flight in flights {
+        result += flight.result
+        ms += flight.ms
+    }
+    let out = gaiap.wire.Row {}
+    out.sum("count", count)
+    out.sum("hoursMs", ms / count)
+    out.sum("result", result)
+    out.known("each", per(result, count, 1))
+    out.add("steps", .Obj(largest(rows, most, { a, b => a.name.cmp(b.name) })))
+    out.done()
+}
+
+priv fn padded(at: u64) -> str {
+    let text = "$at"
+    "${"0".repeat(std.num.max(text.len(), 8) - text.len())}$text"
+}
+
+priv fn trips_shown(f: Facts, work: Work, steps: [Total], most: u64) -> gaiap.wire.J {
+    if work.flights.is_empty() { return .Null }
+    let rows: Vec<Row> = []
+    let apart = work.result
+    for flight in work.flights {
+        apart -= flight.result
+        let body = gaiap.wire.Row {}
+        body.word("id", f.text(flight.id))
+        body.add("ship", f.j(flight.ship))
+        body.sum("hoursMs", flight.ms)
+        body.sum("received", flight.sum(.Received))
+        body.sum("spent", -flight.sum(.Spent))
+        body.sum("gave", flight.sum(.Gave))
+        body.sum("took", -flight.sum(.Took))
+        body.sum("lost", -flight.sum(.Lost))
+        body.sum("kept", flight.sum(.Kept))
+        body.sum("result", flight.result)
+        if most == std.u64.MAX { body.list("parts", parts_of(flight, steps)) }
+        rows.push(Row { weight: flight.result, name: f.text(flight.id), sums: [("result", flight.result), ("hoursMs", flight.ms)], body: body.done() })
+    }
+    let out = gaiap.wire.Row { fields: largest_first(rows, most) }
+    out.sum("apart", apart)
+    out.done()
+}
+
+priv fn parts_of(flight: Flight, steps: [Total]) -> Vec<gaiap.wire.J> {
+    let sums: Map<Leg, i64> = Map.new()
+    for step in flight.steps { counted(mut sums, Leg { place: step.place, what: step.what, how: step.how }, step.amount) }
+    [gaiap.wire.amount(sums.lookup(step.leg) ?? 0) for step in steps]
+}

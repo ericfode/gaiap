@@ -1,0 +1,49 @@
+namespace gaiap.manage
+
+struct Check { says: str, left: i64, right: i64 = 0 }
+
+pub fn checks(f: Facts, jobs: Jobs, levers: Levers) -> gaiap.wire.J fails { gaiap.Refused } {
+    let earned: i64 = 0
+    let gave: i64 = 0
+    let took: i64 = 0
+    let above: i64 = 0
+    for work in jobs.works {
+        earned += work.result
+        gave += work.gave_all()
+        took += work.took_all()
+        above += work.above() ?? 0
+    }
+    let shelves: i64 = 0
+    for shelf in f.shelves.values_view() { shelves += shelf.cost }
+    let rows = [
+        Check { says: "The jobs together earned what you earned", left: earned, right: f.result },
+        Check { says: "What one job gives, another takes at the same price", left: gave, right: took },
+        Check { says: "Above and below the usual hour cancel out", left: above },
+        Check { says: "Credits at the start, in, out and unexplained make the credits at the end", left: f.credits.start + moved_all(f, true) - moved_all(f, false) + f.credits.unexplained, right: f.credits.end },
+        Check { says: "What you owned, earned, shared out and cannot explain makes what you own", left: f.owns.start + f.result + f.owners + f.owns.unexplained, right: f.owns.end },
+        Check { says: "Goods at the start, in and out make the goods on the shelves and in service", left: astray(f) },
+        Check { says: "The shelves cost what their trail says", left: shelves, right: f.trail },
+        Check { says: "What nobody can explain is the same in the trail", left: f.owns.unexplained, right: f.gaps },
+        Check { says: "The plan uses nothing twice", left: levers.twice() },
+    ]
+    let out: Vec<gaiap.wire.J> = []
+    for row in rows {
+        if row.left != row.right { fail gaiap.refuse("This page does not add up. ${row.says}: ${row.left} is not ${row.right}") }
+        let body = gaiap.wire.Row {}
+        body.word("says", row.says)
+        body.sum("left", row.left)
+        body.sum("right", row.right)
+        out.push(body.done())
+    }
+    .Arr(out)
+}
+
+priv fn astray(f: Facts) -> i64 {
+    let sums: Map<gaiap.ledger.Sym, i64> = Map.new()
+    for row in f.arrows { if !row.good.is_none() && f.text(row.word) != "kept" { counted(mut sums, row.good, if row.inward { row.amount } else { -row.amount }) } }
+    for (spot, shelf) in f.shelves.entries() { counted(mut sums, spot.item, -shelf.units) }
+    for (item, count) in f.service.entries() { counted(mut sums, item, -count) }
+    let all: i64 = 0
+    for count in sums.values_view() { all += count.abs() }
+    all
+}

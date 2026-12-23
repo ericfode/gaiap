@@ -146,7 +146,7 @@ pub fn read_scope(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Polic
 
 const NOWHERE: u64 = 0xffff_ffff_ffff_ffff
 
-priv fn words(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Vec<str> {
+pub fn words(j: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> Vec<str> {
     let out: Vec<str> = []
     for word in WORDS { out.push(word.clone()) }
     for word in WORKS { out.push(word.clone()) }

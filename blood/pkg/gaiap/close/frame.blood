@@ -45,7 +45,7 @@ pub fn frame(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, re
     Frame { refs, rows, sorted: [one.at for one in sorted], order: [one.at for one in order], heads: heads(), kinds, parts, items, j, p }
 }
 
-priv fn names(p: gaiap.policy.Policy) -> Vec<str> {
+pub fn names(p: gaiap.policy.Policy) -> Vec<str> {
     let out: Vec<str> = ["credits"]
     for own in p.purposes {
         out.push(own.id.clone())

@@ -1,0 +1,144 @@
+namespace gaiap.manage
+
+const CALLED: u64 = 5
+
+pub struct Ask { pub kind: str, pub says: str, pub worth: Option<i64>, pub place: str = "", pub names: Vec<str> = [], pub since: Option<u64> = .None, pub whom: Vec<str> = [] }
+
+struct Doubt { cost: i64 = 0, what: str = "", rest: str = "" }
+
+pub fn ask_read(f: Facts, jobs: Jobs, idle: Idle, levers: Levers, brings: Map<Spot, Brings>, wheel: gaiap.wire.J) -> Vec<Ask> {
+    let out: Vec<Ask> = []
+    for row in f.books.table.questions { if row.kind != "unfinished" { out.push(asked(f, row)) } }
+    for open in idle.unfinished {
+        let worth: Option<i64> = if open.amount != 0 { .Some(open.amount) } else { .None }
+        let pilot = f.text(open.pilot)
+        let whom: Vec<str> = if pilot.is_empty() { [] } else { [pilot] }
+        out.push(Ask { kind: "unfinished", says: "${open.called(f)} began on ${day(open.since)} and never ended. Is it done, lost or still running?", worth, place: f.text(open.place), names: [f.text(open.lot)], since: .Some(open.since), whom })
+    }
+    for (spot, doubt) in doubts(f, jobs, levers, brings).entries() {
+        if doubt.cost <= f.p().materiality { continue }
+        let place = f.text(spot.place)
+        out.push(Ask { kind: "no-price", says: "Nobody wrote down a ${doubt.what} ${at(place)}.${doubt.rest}", worth: .Some(doubt.cost), place, names: [f.text(spot.item)] })
+    }
+    for row in blank(wheel, f.turn()) { out.push(Ask { kind: "no-price", says: "Nobody wrote down ${row.says}. Nobody can say if you grow until then.", worth: .Some(row.worth), place: row.place.clone(), names: [row.item.clone()] }) }
+    for work in jobs.works {
+        if work.own.adrift <= 0 || work.flights.is_empty() { continue }
+        out.push(Ask { kind: "no-ship", says: "${long(work.own.adrift)} of work for ${f.titled(work.id)} name no ship. An hour has a worth only with its ship.", worth: .None, names: [f.text(work.id)] })
+    }
+    for row in levers.rows {
+        if row.once.is_some() { continue }
+        for own in row.crew { if own.buy > 0 { out.push(Ask { kind: "no-price", says: "Nobody knows what ${a(own.kind)} costs. ${units(own.buy)} more ${many(own.kind, own.buy)} would add ${credits(row.adds())} a ${f.turn()}.", worth: .None, names: [own.kind.clone()] }) } }
+    }
+    out.sort_by({ a, b => ordered(a, b) })
+    out
+}
+
+pub fn ask_show(asks: [Ask], most: u64) -> gaiap.wire.J {
+    let rows: Vec<Row> = []
+    for at in 0..asks.len() {
+        let own = asks[at].clone()
+        let body = gaiap.wire.Row {}
+        body.word("kind", own.kind)
+        body.word("says", own.says)
+        body.known("worth", own.worth)
+        body.add("place", named(own.place))
+        body.add("names", sources(own.names))
+        body.clock("sinceMs", own.since)
+        body.add("whom", sources(own.whom))
+        rows.push(Row { weight: (asks.len() - at).to_i64(), sums: [("worth", own.worth ?? 0)], body: body.done() })
+    }
+    list(rows, most)
+}
+
+priv fn ordered(a: Ask, b: Ask) -> std.Ordering {
+    let first = a.worth.is_none().cmp(b.worth.is_none()).then((b.worth ?? 0).cmp(a.worth ?? 0)).then(a.kind.cmp(b.kind)).then(a.place.cmp(b.place))
+    let out = first
+    for at in 0..std.num.min(a.names.len(), b.names.len()) { out = out.then(a.names[at].cmp(b.names[at])) }
+    out.then(a.names.len().cmp(b.names.len()))
+}
+
+priv fn asked(f: Facts, row: gaiap.close.Question) -> Ask {
+    let names: Vec<str> = []
+    for name in row.names { if names.len() < CALLED { joins(mut names, f.text(name)) } }
+    if row.names.is_empty() {
+        let own = row.lot.or(row.purpose)
+        if !own.is_none() { names.push(f.text(own)) }
+    }
+    Ask { kind: row.kind.clone(), says: question(f, row), worth: row.worth, place: f.text(row.place), names, since: row.since, whom: [f.text(name) for name in row.whom] }
+}
+
+priv fn doubts(f: Facts, jobs: Jobs, levers: Levers, brings: Map<Spot, Brings>) -> Map<Spot, Doubt> {
+    let out: Map<Spot, Doubt> = Map.new()
+    for (spot, shelf) in f.shelves.entries() {
+        let own = brings.lookup(spot) ?? Brings { amount: .None, from: [] }
+        if shelf.cost == 0 || own.amount.is_some() { continue }
+        out.insert(spot, Doubt { cost: shelf.cost, what: "price for ${one(f.text(spot.item))}", rest: " The ${units(shelf.units)} there cost ${credits(shelf.cost)}." })
+    }
+    for (spot, blind) in jobs.blind.entries() {
+        let old = out.lookup(spot) ?? Doubt {}
+        let item = f.text(spot.item)
+        let whole = blind.lump.units == blind.all
+        let what = if whole { "price for ${one(item)}" } else { "price for the last ${some(item, blind.lump.units)}" }
+        let counts = if whole && (uncounted(item) || one(item) != many(item, 2)) { "it counts at its" } else { "they count at their" }
+        out.insert(spot, Doubt { cost: old.cost + blind.lump.cost, what, rest: "${old.rest} Between your jobs $counts cost of ${credits(blind.lump.cost)} until then." })
+    }
+    for (spot, unknown) in levers.waits.entries() {
+        let old = out.lookup(spot) ?? Doubt { what: unknown.what.clone() }
+        let more = unknown.waits.len() - 1
+        let others = if more == 0 { "" } else if more == 1 { " 1 more answer waits for it." } else { " ${units(more.to_i64())} more answers wait for it." }
+        let cost = old.cost
+        for wait in unknown.waits { cost += wait.worth }
+        out.insert(spot, Doubt { cost, what: old.what.clone(), rest: "${old.rest} Nobody can say until then if ${unknown.waits[0].says}.$others" })
+    }
+    sorted(out)
+}
+
+priv fn question(f: Facts, row: gaiap.close.Question) -> str {
+    let worth = credits(row.worth ?? 0)
+    let amount = row.amount ?? 0
+    let item = f.text(row.item)
+    let goods = some(item, amount.abs())
+    let money = row.unit == "cr"
+    let what = if money { credits(amount) } else if row.worth.is_some() { "$goods worth $worth" } else { goods.clone() }
+    let place = at(f.text(row.place))
+    let dated = f.dated(row)
+    let due = if row.since is .Some(since) { "${if dated { ", due on" } else { " since" }} ${day(since)}" } else { "" }
+    let agree = if dated { "agree on a new day" } else { "agree on a day" }
+    let last = if row.since is .Some(since) { "The last count before was on ${day(since)}" } else { "Nobody had counted there before" }
+    let seen = if row.seen is .Some(seen) { ", counted on ${day(seen)}" } else { "" }
+    let entries = if row.count == 1 { "entry ${f.text(if row.names.is_empty() { row.lot } else { row.names[0] })}" } else { "${units(row.count)} entries" }
+    let (are, it) = if money || amount.abs() == 1 { ("is", "it") } else { ("are", "them") }
+    let party = who(f.text(row.party))
+    match row.kind {
+        "found" => "$what $are $place that nobody booked$seen. $last. Who brought $it?",
+        "missing" => "$what $are missing $place$seen. $last. Who took $it, or which record is missing?",
+        "uncounted" => "Nobody counted ${few(f, row.names)} $place. The books ${if (row.worth ?? -1) == 0 { "show no cost" } else { "say $worth" }}.",
+        "unpriced" => "Nobody knows what $goods cost. Give an estimate and the reason.",
+        "late" => "${capital(party)} owes $what$due. Ask for it, or $agree.",
+        "overdue" => "You owe $party $what$due. Settle it, or $agree.",
+        "unresolved" => "The answer to a command${if (row.worth ?? 0) == 0 { "" } else { " over $worth" }} was lost${if row.since is .Some(since) { " on ${day(since)}" } else { "" }}. Did it happen?",
+        "unseen" => "Nobody has heard of ${ship(f.text(row.lot))} for long: the last word was on ${if row.since is .Some(since) { day(since) } else { "no day" }}. Is it still there?",
+        "no-purpose" => "$worth was booked without a job, in $entries. What was it for?",
+        "no-time" => "Nobody said when $entries happened. ${if row.count == 1 { "It counts" } else { "They count" }} nowhere until then.",
+        _ => "Nobody recorded ${thing(item)} for ${f.titled(row.purpose.or(f.shared))}. The goal is ${units(amount.abs())}.",
+    }
+}
+
+priv fn few(f: Facts, items: [gaiap.ledger.Sym]) -> str {
+    let names: Vec<str> = []
+    for item in items {
+        let name = f.text(item)
+        joins(mut names, if name == "credits" { "the credits" } else if is_shelved(f, item) { many(name, 2) } else { ship(name).to_owned() })
+    }
+    if names.len() > CALLED {
+        let others = names.len() - CALLED
+        names.truncate(CALLED)
+        names.push("$others more")
+    }
+    listed(names)
+}
+
+priv fn is_shelved(f: Facts, item: gaiap.ledger.Sym) -> bool {
+    for (spot, _) in f.shelves.entries() { if spot.item == item { return true } }
+    false
+}

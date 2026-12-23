@@ -13,7 +13,11 @@ struct Owned { lot: gaiap.ledger.Sym, item: gaiap.ledger.Sym }
 
 pub fn answer(journal: str, policy: str) -> gaiap.wire.J fails { gaiap.Refused } {
     let p = gaiap.policy.read(policy)?
-    let past = read(gaiap.ledger.journal(journal)?, p)?
+    told(gaiap.ledger.journal(journal)?, p)?
+}
+
+pub fn told(move journal: gaiap.ledger.Journal, p: gaiap.policy.Policy) -> gaiap.wire.J fails { gaiap.Refused } {
+    let past = read(journal, p)?
     document(past, p, turns(past, p, outlooks(past, p)?)?)?
 }
 

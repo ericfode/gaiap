@@ -1,0 +1,122 @@
+namespace gaiap.manage
+
+const INSIDE: [str; 2] = ["ship", "storage"]
+const DEEP: u64 = 8
+
+const NONE: gaiap.ledger.Sym = gaiap.ledger.NONE
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Spot { pub item: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym }
+
+struct Dock { homes: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>, ships: Set<gaiap.ledger.Sym>, loaded: Map<Spot, gaiap.ledger.Sym> }
+
+@derive(Copy)
+struct Stop { at: u64, here: gaiap.ledger.Sym }
+
+pub fn homes(p: gaiap.policy.Policy) -> Map<str, str> {
+    let all: Map<str, u64> = Map.new()
+    for at in 0..p.places.len() { all.insert(p.places[at].id.clone(), at) }
+    let out: Map<str, str> = Map.new()
+    for own in p.places {
+        if !gaiap.wire.among(INSIDE, own.kind) { continue }
+        let home = own.id.clone()
+        for _ in 0..DEEP {
+            let row = p.places[all.lookup(home) ?? 0]
+            if !gaiap.wire.among(INSIDE, row.kind) { break }
+            let .Some(parent) = row.parent else { break }
+            if !all.contains(parent) { break }
+            home = parent.clone()
+        }
+        out.insert(own.id.clone(), home)
+    }
+    out
+}
+
+pub fn moor(mut p: gaiap.policy.Policy, homes: Map<str, str>) {
+    for quote in mut p.quotes { quote.place = home(homes, quote.place) }
+    for own in mut p.uses { if own.place is .Some(place) { own.place = .Some(home(homes, place)) } }
+    for way in mut p.ways {
+        way.gives.place = home(homes, way.gives.place)
+        for need in mut way.needs { need.place = home(homes, need.place) }
+    }
+    let keep: Map<(str, str), i64> = Map.new()
+    for row in p.keep { counted(mut keep, (row.item.clone(), home(homes, row.place)), row.units) }
+    let rows: Vec<gaiap.policy.Goods> = []
+    for (key, units) in sorted(keep).entries() { rows.push(gaiap.policy.Goods { item: key.0.clone(), place: key.1.clone(), units }) }
+    p.keep = rows
+}
+
+pub fn berths(j: gaiap.ledger.Journal, homes: Map<str, str>) -> Map<gaiap.ledger.Sym, gaiap.ledger.Sym> {
+    let out: Map<gaiap.ledger.Sym, gaiap.ledger.Sym> = Map.new()
+    for (place, home) in homes.entries() { out.insert(j.names.find(place) ?? NONE, j.names.find(home) ?? NONE) }
+    out
+}
+
+pub fn docked(j: gaiap.ledger.Journal, homes: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>, trips: Option<gaiap.policy.Policy>) -> gaiap.ledger.Journal fails { gaiap.Refused } {
+    let out = gaiap.ledger.Journal.new(j.entity, j.source, j.epoch)
+    out.names = j.names.clone()
+    let dock = Dock { homes: homes.clone(), ships: Set.new(), loaded: Map.new() }
+    let stops: Vec<Stop> = []
+    for at in 0..j.entries.len() {
+        let here = j.entries[at].at.place
+        if trips is .Some(p) { if !j.visible(j.entries[at], p.period.to, p.period.known)? { continue } }
+        stops.push(Stop { at, here: if homes.contains(here) { NONE } else { here } })
+    }
+    if trips is .Some(p) {
+        for own in p.places { if own.kind == "ship" { let _ = dock.ships.insert(j.names.find(own.id) ?? NONE) } }
+        stops.sort_by_key({ stop => j.entries[stop.at].effective ?? 0 })
+    }
+    for back in 0..stops.len() {
+        let stop = stops[stops.len() - 1 - back]
+        for m in j.entries[stop.at].moves {
+            dock.load(j, m.from, stop.here)
+            dock.load(j, m.to, stop.here)
+        }
+    }
+    for stop in stops {
+        let entry = j.entries[stop.at]
+        for m in entry.moves { if code(j, m.from) != "in:found" { dock.load(j, m.to, stop.here) } }
+        let sale = trips.is_some() && entry.moves.any({ m => code(j, m.from) == "out:sold" || code(j, m.to) == "out:sold" })
+        let moves: Vec<gaiap.ledger.Move> = []
+        for m in entry.moves {
+            let path: Vec<u32> = []
+            for (cell, sold) in [(m.from, false), (m.from, sale), (m.to, sale), (m.to, false)] {
+                let own = j.cell_at(cell)
+                path.push(out.cell(own.unit, own.account, gaiap.ledger.Dims { place: dock.place(j, cell, stop.here, sold), ..own.at })?)
+            }
+            for step in 0..3 { if path[step] != path[step + 1] { moves.push(gaiap.ledger.Move { from: path[step], to: path[step + 1], ..m }) } }
+        }
+        if !moves.is_empty() { out.add(gaiap.ledger.Entry { moves, ..entry.clone() })? }
+    }
+    out
+}
+
+pub fn code(j: gaiap.ledger.Journal, cell: u32) -> str { gaiap.ledger.CHART[j.classes[cell.to_u64()]].code.clone() }
+
+pub fn good_of(j: gaiap.ledger.Journal, unit: gaiap.ledger.Sym) -> gaiap.ledger.Sym {
+    let text = j.text(unit)
+    if text.starts_with("item:") { j.names.find(gaiap.ledger.after(text)) ?? NONE } else { NONE }
+}
+
+priv fn home(homes: Map<str, str>, place: str) -> str { homes.lookup(place) ?? place.clone() }
+
+priv fn good(j: gaiap.ledger.Journal, cell: u32) -> Spot {
+    let own = j.cell_at(cell)
+    Spot { place: own.at.place, item: if j.text(own.unit).starts_with("item:") { good_of(j, own.unit) } else { own.at.item } }
+}
+
+priv fn Dock.load(mut own: Dock, j: gaiap.ledger.Journal, cell: u32, here: gaiap.ledger.Sym) {
+    if here.is_none() || own.ships.is_empty() || j.element(cell) != .Held { return }
+    let spot = good(j, cell)
+    if own.ships.contains(spot.place) { own.loaded.insert(spot, here) }
+}
+
+priv fn Dock.place(own: Dock, j: gaiap.ledger.Journal, cell: u32, here: gaiap.ledger.Sym, sale: bool) -> gaiap.ledger.Sym {
+    let spot = good(j, cell)
+    let passes = match j.element(cell) {
+        .Revenue | .Expense | .In | .Out => true,
+        _ => sale,
+    }
+    if passes && !here.is_none() && own.homes.contains(spot.place) { return here }
+    own.loaded.lookup(spot) ?? own.homes.lookup(spot.place) ?? spot.place
+}

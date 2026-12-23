@@ -1,0 +1,140 @@
+namespace gaiap.manage
+
+@derive(Copy, Eq, Hash)
+struct Said { id: gaiap.ledger.Sym, name: gaiap.ledger.Sym, what: gaiap.ledger.Sym }
+
+@derive(Copy)
+struct Met { time: u64, place: gaiap.ledger.Sym }
+
+@derive(Copy)
+struct Halt { place: gaiap.ledger.Sym, time: u64, sum: i64 = 0 }
+
+@derive(Copy, Eq, Hash)
+struct Aboard { trip: gaiap.ledger.Sym, job: gaiap.ledger.Sym }
+
+struct Notes {
+    homes: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>,
+    shared: gaiap.ledger.Sym,
+    stock: gaiap.ledger.Sym,
+    runs: gaiap.ledger.Sym,
+    crafts: gaiap.ledger.Sym,
+    met: Map<gaiap.ledger.Sym, Met> = Map.new(),
+    told: Map<Said, i64> = Map.new(),
+    flown: Map<gaiap.ledger.Sym, i64> = Map.new(),
+    gone: Set<gaiap.ledger.Sym> = Set.new(),
+    fed: Map<gaiap.ledger.Sym, gaiap.ledger.Sym> = Map.new(),
+}
+
+fn notes(s: gaiap.flow.Scope, homes: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>, shared: gaiap.ledger.Sym) -> Notes {
+    let own = Notes { homes: homes.clone(), shared, stock: s.find("stock"), runs: s.find("run"), crafts: s.find("job") }
+    for rank in 0..s.len() {
+        let id = s.id(rank)
+        let entry = s.entry(rank)
+        own.met.insert(id, Met { time: s.time(rank), place: entry.at.place })
+        for m in entry.moves {
+            for (cell, amount) in [(m.from, -m.amount), (m.to, m.amount)] {
+                if gaiap.wire.among(WORK, code(s.j, cell)) { counted(mut own.flown, entry.at.lot, amount) }
+                let side = s.side(cell)
+                if s.text(side.unit) == "cr" { counted(mut own.told, Said { id, name: side.named.name, what: side.named.what }, amount) }
+            }
+            if gaiap.flow.serves(s, m.from) && !gaiap.flow.serves(s, m.to) { let _ = own.gone.insert(id) }
+            let from = s.side(m.from).at.lot
+            let to = s.side(m.to).at.lot
+            if !from.is_none() && !to.is_none() && from != to { own.fed.insert(to, if (own.fed.lookup(to) ?? from) == from { from } else { NONE }) }
+        }
+    }
+    own
+}
+
+fn Notes.home(own: Notes, place: gaiap.ledger.Sym) -> gaiap.ledger.Sym { own.homes.lookup(place) ?? place }
+
+fn Notes.equipment(own: Notes, seen: gaiap.flow.Seen) -> bool { seen.entries.any({ id => own.gone.contains(id) }) }
+
+fn trips(table: gaiap.flow.Table, notes: Notes) -> Vec<Trip> {
+    let aboard: Map<Aboard, Vec<u64>> = Map.new()
+    for at in 0..table.lots.len() {
+        let lot = table.lots[at]
+        if lot.work.kind != notes.crafts { continue }
+        if notes.fed.lookup(lot.id) is .Some(trip) { aboard.push_entry(Aboard { trip, job: lot.work.job }, at) }
+    }
+    let out: Vec<Trip> = []
+    for at in 0..table.lots.len() {
+        let lot = table.lots[at]
+        if lot.work.kind == notes.runs { out.push(trip(table, at, aboard.lookup(Aboard { trip: lot.id, job: lot.work.job }) ?? [], notes)) }
+    }
+    out
+}
+
+priv fn trip(table: gaiap.flow.Table, at: u64, works: [u64], notes: Notes) -> Trip {
+    let lot = table.lots[at]
+    let begun = lot.work.begun
+    let flown = notes.flown.lookup(lot.id) ?? 0
+    let whole = (lot.work.ended ?? begun) - begun
+    let out = Trip {
+        id: lot.id,
+        job: lot.work.job.or(notes.shared),
+        ship: lot.work.ship,
+        ms: if flown > 0 { flown } else { whole.to_i64() },
+        ended: lot.work.ended.is_some(),
+        result: lot.result,
+    }
+    let made: Set<Spot> = Set.new()
+    for work in works { for row in table.lots[work].gave { let _ = made.insert(Spot { item: row.item, place: row.place }) } }
+    let parts: Vec<u64> = [at]
+    for work in works { parts.push(work) }
+    for part in parts {
+        let own = table.lots[part]
+        for row in own.costs { notes.steps(row, .Spent, -1, begun, mut out.steps) }
+        for row in own.received { notes.steps(row, .Received, 1, begun, mut out.steps) }
+        for row in own.lost { notes.steps(row, .Lost, -1, begun, mut out.steps) }
+        for row in own.took {
+            if notes.equipment(row.seen) { continue }
+            let from = row.took.from.or(notes.shared)
+            let stock = row.took.how == notes.stock
+            if stock && from != out.job && row.part.units > 0 {
+                let hand = Hand { from, to: out.job, item: row.took.item, place: notes.home(row.took.place) }
+                out.took.push(Taking { hand, lump: Lump { units: row.part.units, cost: row.part.cost }, after: notes.since(row.seen, begun) })
+            } else if row.part.cost != 0 && part == at && !(stock && made.contains(Spot { item: row.took.item, place: row.took.place })) {
+                let named = gaiap.flow.Named { name: notes.stock, what: row.took.item }
+                notes.steps(gaiap.flow.Item { named, place: row.took.place, amount: row.part.cost, seen: row.seen.clone() }, .Spent, -1, begun, mut out.steps)
+            }
+        }
+    }
+    for row in lot.gave {
+        let place = notes.home(row.place)
+        if row.received != 0 { out.steps.push(Step { place, what: row.item, how: .Received, amount: row.received, after: whole }) }
+        if row.went.passed.units > 0 { out.gave.push(Giving { spot: Spot { item: row.item, place }, lump: Lump { units: row.went.passed.units, cost: row.went.passed.cost } }) }
+    }
+    out
+}
+
+priv fn Notes.since(own: Notes, seen: gaiap.flow.Seen, begun: u64) -> u64 {
+    if seen.entries.is_empty() { return 0 }
+    let .Some(met) = own.met.lookup(seen.entries[0]) else { return 0 }
+    if met.time > begun { met.time - begun } else { 0 }
+}
+
+priv fn Notes.steps(own: Notes, row: gaiap.flow.Item, how: How, sign: i64, begun: u64, mut out: Vec<Step>) {
+    let halts: Map<gaiap.ledger.Sym, Halt> = Map.new()
+    for id in row.seen.entries {
+        let .Some(met) = own.met.lookup(id) else { continue }
+        let halt = halts.lookup(met.place) ?? Halt { place: met.place, time: met.time }
+        halts.insert(met.place, Halt { sum: halt.sum + (own.told.lookup(Said { id, name: row.named.name, what: row.named.what }) ?? 0), ..halt })
+    }
+    let what = row.named.what.or(row.named.name)
+    let first: Option<u64> = .None
+    let all: i64 = 0
+    for halt in halts.values_view() {
+        first = .Some(std.num.min(first ?? halt.time, halt.time))
+        all += halt.sum
+    }
+    let one = halts.len() == 1
+    if (one || all == row.amount) && !halts.is_empty() && !halts.contains(NONE) {
+        for halt in sorted(halts).values_view() {
+            out.push(Step { place: own.home(halt.place), what, how, amount: sign * (if one { row.amount } else { halt.sum }), after: if halt.time > begun { halt.time - begun } else { 0 } })
+        }
+        return
+    }
+    let time = first ?? begun
+    out.push(Step { place: own.home(row.place), what, how, amount: sign * row.amount, after: if time > begun { time - begun } else { 0 } })
+}

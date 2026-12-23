@@ -1,0 +1,88 @@
+namespace gaiap.manage
+
+pub struct Row { pub weight: i64, pub name: str = "", pub sums: Vec<(str, i64)> = [], pub body: gaiap.wire.J }
+
+pub fn list(move rows: Vec<Row>, most: u64) -> gaiap.wire.J { .Obj(largest_first(rows, most)) }
+
+pub fn largest_first(move rows: Vec<Row>, most: u64) -> Vec<(str, gaiap.wire.J)> { largest(rows, most, { a, b => b.weight.cmp(a.weight).then(a.name.cmp(b.name)) }) }
+
+pub fn joined(move first: gaiap.wire.Row, move rows: Vec<(str, gaiap.wire.J)>) -> gaiap.wire.J {
+    first.fields.append_move(rows)
+    first.done()
+}
+
+pub fn largest(move rows: Vec<Row>, most: u64, order: (Row, Row) -> std.Ordering) -> Vec<(str, gaiap.wire.J)> {
+    rows.sort_by({ a, b => b.weight.abs().cmp(a.weight.abs()).then(a.name.cmp(b.name)) })
+    let shown: Vec<Row> = []
+    let sums: Vec<(str, i64)> = []
+    let left: i64 = 0
+    for row in move rows {
+        if shown.len() < most {
+            shown.push(row)
+            continue
+        }
+        left += 1
+        if left == 1 { sums = [(sum.0.clone(), 0) for sum in row.sums] }
+        for at in 0..sums.len() { sums[at].1 += row.sums[at].1 }
+    }
+    shown.sort_by(order)
+    let rest = gaiap.wire.Row {}
+    rest.sum("count", left)
+    for (name, amount) in sums { rest.sum(name, amount) }
+    let bodies: Vec<gaiap.wire.J> = []
+    for row in move shown { bodies.push(row.body) }
+    [("rows", .Arr(bodies)), ("rest", if left == 0 { .Null } else { rest.done() })]
+}
+
+pub fn named(text: str) -> gaiap.wire.J { if text.is_empty() { .Null } else { gaiap.wire.s(text) } }
+
+pub fn sources(names: [str]) -> gaiap.wire.J { .Arr([gaiap.wire.s(name) for name in names]) }
+
+pub fn parts(total: i64, weights: [i64]) -> Vec<i64> fails { gaiap.Refused } {
+    if total == 0 { return Vec.filled(weights.len(), 0i64) }
+    let .Some(shares) = gaiap.tally.split(total.abs(), weights) else { fail gaiap.refuse("Nothing to share an amount over") }
+    if total < 0 { [-share for share in shares] } else { shares }
+}
+
+pub fn part(total: i64, whole: i64, units: i64) -> i64 fails { gaiap.Refused } {
+    if whole == 0 { return 0 }
+    let own = std.num.min(units, whole)
+    parts(total, [own, whole - own])?[0]
+}
+
+pub fn per(amount: i64, whole: i64, each: i64) -> Option<i64> {
+    if whole <= 0 { return .None }
+    .Some(scaled(amount, each, whole))
+}
+
+pub fn hourly(amount: i64, ms: i64) -> Option<i64> { per(amount, ms, HOUR) }
+
+pub fn scaled(amount: i64, up: i64, down: i64) -> i64 {
+    let twice = gaiap.value.wide(amount.abs().to_u64()).grown(up.abs().to_u64()).grown(2).heaped(gaiap.value.wide(down.to_u64()))
+    let size = twice.down(down.to_u64()).down(2).amount() ?? std.i64.MAX
+    if (amount < 0) != (up < 0) { -size } else { size }
+}
+
+pub fn floored(amount: i64, up: i64, down: i64) -> i64 { gaiap.value.wide(amount.to_u64()).grown(up.to_u64()).down(down.to_u64()).amount() ?? std.i64.MAX }
+
+pub fn counted<K: std.Eq + std.Hash>(mut own: Map<K, i64>, move key: K, amount: i64) {
+    let at = own.ensure(key, 0)
+    let sums = own.values_view_mut()
+    sums[at] += amount
+}
+
+pub fn sorted<K: std.Eq + std.Hash + std.Ord, V>(move own: Map<K, V>) -> Map<K, V> {
+    let rows = own.into_entries()
+    rows.sort_by({ a, b => a.0.cmp(b.0) })
+    let out: Map<K, V> = Map.with_capacity(rows.len())
+    for (key, value) in move rows { out.insert(key, value) }
+    out
+}
+
+pub fn total<K>(rows: Map<K, i64>) -> i64 {
+    let all: i64 = 0
+    for amount in rows.values_view() { all += amount }
+    all
+}
+
+pub fn joins(mut names: Vec<str>, name: str) { if !names.contains(name) { names.push(name.clone()) } }
