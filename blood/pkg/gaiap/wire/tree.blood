@@ -1,0 +1,150 @@
+namespace gaiap.wire
+
+pub enum J {
+    Null,
+    Bool(bool),
+    Num(i64),
+    Str(str),
+    Arr(Vec<J>),
+    Obj(Vec<(str, J)>),
+}
+
+pub fn parse(text: str) -> J fails { gaiap.Refused } {
+    let sheet = Sheet.new()
+    sheet.read(text)?
+    sheet.top(text).tree()
+}
+
+pub fn obj(move fields: Vec<(str, J)>) -> J { .Obj(fields) }
+
+pub fn s(text: str) -> J { .Str(text.clone()) }
+
+pub fn n(value: i64) -> J { .Num(value) }
+
+pub fn J.get(own: J, name: str) -> Option<view J> {
+    let .Obj(fields) = own else { return .None }
+    for i in 0..fields.len() {
+        if fields[i].0 == name { return .Some(fields[i].1) }
+    }
+    .None
+}
+
+pub fn J.at(own: J, name: str) -> view J fails { gaiap.Refused } {
+    let .Some(found) = own.get(name) else { fail gaiap.refuse("Missing field $name") }
+    found
+}
+
+pub fn J.only(own: J, keys: [str]) fails { gaiap.Refused } {
+    let .Obj(fields) = own else { fail gaiap.refuse("Expected an object") }
+    for field in fields {
+        if !among(keys, field.0) { fail gaiap.refuse("Unexpected field ${field.0}") }
+    }
+}
+
+pub fn J.is_null(own: J) -> bool { own is .Null }
+
+pub fn J.text(own: J) -> view str fails { gaiap.Refused } {
+    let .Str(value) = own else { fail gaiap.refuse("Expected a string") }
+    value
+}
+
+pub fn J.nat(own: J) -> u64 fails { gaiap.Refused } {
+    let value = own.int()?
+    if value < 0 { fail gaiap.refuse("Expected an integer from 0 through 9223372036854775807") }
+    value.to_u64()
+}
+
+pub fn J.int(own: J) -> i64 fails { gaiap.Refused } {
+    let .Num(value) = own else { fail gaiap.refuse("Expected an integer") }
+    value
+}
+
+pub fn J.flag(own: J) -> bool fails { gaiap.Refused } {
+    let .Bool(value) = own else { fail gaiap.refuse("Expected a boolean") }
+    value
+}
+
+pub fn J.list(own: J) -> [J] fails { gaiap.Refused } {
+    let .Arr(values) = own else { fail gaiap.refuse("Expected an array") }
+    values
+}
+
+pub fn J.render(own: J) -> str {
+    let out = std.bytes.Bytes.new()
+    own.write(mut out)
+    out.to_str() ?? ""
+}
+
+pub fn J.write(own: J, mut out: std.bytes.Bytes) {
+    match own {
+        .Null => out.push_str("null"),
+        .Bool(value) => out.push_str(if value { "true" } else { "false" }),
+        .Num(value) => out.push_i64(value),
+        .Str(text) => quote(mut out, text),
+        .Arr(items) => {
+            out.push_byte('[')
+            for i in 0..items.len() {
+                if i != 0 { out.push_byte(',') }
+                items[i].write(mut out)
+            }
+            out.push_byte(']')
+        }
+        .Obj(fields) => {
+            out.push_byte('{')
+            for i in 0..fields.len() {
+                if i != 0 { out.push_byte(',') }
+                quote(mut out, fields[i].0)
+                out.push_byte(':')
+                fields[i].1.write(mut out)
+            }
+            out.push_byte('}')
+        }
+    }
+}
+
+pub fn quote(mut out: std.bytes.Bytes, text: str) {
+    let bytes: [u8] = text
+    let clean: u64 = 0
+    out.push_byte('"')
+    for at in 0..bytes.len() {
+        let c = bytes[at]
+        if c >= ' ' && c != '"' && c != '\\' { continue }
+        out.push_bytes(bytes[clean..at])
+        clean = at + 1
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => out.push_str("\\u00${gaiap.hex_digit((c / 16).to_u32())}${gaiap.hex_digit((c % 16).to_u32())}"),
+        }
+    }
+    out.push_bytes(bytes[clean..])
+    out.push_byte('"')
+}
+
+pub fn J.same(own: J, other: J) -> bool {
+    match (own, other) {
+        (.Null, .Null) => true,
+        (.Bool(a), .Bool(b)) => a == b,
+        (.Num(a), .Num(b)) => a == b,
+        (.Str(a), .Str(b)) => a == b,
+        (.Arr(a), .Arr(b)) => {
+            if a.len() != b.len() { return false }
+            for i in 0..a.len() {
+                if !a[i].same(b[i]) { return false }
+            }
+            true
+        }
+        (.Obj(a), .Obj(b)) => {
+            if a.len() != b.len() { return false }
+            for field in a {
+                let .Some(found) = other.get(field.0) else { return false }
+                if !field.1.same(found) { return false }
+            }
+            true
+        }
+        _ => false,
+    }
+}

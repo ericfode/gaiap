@@ -1,0 +1,9 @@
+Package {
+    name: "gaiap_main"
+    version: "0.1.0"
+    entry: "gaiap_main.main"
+    caps: [.Fs, .Env, .Stdio]
+    deps: [
+        Dep { name: "gaiap", caps: [] },
+    ]
+}

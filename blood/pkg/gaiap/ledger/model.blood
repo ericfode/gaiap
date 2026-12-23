@@ -1,0 +1,212 @@
+namespace gaiap.ledger
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Sym { pub at: u32 }
+
+pub const NONE: Sym = Sym { at: 0 }
+
+pub struct Names { priv texts: Vec<str>, priv found: Map<str, u32> }
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Basis { Observed, Agreed, Allocated, Estimated, Asserted, Unexplained }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Dims {
+    pub place: Sym,
+    pub item: Sym,
+    pub lot: Sym,
+    pub purpose: Sym,
+    pub actor: Sym,
+    pub party: Sym,
+}
+
+pub const NOWHERE: Dims = Dims { place: NONE, item: NONE, lot: NONE, purpose: NONE, actor: NONE, party: NONE }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Cell { pub unit: Sym, pub account: Sym, pub at: Dims }
+
+@derive(Copy, Eq)
+pub struct Move { pub amount: i64, pub from: u32, pub to: u32, pub basis: Basis, pub clears: Sym }
+
+pub struct Entry {
+    pub id: Sym,
+    pub kind: Sym,
+    pub effective: Option<u64>,
+    pub observed: Option<u64>,
+    pub admitted: Option<u64>,
+    pub revision: u64,
+    pub corrects: Sym,
+    pub evidence: Vec<Sym>,
+    pub at: Dims,
+    pub moves: Vec<Move>,
+}
+
+pub struct Journal {
+    pub entity: str,
+    pub source: str,
+    pub epoch: str,
+    pub names: Names,
+    pub cells: Vec<Cell>,
+    pub classes: Vec<u64>,
+    pub entries: Vec<Entry>,
+    pub repeats: u64,
+    priv seen: Map<Cell, u32>,
+    priv numbers: Map<Sym, u64>,
+    priv kinds: Map<Sym, u64>,
+}
+
+pub fn Sym.is_none(own: Sym) -> bool { own.at == 0 }
+
+pub fn Sym.or(own: Sym, other: Sym) -> Sym { if own.at == 0 { other } else { own } }
+
+pub fn Names.new() -> Names {
+    let found: Map<str, u32> = Map.new()
+    found.insert("", 0)
+    Names { texts: [""], found }
+}
+
+pub fn Names.intern(mut own: Names, text: view str) -> Sym {
+    if own.find(text) is .Some(sym) { return sym }
+    let at = own.texts.len().to_u32()
+    own.texts.push(text.to_owned())
+    own.found.insert(text.to_owned(), at)
+    Sym { at }
+}
+
+pub fn Names.find(own: Names, text: str) -> Option<Sym> {
+    let .Some(at) = own.found.lookup_str(text) else { return .None }
+    .Some(Sym { at })
+}
+
+pub fn Names.text(own: Names, sym: Sym) -> view str { own.texts[sym.at.to_u64()] }
+
+pub fn Basis.name(own: Basis) -> str {
+    match own {
+        .Observed => "observed",
+        .Agreed => "agreed",
+        .Allocated => "allocated",
+        .Estimated => "estimated",
+        .Asserted => "asserted",
+        .Unexplained => "unexplained",
+    }
+}
+
+pub fn Basis.named(text: str) -> Basis fails { gaiap.Refused } {
+    match text {
+        "observed" => .Observed,
+        "agreed" => .Agreed,
+        "allocated" => .Allocated,
+        "estimated" => .Estimated,
+        "asserted" => .Asserted,
+        "unexplained" => .Unexplained,
+        _ => fail gaiap.refuse("Unknown basis $text"),
+    }
+}
+
+pub fn Dims.or(own: Dims, other: Dims) -> Dims {
+    Dims {
+        place: own.place.or(other.place),
+        item: own.item.or(other.item),
+        lot: own.lot.or(other.lot),
+        purpose: own.purpose.or(other.purpose),
+        actor: own.actor.or(other.actor),
+        party: own.party.or(other.party),
+    }
+}
+
+pub fn Dims.only(own: Dims, takes: str) -> Dims {
+    let kept = NOWHERE
+    for i in 0..takes.len() {
+        match takes.byte(i) {
+            'p' => kept.place = own.place,
+            'i' => kept.item = own.item,
+            'l' => kept.lot = own.lot,
+            'q' => kept.purpose = own.purpose,
+            'a' => kept.actor = own.actor,
+            'w' => kept.party = own.party,
+            _ => {}
+        }
+    }
+    kept
+}
+
+pub fn valid(text: str) -> bool { !text.is_empty() && text.len() <= 192 && gaiap.is_spelled(text, ":_./-") }
+
+pub fn Journal.new(entity: view str, source: view str, epoch: view str) -> Journal {
+    Journal {
+        entity: entity.to_owned(),
+        source: source.to_owned(),
+        epoch: epoch.to_owned(),
+        names: Names.new(),
+        cells: [],
+        classes: [],
+        entries: [],
+        repeats: 0,
+        seen: Map.new(),
+        numbers: Map.new(),
+        kinds: Map.new(),
+    }
+}
+
+pub fn Journal.cell(mut own: Journal, unit: Sym, account: Sym, at: Dims) -> u32 fails { gaiap.Refused } {
+    let place = own.kind(account)?
+    gaiap.require(fits(CHART[place].element, own.names.text(unit)), "Account cannot hold this unit")?
+    let key = Cell { unit, account, at: at.only(CHART[place].takes) }
+    if own.seen.lookup(key) is .Some(found) { return found }
+    let made = own.cells.len().to_u32()
+    own.cells.push(key)
+    own.classes.push(place)
+    own.seen.insert(key, made)
+    made
+}
+
+priv fn Journal.kind(mut own: Journal, account: Sym) -> u64 fails { gaiap.Refused } {
+    if own.kinds.lookup(account) is .Some(place) { return place }
+    let place = class(own.names.text(account))?
+    own.kinds.insert(account, place)
+    place
+}
+
+pub fn Journal.class(own: Journal, cell: u32) -> Class { CHART[own.classes[cell.to_u64()]].clone() }
+
+pub fn Journal.element(own: Journal, cell: u32) -> Element { CHART[own.classes[cell.to_u64()]].element }
+
+pub fn Journal.cell_at(own: Journal, cell: u32) -> Cell { own.cells[cell.to_u64()] }
+
+pub fn Journal.text(own: Journal, sym: Sym) -> view str { own.names.text(sym) }
+
+pub fn Journal.number(own: Journal, id: Sym) -> Option<u64> { own.numbers.lookup(id) }
+
+pub fn Journal.find(own: Journal, id: Sym) -> Option<view Entry> {
+    let .Some(at) = own.number(id) else { return .None }
+    .Some(own.entries[at])
+}
+
+pub fn Journal.has(own: Journal, id: Sym) -> bool { own.numbers.contains(id) }
+
+pub fn Journal.add(mut own: Journal, move entry: Entry) fails { gaiap.Refused } {
+    gaiap.require(!entry.moves.is_empty(), "An entry needs a move")?
+    for m in entry.moves {
+        gaiap.require(m.amount > 0, "A move needs a positive amount")?
+        gaiap.require(m.from != m.to, "A move needs two different cells")?
+        gaiap.require(own.cell_at(m.from).unit == own.cell_at(m.to).unit, "A move keeps its unit")?
+    }
+    gaiap.require(!own.has(entry.id), "Repeated entry identity")?
+    own.numbers.insert(entry.id, own.entries.len())
+    own.entries.push(entry)
+}
+
+pub fn Journal.visible(own: Journal, entry: Entry, until: u64, known: u64) -> bool fails { gaiap.Refused } {
+    let .Some(effective) = entry.effective else { fail gaiap.refuse("${own.text(entry.id)}: unknown economic time") }
+    let .Some(admitted) = entry.admitted else { fail gaiap.refuse("${own.text(entry.id)}: unknown admission time") }
+    effective <= until && admitted <= known
+}
+
+pub fn Journal.balances(own: Journal, until: u64, known: u64) -> Vec<i64> fails { gaiap.Refused } {
+    let out = [0i64 for _ in 0..own.cells.len()]
+    for entry in own.entries {
+        if !own.visible(entry, until, known)? { continue }
+        for m in entry.moves { gaiap.tally.apply(mut out, m.amount, m.from, m.to)? }
+    }
+    out
+}

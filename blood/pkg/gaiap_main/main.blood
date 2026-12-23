@@ -1,0 +1,49 @@
+namespace gaiap_main
+
+const USAGE: str = """
+    Use one of
+      import   Events, from the rows of ecdysis
+      book     The journal, from events and a policy
+      journal  The journal again, checked and in one form
+      report   One page for the one who decides
+      wheel    Does what is left over make the next turn larger?
+      value    What goods bring, and what they take to get
+      close    The statement: position, performance, cash
+      flows    Where everything came from, and where it went
+      verify   Our numbers beside the public counters
+      seal     A number to publish, and proof of any part later
+      tally    The proven arithmetic, for tests
+    """
+
+priv fn file(path: str) -> str needs { std.sys.Fs } fails { gaiap.Refused } {
+    std.sys.Fs.read_text(path) catch { _ => fail gaiap.refuse("Cannot read $path") }
+}
+
+priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { gaiap.Refused } {
+    match (args.get_cloned(0) ?? "", args.len()) {
+        ("journal", 2) => gaiap.ledger.written(gaiap.ledger.journal(file(args[1])?)?),
+        ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
+        _ => fail gaiap.refuse(USAGE),
+    }
+}
+
+priv fn lines(value: gaiap.wire.J) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    value.write(mut out)
+    out.push_byte('\n')
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let answered = try answer(std.os.args())
+    match answered {
+        .Ok(text) => {
+            std.sys.Stdio.write_out(text)?
+            0
+        }
+        .Err(refused) => {
+            std.sys.Stdio.eprintln("GAIAP: ${refused.why}")
+            1
+        }
+    }
+}

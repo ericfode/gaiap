@@ -1,0 +1,195 @@
+namespace gaiap.ledger
+
+const FIELDS: [str; 14] = [
+    "format", "entity", "source", "epoch", "id", "kind", "effectiveMs", "observedMs", "admittedMs", "revision", "corrects", "evidence", "at", "moves",
+]
+const MOVE: [str; 6] = ["unit", "amount", "from", "to", "basis", "clears"]
+const END: [str; 7] = ["account", "place", "item", "lot", "purpose", "actor", "party"]
+const DIMS: [str; 6] = ["place", "item", "lot", "purpose", "actor", "party"]
+
+pub struct Root { pub entry: u64, pub at: u64, pub outward: bool }
+
+pub fn journal(text: str) -> Journal fails { gaiap.Refused } {
+    let lines = std.text.lines_views(text)
+    let sheet = gaiap.wire.Sheet.new()
+    if lines.is_empty() { fail gaiap.refuse("Empty journal") }
+    let own = began(mut sheet, lines[0]) catch { gaiap.Refused { why } => fail gaiap.refuse("Line 1: $why") }
+    let first: Vec<u64> = []
+    for at in 0..lines.len() {
+        admit(mut own, mut first, mut sheet, lines, at) catch { gaiap.Refused { why } => fail gaiap.refuse("Line ${at + 1}: $why") }
+    }
+    links(own)?
+    own
+}
+
+pub fn natural(row: gaiap.wire.J) -> u64 fails { gaiap.Refused } { decimal(row.text()?)? }
+
+pub fn decimal(text: str) -> u64 fails { gaiap.Refused } {
+    let amount = std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow => fail gaiap.refuse("Expected a decimal string") }
+    gaiap.require(amount <= std.i64.MAX.to_u64() && "$amount" == text, "Noncanonical decimal string")?
+    amount
+}
+
+pub fn public(text: str) -> view str fails { gaiap.Refused } {
+    gaiap.require(valid(text), "Invalid public identifier")?
+    text
+}
+
+pub fn before(a: Option<u64>, b: Option<u64>) -> bool {
+    let .Some(x) = a else { return true }
+    let .Some(y) = b else { return true }
+    x <= y
+}
+
+pub fn entry(mut own: Journal, id: Sym, row: gaiap.wire.J) -> Entry fails { gaiap.Refused } {
+    let text = row.render()
+    let sheet = gaiap.wire.Sheet.new()
+    sheet.read(text)?
+    filled(mut own, id, sheet.top(text))?
+}
+
+priv fn began(mut sheet: gaiap.wire.Sheet, line: view str) -> Journal fails { gaiap.Refused } {
+    sheet.read(line)?
+    let row = sheet.top(line)
+    Journal.new(word(row, "entity")?, word(row, "source")?, word(row, "epoch")?)
+}
+
+priv fn admit(mut own: Journal, mut first: Vec<u64>, mut sheet: gaiap.wire.Sheet, lines: [view str], at: u64) fails { gaiap.Refused } {
+    sheet.read(lines[at])?
+    let row = sheet.top(lines[at])
+    let same = word(row, "entity")? == own.entity && word(row, "source")? == own.source && word(row, "epoch")? == own.epoch
+    gaiap.require(same, "Mixed journal scope")?
+    let id = known(mut own, row.at("id")?)?
+    if own.number(id) is .Some(old) {
+        gaiap.require(gaiap.wire.parse(lines[first[old]])?.same(row.tree()), "Conflicting entry identity")?
+        own.repeats += 1
+        return
+    }
+    let entry = filled(mut own, id, row)?
+    own.add(move entry)?
+    first.push(at)
+}
+
+priv fn word(row: gaiap.wire.View, name: str) -> view str from { row } fails { gaiap.Refused } {
+    let text = row.at(name)?.text()?
+    public(text)?
+    text
+}
+
+priv fn known(mut own: Journal, row: gaiap.wire.View) -> Sym fails { gaiap.Refused } {
+    let text = row.text()?
+    if own.names.find(text) is .Some(sym) && !sym.is_none() { return sym }
+    public(text)?
+    own.names.intern(text)
+}
+
+priv fn maybe(mut own: Journal, row: gaiap.wire.View, name: str, absent: Sym) -> Sym fails { gaiap.Refused } {
+    let .Some(found) = row.get(name) else { return absent }
+    if found.is_null() { NONE } else { known(mut own, found)? }
+}
+
+priv fn time(row: gaiap.wire.View, name: str) -> Option<u64> fails { gaiap.Refused } {
+    let found = row.at(name)?
+    if found.is_null() { .None } else { .Some(decimal(found.text()?)?) }
+}
+
+priv fn dims(mut own: Journal, row: gaiap.wire.View, base: Dims) -> Dims fails { gaiap.Refused } {
+    Dims {
+        place: maybe(mut own, row, "place", base.place)?,
+        item: maybe(mut own, row, "item", base.item)?,
+        lot: maybe(mut own, row, "lot", base.lot)?,
+        purpose: maybe(mut own, row, "purpose", base.purpose)?,
+        actor: maybe(mut own, row, "actor", base.actor)?,
+        party: maybe(mut own, row, "party", base.party)?,
+    }
+}
+
+priv fn end(mut own: Journal, unit: Sym, row: gaiap.wire.View, base: Dims) -> u32 fails { gaiap.Refused } {
+    row.only(END)?
+    let account = known(mut own, row.at("account")?)?
+    let at = dims(mut own, row, base)?
+    own.cell(unit, account, at)?
+}
+
+priv fn filled(mut own: Journal, id: Sym, row: gaiap.wire.View) -> Entry fails { gaiap.Refused } {
+    gaiap.require(row.at("format")?.text()? == "gaiap-ledger/2", "Unknown ledger version")?
+    row.only(FIELDS)?
+    let (effective, observed, admitted) = (time(row, "effectiveMs")?, time(row, "observedMs")?, time(row, "admittedMs")?)
+    gaiap.require(before(effective, observed) && before(observed, admitted) && before(effective, admitted), "Impossible clocks")?
+    let revision = row.at("revision")?.nat()?
+    let corrects = maybe(mut own, row, "corrects", NONE)?
+    gaiap.require((revision == 1) == corrects.is_none(), "Invalid revision link")?
+    let evidence: Vec<Sym> = []
+    for item in row.at("evidence")?.items()? {
+        let sym = known(mut own, item)?
+        gaiap.require(!evidence.contains(sym), "Repeated evidence reference")?
+        evidence.push(sym)
+    }
+    let kind = known(mut own, row.at("kind")?)?
+    let base = NOWHERE
+    if row.get("at") is .Some(at) {
+        at.only(DIMS)?
+        base = dims(mut own, at, NOWHERE)?
+    }
+    let rows = row.at("moves")?.items()?
+    let moves: Vec<Move> = Vec.with_capacity(rows.len())
+    for item in rows {
+        item.only(MOVE)?
+        let unit = known(mut own, item.at("unit")?)?
+        let from = end(mut own, unit, item.at("from")?, base)?
+        let to = end(mut own, unit, item.at("to")?, base)?
+        let amount = decimal(item.at("amount")?.text()?)?.to_i64()
+        let basis = Basis.named(item.at("basis")?.text()?)?
+        moves.push(Move { amount, from, to, basis, clears: maybe(mut own, item, "clears", NONE)? })
+    }
+    Entry { id, kind, effective, observed, admitted, revision, corrects, evidence, at: base, moves }
+}
+
+pub fn links(own: Journal) fails { gaiap.Refused } {
+    let revised: Set<Sym> = Set.new()
+    let cleared: Map<Sym, i64> = Map.new()
+    for entry in own.entries {
+        linked(own, entry, mut revised, mut cleared) catch { gaiap.Refused { why } => fail gaiap.refuse("${own.text(entry.id)}: $why") }
+    }
+}
+
+priv fn linked(own: Journal, entry: Entry, mut revised: Set<Sym>, mut cleared: Map<Sym, i64>) fails { gaiap.Refused } {
+    if !entry.corrects.is_none() {
+        let .Some(prior) = own.find(entry.corrects) else { fail gaiap.refuse("Missing corrected entry") }
+        let follows = prior.revision + 1 == entry.revision && prior.effective == entry.effective && before(prior.admitted, entry.admitted)
+        gaiap.require(follows, "Correction order or period mismatch")?
+        gaiap.require(revised.insert(entry.corrects), "Forked correction")?
+    }
+    for m in entry.moves {
+        if m.clears.is_none() { continue }
+        let root = root(own, m.clears)?
+        let old = own.entries[root.entry]
+        let first = old.moves[root.at]
+        let (opened, back) = if root.outward { (first.to, m.from) } else { (first.from, m.to) }
+        let same = own.classes[opened.to_u64()] == own.classes[back.to_u64()] && own.cell_at(opened).unit == own.cell_at(back).unit
+        gaiap.require(same, "A clearing move goes back to what its root opened")?
+        gaiap.require(before(old.effective, entry.effective) && before(old.admitted, entry.admitted) && old.id != entry.id, "Clearing precedes the original")?
+        let used = gaiap.tally.sum(cleared.lookup(m.clears) ?? 0, m.amount)?
+        gaiap.require(used <= first.amount, "Cleared more than was open")?
+        cleared.insert(m.clears, used)
+    }
+}
+
+pub fn root(own: Journal, key: Sym) -> Root fails { gaiap.Refused } {
+    let text = own.text(key)
+    let split = text.len()
+    while split > 0 && text.byte(split - 1) != ':' { split -= 1 }
+    if split == 0 { fail gaiap.refuse("Malformed clearing reference") }
+    let id: view str = text[..split - 1]
+    let .Some(sym) = own.names.find(id) else { fail gaiap.refuse("Missing entry $id") }
+    let .Some(entry) = own.number(sym) else { fail gaiap.refuse("Missing entry $id") }
+    let at = std.num.parse_u64(text[split..]) catch { std.Malformed { .. } | std.Overflow => fail gaiap.refuse("Malformed clearing reference") }
+    let moves = own.entries[entry].moves
+    gaiap.require(at < moves.len(), "Missing clearing move")?
+    gaiap.require(moves[at].clears == NONE, "A clearing move cannot be a root")?
+    let (inward, outward) = (unexplained(own, moves[at].from), unexplained(own, moves[at].to))
+    gaiap.require(inward != outward, "A clearing root touches an unexplained account once")?
+    Root { entry, at, outward }
+}
+
+pub fn unexplained(own: Journal, cell: u32) -> bool { gaiap.wire.among(UNEXPLAINED, CHART[own.classes[cell.to_u64()]].code) }
