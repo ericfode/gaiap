@@ -561,6 +561,14 @@ SMALL = {
     "a trip that cost nothing brings nothing, and nothing is left in it": [TRIP, ("yield", {"final": True}, {"lot": "trip-1"}), ("count", {"goods": ore(0, lot="trip-1")})],
     "a gap told in the moment of the count is no second one": [
         *[(*event, {"t": 20_000}) for event in (("count", {"goods": ore(7)}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(3)}, FOUNDRY))]],
+    "goods for a gift, for pay and for members are given, the others are used": [
+        *[("use", {"goods": ore(), "into": [line(word)]}, FOUNDRY) for word in ("aid", "labor", "distributed", "supplies")]],
+    "a part of a unit without a cost is a whole unit without one": [
+        *[("gain", {"how": "contributed", "goods": [good("crystal", units, amount)]}, FOUNDRY) for units, amount in ((3, None), (7, 7_00))],
+        begin("job-1", "job", goods=[good("crystal", 10)]), ("yield", {"used": [good("crystal", 10)], "goods": [good("lamp", 5)], "final": True}, {**FOUNDRY, "lot": "job-1"})],
+    "nothing was paid too much when a late bill explains it, so nothing is given up": [
+        bill("rent"), ("pay", {"from": [cash(10_00)], "to": [line("payable", lot="rent")]}, {"party": "yard"}), ("gap", {"how": "given-up", "cash": [{"lot": "rent", "amount": None}]}),
+        (*bill("rent"), {"t": 15_000, "known": 90_000})],
     "goods beside a lot that holds the same say where they lie": [
         JOB, *[("use", {"goods": ore(1, **where), "into": FEE}, {"lot": "job-1"}) for where in (FOUNDRY, {"lot": "job-1"})]],
     "a small part of a cost keeps the name of the part that has one": [
