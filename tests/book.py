@@ -561,6 +561,14 @@ SMALL = {
     "a trip that cost nothing brings nothing, and nothing is left in it": [TRIP, ("yield", {"final": True}, {"lot": "trip-1"}), ("count", {"goods": ore(0, lot="trip-1")})],
     "a gap told in the moment of the count is no second one": [
         *[(*event, {"t": 20_000}) for event in (("count", {"goods": ore(7)}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(3)}, FOUNDRY))]],
+    "a new plan takes the place of the old one, and what was made is no longer to be made": [
+        begin("job-1", "job", goods=ore(4), makes=[good("plate", 10)]), ("amend", {"makes": [good("plate", 5), good("slag", 1)]}, {"lot": "job-1"}),
+        ("yield", {"used": ore(2), "goods": [good("plate", 2)], "left": "3"}, {**FOUNDRY, "lot": "job-1"})],
+    "a ship taken apart gives its own cost and that of its scanner": [
+        ("buy", {"goods": [good("scanner", 1)], "by": [cash(5_00)]}, FOUNDRY), ("move", {"goods": [good("scanner", 1)], "to": {"lot": "hauler-1"}}, FOUNDRY),
+        ("yield", {"goods": [good("plate", 5)], "to": FOUNDRY, "final": True}, {"lot": "hauler-1"})],
+    "a ship that was given up is a new one when it turns up": [
+        *[("gap", {"how": how, "plant": [asset("hauler-1", **more)]}, FOUNDRY) for how, more in (("missing", {}), ("given-up", {}), ("found", {"item": "hauler"}))]],
     "goods for a gift, for pay and for members are given, the others are used": [
         *[("use", {"goods": ore(), "into": [line(word)]}, FOUNDRY) for word in ("aid", "labor", "distributed", "supplies")]],
     "a part of a unit without a cost is a whole unit without one": [
