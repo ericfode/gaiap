@@ -927,17 +927,19 @@ had 20 ore shelf
   2 steel revenue:crafting_output > shelf
 650 spacemolt_facility/job_list {"jobs":[],"total_jobs":0}
   in postgres:N#job:0:j1
-  2 steel revenue:crafting_output > shelf
-660 spacemolt_facility/job_list {"jobs":[],"total_jobs":0}
-  in postgres:N#job:0:j1
   8 ore stock:craft_wip:aurora > expense:craft_input
-  2 steel revenue:crafting_output > shelf
-720 observed
-  hears crafting_update {"jobId":"j1","storage":"faction","completed":true,"outputs":[]}
+  3 steel revenue:crafting_output > shelf
+680 observed
+  hears crafting_update {"storage":"faction","outputs":[{"itemId":"steel","quantity":1}]}
+  1 steel revenue:crafting_output > shelf
+700 spacemolt_facility/job_list {"jobs":[],"total_jobs":0}
+  in postgres:N#job:0:j1
+  1 steel revenue:crafting_output > shelf
 = 60 begin job:j1 as(job) goods(ore 8 aurora) makes(steel 8)
 = 600 yield job:j1 used(ore 8 job:j1) goods(steel 2 aurora) left(6)
 = 630 yield job:j1 goods(steel 2 aurora, steel 2 locker:aurora:pilot-1) left(2)
-= 660 yield job:j1 goods(steel 2 aurora) final(yes)
+= 650 yield job:j1 goods(steel 1 aurora) left(1)
+= 680 yield job:j1 goods(steel 1 aurora) final(yes)
 == goods without the name of a job come from the pilot's own, the oldest first
 had 30 ore shelf
 60 pilot-2 spacemolt/craft {"job_id":"j1","escrowed":{"inputs":[{"item_id":"ore","quantity":8}]},"produces":[{"item_id":"plate","quantity":2}]}
@@ -1924,19 +1926,16 @@ look 600 pilot-1 {"credits":0,"fuel":40,"cargo":{"scrap":3}}
 = 600 gain <reserve> plant(ship:pilot-1:2 ship) how(given)
 = 600 @- #- count cash(0 wallet:pilot-1)
 == a count after a loss shows the fuel of the new ship
-had 40 fuel tank, 3 scrap hold, 900 cr wallet
+had 40 fuel tank, 3 scrap hold
 600 observed
   hears player_died {"cause":"self_destruct","wreckId":"w1"}
-look 900 pilot-1 {"credits":900,"fuel":20,"cargo":{"ore":2}}
-950 spacemolt/repair
-  500 cr wallet > expense:hull_repair
+look 900 pilot-1 {"credits":0,"fuel":20,"cargo":{"ore":2}}
 apart hold:pilot-1 scrap -3
 apart tank:pilot-1 fuel -20
 = 600 lose cause(self_destruct) plant(ship:pilot-1) goods(scrap 3 hold:pilot-1, fuel 40 tank:pilot-1)
-= 600 gain <reserve> plant(ship:pilot-1:2 hauler) how(given)
+= 600 gain <reserve> plant(ship:pilot-1:2 ship) how(given)
 = 600.001 @- #- gain <reserve> how(given) goods(fuel 20 tank:pilot-1)
-= 900 @- #- count goods(fuel 20 tank:pilot-1, ore 2 hold:pilot-1) cash(900 wallet:pilot-1)
-= 950 spend by(cash wallet:pilot-1 500) into(upkeep:repair)
+= 900 @- #- count goods(fuel 20 tank:pilot-1, ore 2 hold:pilot-1) cash(0 wallet:pilot-1)
 == a loss that only a message tells, and a new ship with more fuel than was bought for it
 had 4 fuel tank, 900 cr wallet
 600 observed

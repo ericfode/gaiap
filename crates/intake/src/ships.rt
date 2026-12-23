@@ -326,7 +326,7 @@ impl Story<'_> {
     pub fn sighted(&mut self, seen: &mut BTreeMap<(Spot, Sym), i128>) {
         let (Some(at), aboard) = (self.unseen(), self.aboard(self.now.actor)) else { return };
         if at >= self.now.at { return seen.retain(|key, _| !aboard.contains(&key.0)); }
-        for ((spot, unit), amount) in seen.iter() { if aboard.contains(spot) { self.ahead.insert((spot.name, *unit), -*amount); } }
+        for ((spot, unit), amount) in seen.iter() { self.ahead.insert((spot.name, *unit), -*amount); }
         self.reborn();
     }
 

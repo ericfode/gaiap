@@ -125,8 +125,8 @@ impl<'a> Story<'a> {
         let cell = self.held.entry((spot.name, unit)).or_insert(0);
         let empty = *cell == 0;
         *cell += amount;
-        if *cell < 0 { self.low.insert((spot.name, unit), (spot, self.now, self.proof.clone())); }
-        if stored(spot.kind) { self.touched.insert(spot.name, (self.now, self.proof.clone())); }
+        self.low.insert((spot.name, unit), (spot, self.now, self.proof.clone()));
+        self.touched.insert(spot.name, (self.now, self.proof.clone()));
         if empty { self.trips.loaded.insert((spot.name, unit), self.now.place); }
     }
 

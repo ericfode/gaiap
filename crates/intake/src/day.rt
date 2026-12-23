@@ -428,8 +428,8 @@ impl Story<'_> {
         self.proof = vec![look.id];
         let mut seen: BTreeMap<(Spot, Sym), i128> = look.seen.iter().map(|(spot, unit, amount)| ((*spot, *unit), *amount)).collect();
         for spot in &look.places { for (unit, _) in self.inside(spot.name) { seen.entry((*spot, unit)).or_insert(0); } }
-        self.sighted(&mut seen);
         for (spot, unit, from, to) in &tale.passing { if look.at >= *from && look.at < *to { seen.remove(&(*spot, *unit)); } }
+        self.sighted(&mut seen);
         let (mut goods, mut cash) = (Vec::new(), Vec::new());
         for ((spot, unit), amount) in seen {
             let own = (amount - self.lodged(spot.name, unit)).max(0);

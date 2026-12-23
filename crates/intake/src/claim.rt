@@ -238,7 +238,7 @@ impl<'a> Teller<'a> {
         for one in told.messages("passenger_arrivals") { paid(field(one, "fareCollected"), field(one, "reserveBonus"), "earn:fare"); }
         if let (None, Some(one)) = (told.message("passenger_arrivals"), told.details.get("passenger_arrivals")) { paid(field(one, "fare_collected"), field(one, "reserve_bonus"), "earn:fare"); }
         for one in told.results() {
-            if told.ok("spacemolt/unload_passenger") { paid(field(&one, "fare_collected"), field(&one, "reserve_bonus"), "earn:fare"); }
+            paid(field(&one, "fare_collected"), field(&one, "reserve_bonus"), "earn:fare");
             paid(field(&one, "rescue_reward"), J::Null, "earn:rescue");
         }
         if told.ok("spacemolt_shipping/deliver") {

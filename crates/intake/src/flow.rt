@@ -116,7 +116,7 @@ impl Pairing<'_> {
                 if !again && run.iter().map(|one| one.left).sum::<i128>() == 0 { self.finish(unit, std::mem::take(&mut run), &mut own); }
             }
             self.finish(unit, run, &mut own);
-            made.extend(self.linked(own));
+            made.extend(linked(own));
         }
         made
     }
@@ -192,25 +192,24 @@ impl Pairing<'_> {
         };
         Spot { kind, name: self.names.intern(&name) }
     }
+}
 
-    fn linked(&self, mut made: Vec<Flow>) -> Vec<Flow> {
-        let causes: BTreeSet<Spot> = made.iter().filter(|flow| flow.goes()).map(|flow| flow.to).collect();
-        for cause in causes {
-            let word = if self.names.text(cause.name).starts_with("equity:unattributed") { GUESSED } else { "" };
-            for into in 0..made.len() {
-                for from in 0..made.len() {
-                    let (a, b) = (made[into], made[from]);
-                    if a.to != cause || b.from != cause || a.word == SET || b.word == UNSET { continue; }
-                    let amount = a.amount.min(b.amount);
-                    made[into].amount -= amount;
-                    made[from].amount -= amount;
-                    made.push(Flow { amount, to: b.to, word, ..a });
-                }
+fn linked(mut made: Vec<Flow>) -> Vec<Flow> {
+    let causes: BTreeSet<Spot> = made.iter().filter(|flow| flow.goes()).map(|flow| flow.to).collect();
+    for cause in causes {
+        for into in 0..made.len() {
+            for from in 0..made.len() {
+                let (a, b) = (made[into], made[from]);
+                if a.to != cause || b.from != cause || a.word == SET || b.word == UNSET { continue; }
+                let amount = a.amount.min(b.amount);
+                made[into].amount -= amount;
+                made[from].amount -= amount;
+                made.push(Flow { amount, to: b.to, word: GUESSED, ..a });
             }
         }
-        made.retain(|flow| flow.from != flow.to);
-        made
     }
+    made.retain(|flow| flow.from != flow.to);
+    made
 }
 
 fn units(fact: &Fact) -> Vec<Sym> {
