@@ -7,7 +7,7 @@ use crate::day::OPEN;
 use crate::flow::{FOUND, Flow, Spot, pick, sum};
 use crate::pass::LENT;
 use crate::story::{Lot, Now, Story, txt};
-use crate::told::{bag, field, list, text};
+use crate::told::{Bag, bag, field, list, text};
 
 const DAY: i64 = 86_400_000;
 const HOUR: i64 = 3_600_000;
@@ -109,7 +109,7 @@ impl Story<'_> {
             if !stored.is_empty() { self.ships.known.insert(stored, old); }
             let id = if id.is_empty() { self.text(self.now.id).to_string() } else { id };
             let item = if item.is_empty() { self.text(self.ships.class[0]).to_string() } else { item };
-            lot = if buys { self.bought(&id, &item) } else { self.unknown(&id, &item) };
+            lot = self.bought(&id, &item);
             self.flies(pilot, lot);
         }
         let locker = self.shelf(pilot);
@@ -120,7 +120,7 @@ impl Story<'_> {
                 self.early(locker, flow.unit, flow.amount);
             }
             if flow.to.kind == Kind::Fitted { flow.to.name = lot; }
-            if flow.from.kind == Kind::Fitted { flow.from.name = if switches { old } else { lot }; }
+            if flow.from.kind == Kind::Fitted { flow.from.name = old; }
         }
         self.flows = flows;
         self.unfitted();
@@ -166,7 +166,7 @@ impl Story<'_> {
             if there < flow.amount { short.push((flow.to, flow.unit, flow.amount - there)); }
             flow.amount = flow.amount.min(there);
         }
-        if !short.is_empty() { self.older("fitted", short); }
+        self.older("fitted", short);
         let (pilot, lot) = (self.now.actor, self.ships.of(self.now.actor));
         let back = self.told.ok("spacemolt_ship/refit_ship") && self.told.proven("modules_returned").map(|count| crate::read::units(&count)).unwrap_or(0) > 0;
         if back { self.strip(lot, pilot, None); }
@@ -218,8 +218,7 @@ impl Story<'_> {
         let number = self.ships.given.entry(pilot).or_insert(1);
         *number += 1;
         let lot = self.names.intern(&format!("ship:{}:{number}", self.names.text(pilot).to_string()));
-        let [now, then] = self.ships.class;
-        let class = self.text(if self.text(now) == self.ships.kind(self.ships.of(pilot)) { then } else { now }).to_string();
+        let class = self.text(self.ships.class[1]).to_string();
         let line = if kind == "open" { self.priceless(lot, &class) } else { self.vessel(lot, &class) };
         self.lots.insert(lot, Lot { kind: "plant", place: self.now.place, party: NONE });
         let party = if kind == "open" { NONE } else { self.names.intern("reserve") };
@@ -294,8 +293,9 @@ impl Story<'_> {
             let lots: Vec<Sym> = self.guests.get(&spot.name).into_iter().flatten().copied().chain([spot.name]).collect();
             let units: BTreeSet<Sym> = lots.iter().flat_map(|lot| self.inside(*lot)).map(|row| row.0).collect();
             for unit in units {
-                let left = self.has(spot.name, unit) + self.lodged(spot.name, unit) - sum(&self.flows, |flow| flow.leaves(spot, unit));
-                if left > 0 { self.sunk(spot, unit, left, &mut flows); self.early(spot, unit, -left); }
+                let left = (self.has(spot.name, unit) + self.lodged(spot.name, unit) - sum(&self.flows, |flow| flow.leaves(spot, unit))).max(0);
+                self.sunk(spot, unit, left, &mut flows);
+                self.early(spot, unit, -left);
             }
         }
         if let Some(loss) = self.ships.lost.get_mut(&pilot) { loss.seen = !shown.is_empty(); }
@@ -326,7 +326,7 @@ impl Story<'_> {
     pub fn sighted(&mut self, seen: &mut BTreeMap<(Spot, Sym), i128>) {
         let (Some(at), aboard) = (self.unseen(), self.aboard(self.now.actor)) else { return };
         if at >= self.now.at { return seen.retain(|key, _| !aboard.contains(&key.0)); }
-        for ((spot, unit), amount) in seen.iter() { if aboard.contains(spot) { self.ahead.insert((spot.name, *unit), -*amount); } }
+        for ((spot, unit), amount) in seen.iter() { self.ahead.insert((spot.name, *unit), -*amount); }
         self.reborn();
     }
 
@@ -387,6 +387,8 @@ impl Story<'_> {
                 let spot = self.spot(Kind::Goods, &name);
                 for (unit, amount) in self.inside(spot.name) { flows.push(Flow::went(unit, amount, spot, "")); self.early(spot, unit, -amount); }
             }
+            let jobs: Vec<Sym> = self.jobs.iter().filter(|row| row.1.base == place).map(|row| *row.0).collect();
+            for lot in jobs { self.stop(lot, Some(Bag::new()), &mut Vec::new()); }
             if plant.is_empty() && flows.is_empty() { continue; }
             let foe = [field(&one, "attackerName"), field(&one, "attackerId")].iter().map(text).find(|name| !name.is_empty()).unwrap_or_default();
             let foe = self.names.intern(&foe);

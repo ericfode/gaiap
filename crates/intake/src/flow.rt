@@ -112,11 +112,11 @@ impl Pairing<'_> {
             let (mut run, mut own) = (Vec::new(), Vec::new());
             for leg in fact.legs.iter().filter(|leg| leg.unit == unit) {
                 let Some(cell) = self.cell(leg, &causes) else { continue };
-                if again { net(&mut run, cell); } else { run.push(cell); }
+                net(&mut run, cell);
                 if !again && run.iter().map(|one| one.left).sum::<i128>() == 0 { self.finish(unit, std::mem::take(&mut run), &mut own); }
             }
             self.finish(unit, run, &mut own);
-            made.extend(self.linked(own));
+            made.extend(linked(own));
         }
         made
     }
@@ -151,17 +151,14 @@ impl Pairing<'_> {
             "commission_id" => self.told.commission(),
             _ => self.told.named(&[hole]),
         };
-        let value = if !known.is_empty() { known } else if leg.amount > 0 { self.names.text(self.fact.id).to_string() } else { "?".to_string() };
+        let value = if known.is_empty() { self.names.text(self.fact.id).to_string() } else { known };
         name = name.replace(&holes[from..from + hole.len() + 2], &value);
         self.names.intern(&name)
     }
 
     fn finish(&mut self, unit: Sym, mut run: Vec<Cell>, made: &mut Vec<Flow>) {
-        let left = run.iter().map(|one| one.left).sum::<i128>();
-        if left != 0 {
-            let nobody = self.names.intern("equity:unattributed");
-            run.push(Cell { left: -left, spot: Spot { kind: Kind::Cause, name: nobody }, came: FOUND, gone: MISSING, settled: false, job: NONE });
-        }
+        let (left, nobody) = (run.iter().map(|one| one.left).sum::<i128>(), self.names.intern("equity:unattributed"));
+        run.push(Cell { left: -left, spot: Spot { kind: Kind::Cause, name: nobody }, came: FOUND, gone: MISSING, settled: false, job: NONE });
         for (gives, takes) in [(false, true), (true, true), (true, false), (false, false)] {
             for give in 0..run.len() {
                 for take in 0..run.len() {
@@ -176,7 +173,7 @@ impl Pairing<'_> {
     }
 
     fn pair(&mut self, unit: Sym, amount: i128, give: &Cell, take: &Cell, made: &mut Vec<Flow>) {
-        let word = if give.spot.kind == Kind::Cause { give.came } else if take.spot.kind == Kind::Cause { take.gone } else { "" };
+        let word = if give.spot.kind == Kind::Cause { give.came } else { take.gone };
         let flow = Flow { word, settled: give.settled || take.settled, job: give.job.or(take.job), ..Flow::moved(unit, amount, give.spot, take.spot) };
         if !flow.comes() || !flow.goes() { return made.push(flow); }
         if give.came == take.gone { return; }
@@ -195,25 +192,24 @@ impl Pairing<'_> {
         };
         Spot { kind, name: self.names.intern(&name) }
     }
+}
 
-    fn linked(&self, mut made: Vec<Flow>) -> Vec<Flow> {
-        let causes: BTreeSet<Spot> = made.iter().filter(|flow| flow.goes()).map(|flow| flow.to).collect();
-        for cause in causes {
-            let word = if self.names.text(cause.name).starts_with("equity:unattributed") { GUESSED } else { "" };
-            for into in 0..made.len() {
-                for from in 0..made.len() {
-                    let (a, b) = (made[into], made[from]);
-                    if a.to != cause || b.from != cause || a.word == SET || b.word == UNSET { continue; }
-                    let amount = a.amount.min(b.amount);
-                    made[into].amount -= amount;
-                    made[from].amount -= amount;
-                    made.push(Flow { amount, to: b.to, word, ..a });
-                }
+fn linked(mut made: Vec<Flow>) -> Vec<Flow> {
+    let causes: BTreeSet<Spot> = made.iter().filter(|flow| flow.goes()).map(|flow| flow.to).collect();
+    for cause in causes {
+        for into in 0..made.len() {
+            for from in 0..made.len() {
+                let (a, b) = (made[into], made[from]);
+                if a.to != cause || b.from != cause || a.word == SET || b.word == UNSET { continue; }
+                let amount = a.amount.min(b.amount);
+                made[into].amount -= amount;
+                made[from].amount -= amount;
+                made.push(Flow { amount, to: b.to, word: GUESSED, ..a });
             }
         }
-        made.retain(|flow| flow.from != flow.to);
-        made
     }
+    made.retain(|flow| flow.from != flow.to);
+    made
 }
 
 fn units(fact: &Fact) -> Vec<Sym> {

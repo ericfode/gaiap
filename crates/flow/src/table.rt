@@ -383,7 +383,7 @@ impl<'a> Facts<'a, '_> {
     fn lot(&self, id: Sym, work: &Work, route: Vec<String>, batches: &[&Batch]) -> Lot {
         let mut lot = Lot { id: self.scope.text(id).to_string(), kind: work.kind.to_string(), job: self.named(work.job), ship: self.named(work.ship), begun: work.begun, ended: work.ended, route,
             received: Vec::new(), costs: Vec::new(), lost: Vec::new(), result: 0, holds: 0, took: Vec::new(), gave: Vec::new() };
-        for (bill, sum) in self.labels.bills.range(crate::labels::Bill { lot: id, side: Side::Received, name: "", what: "", place: NONE }..).take_while(|row| row.0.lot == id) {
+        for (bill, sum) in self.labels.bills.range(crate::labels::Bill { lot: id, side: Side::Received, name: "", what: "", place: NONE }..).take_while(|row| row.0.lot == id).filter(|row| row.1.amount != 0) {
             let line = self.line(bill.name, bill.what, bill.place, sum);
             match bill.side { Side::Received => { lot.result += sum.amount; lot.received.push(line) }, Side::Costs => lot.costs.push(line), Side::Lost => lot.lost.push(line) }
         }

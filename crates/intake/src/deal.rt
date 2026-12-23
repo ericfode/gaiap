@@ -24,7 +24,7 @@ fn owner(names: &mut Names, spot: Spot) -> Sym {
 
 fn stall(names: &mut Names, unit: Sym, from: Spot, here: Sym) -> Spot {
     let (owner, base) = (owner(names, from), names.find(station(names, from.name)).unwrap_or(NONE).or(here));
-    let who = names.text(owner);
+    let who = if owner.is_none() { "faction" } else { names.text(owner) };
     let (kind, name) = if names.text(unit) == "cr" { (Kind::Bid, format!("bids:{who}")) } else { (Kind::Ask, format!("asks:{}:{who}", names.text(base))) };
     Spot { kind, name: names.intern(&name) }
 }
@@ -84,6 +84,7 @@ impl Story<'_> {
     }
 
     fn unset(&mut self, flow: Flow) {
+        if flow.to.kind.offered() { return self.flows.push(Flow { word: FOUND, ..flow }); }
         let lot = stall(self.names, flow.unit, flow.to, self.now.place);
         let (tax, waits) = (self.taxed(lot.name), self.waits(lot, flow.unit));
         let seen = sum(&carve(&mut self.flows, flow.amount, |one| one.leaves(lot, flow.unit) && one.word == MISSING), |_| true);

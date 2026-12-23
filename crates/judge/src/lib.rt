@@ -2,25 +2,14 @@
 #![total]
 
 mod claims;
-mod coverage;
 mod dates;
 mod judge;
-mod lean;
 mod looks;
-mod members;
-mod merge;
 mod names;
-mod narrow;
 mod posts;
-mod premises;
-mod products;
 mod range;
 mod reach;
-mod seats;
 mod slots;
-
-pub use merge::merged;
-pub use narrow::narrowed;
 
 pub const LIMIT: i128 = 1 << 120;
 
@@ -93,15 +82,6 @@ pub(crate) struct Slot {
 pub struct Act { pub metric: u64, pub who: u64, pub at: u128, pub booked: u128, pub counted: u128, pub claimed: u128 }
 
 #[derive(Clone, Copy)]
-pub enum Premise {
-    FilesAuthentic, ShortLag, JoinedDates, OnlyGrows, CounterDated, CountsOnlyThis, CountsAllOfThis, RosterComplete,
-    ListDated, SameAmount, ListOnlyOurs, ListComplete, PrivateWithin, AmountPossible,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Place { Roster, OnlyThis, AllOfThis, ListOnly(usize), ListAll(usize) }
-
-#[derive(Clone, Copy)]
 pub enum Flaw { Disorder, TooLarge, Backwards, JoinedLater, JoinedUnseen, Disagree }
 
 #[derive(Clone, Copy)]
@@ -111,33 +91,10 @@ pub enum Spot { Whole, Pilot(u64), Reading(u64, u64), Listing(u64) }
 pub struct Trouble { pub spot: Spot, pub flaw: Flaw }
 
 #[derive(Clone, Copy)]
-pub enum Verdict { Verified, Contradicted, Bounded, Undetermined, Conflict }
-
-#[derive(Clone, Copy)]
-pub enum Presence { Always, Sometimes, Never }
+pub enum Verdict { Verified, Contradicted, Bounded, Undetermined }
 
 #[derive(Drop)]
 pub struct Found { pub verdict: Verdict, pub range: Range, pub agrees: Option<Story>, pub differs: Option<Story> }
 
 #[derive(Drop)]
 pub enum Outcome { Judged(Found), Clash(Trouble), Refused(Trouble) }
-
-#[derive(Drop)]
-pub struct Ruling { pub outcome: Outcome, pub rests: Vec<Premise> }
-
-#[derive(Clone, Copy)]
-pub enum Support { Within(Range), Disputed, Missing }
-
-#[derive(Clone, Copy)]
-pub struct Item { pub stated: i128, pub support: Support }
-
-#[derive(Clone, Copy)]
-pub struct Cover {
-    pub verified: u128,
-    pub contradicted: u128,
-    pub bounded: u128,
-    pub undetermined: u128,
-    pub conflict: u128,
-    pub unavailable: u128,
-    pub left_out: u128,
-}

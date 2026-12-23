@@ -125,9 +125,11 @@ impl<'a> Story<'a> {
         let cell = self.held.entry((spot.name, unit)).or_insert(0);
         let empty = *cell == 0;
         *cell += amount;
-        if *cell < 0 { self.low.insert((spot.name, unit), (spot, self.now, self.proof.clone())); }
-        if stored(spot.kind) { self.touched.insert(spot.name, (self.now, self.proof.clone())); }
-        if empty { self.trips.loaded.insert((spot.name, unit), self.now.place); }
+        self.low.insert((spot.name, unit), (spot, self.now, self.proof.clone()));
+        self.touched.insert(spot.name, (self.now, self.proof.clone()));
+        if amount < 0 { return; }
+        let (here, from) = (self.now.place, self.trips.loaded.entry((spot.name, unit)).or_insert((NONE, NONE)));
+        if empty { *from = (here, here); } else if from.1 != here { *from = (from.1, here); }
     }
 
     pub fn early(&mut self, spot: Spot, unit: Sym, amount: i128) { *self.ahead.entry((spot.name, unit)).or_insert(0) += amount; }
@@ -238,7 +240,7 @@ impl<'a> Story<'a> {
         out.push_str(&obj(data).render());
         out.push_str("}\n");
         self.events += 1;
-        if !now.place.is_none() { self.places.insert(now.place); }
+        self.places.insert(now.place);
         if !now.purpose.is_none() { self.purposes.insert(now.purpose); }
         if !party.is_none() { self.parties.insert(party); }
     }
@@ -309,7 +311,7 @@ impl<'a> Story<'a> {
                 self.put("move", "move", NONE, NONE, with_to(data, to));
                 flow.amount -= part;
             }
-            if flow.amount > 0 { rest.push(flow); }
+            rest.push(flow);
         }
         rest
     }

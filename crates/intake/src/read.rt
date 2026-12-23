@@ -26,7 +26,7 @@ impl Rows {
         while from < rows.text.len() {
             let to = rows.text[from..].find('\n').map(|at| from + at).unwrap_or(rows.text.len());
             number += 1;
-            if to > from { last = rows.keep(from, to).map_err(|e| format!("line {number}: {e}"))?; }
+            last = rows.keep(from, to).map_err(|e| format!("line {number}: {e}"))?;
             if number == 1 && last != "export" { return Err("the file does not start with its export line".to_string()); }
             from = to + 1;
         }

@@ -422,7 +422,7 @@ impl<'a, 'b> Labels<'a, 'b> {
         if lands {
             let batch = &mut self.batches[new.batch as usize];
             batch.out.add(turn.kind, size);
-            batch.rank = step.rank;
+            batch.rank = batch.rank.max(step.rank);
         }
         if lifts { return; }
         self.batches[old.batch as usize].passed.add(turn.kind, size);

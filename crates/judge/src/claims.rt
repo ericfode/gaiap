@@ -1,56 +1,10 @@
-use crate::{Claim, Kind, Part, Range, Secret};
-
-fn flipped(end: Option<i128>) -> Option<i128>
-    requires { specs.Small end }
-    ensures { result ≡ specs.flipped end }
-{
-    match end { None => None, Some(end) => Some(-end) }
-}
-
-impl Range {
-    pub fn exactly(amount: i128) -> Option<Range>
-        ensures some { (range : _) → result ≡ Some range → (found : ℤ) → specs.Holds range found ↔ (found ≡ amount) }
-        ensures none { result ≡ None → ¬ specs.Small (Some amount) }
-    {
-        Range::between(Some(amount), Some(amount))
-    }
-
-    pub fn negated(self) -> Range
-        ensures { result ≡ specs.negated self }
-    {
-        Range { low: flipped(self.high), high: flipped(self.low) }
-    }
-}
-
-impl Kind {
-    pub fn possible(self) -> Range
-        ensures { result ≡ specs.possible self }
-    {
-        match self {
-            Kind::Profit => Range::anything(),
-            Kind::Control => Range { low: Some(0), high: Some(1) },
-            Kind::Cash | Kind::Debt | Kind::Custody | Kind::Gaps | Kind::Unexplained => Range::natural(),
-        }
-    }
-}
+use crate::{Claim, Range, Secret};
 
 impl Claim {
     pub fn plain(says: Range) -> Claim
         ensures { result ≡ specs.plain says }
     {
         Claim { private: None, before: Range::natural(), says }
-    }
-
-    pub fn hidden(kind: Kind, says: Range) -> Claim
-        ensures { result ≡ specs.hidden kind says }
-    {
-        Claim { private: Some(Part { kind, within: Range::anything() }), before: kind.possible(), says }
-    }
-
-    pub fn net(costs: Range, says: Range) -> Claim
-        ensures { result ≡ specs.net costs says }
-    {
-        Claim { private: Some(Part { kind: Kind::Profit, within: costs.negated() }), before: Range::anything(), says }
     }
 
     pub(crate) fn within(self) -> Range

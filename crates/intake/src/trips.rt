@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Sym};
 use wire::{J, obj, s};
 use crate::accounts::Kind;
-use crate::story::Story;
+use crate::policy::up;
+use crate::story::{Story, txt};
 
 const COSTS: [&str; 4] = ["use:fuel", "use:supplies", "use:supplies:ammo", "spend:labor:crew"];
 
@@ -13,13 +14,17 @@ pub struct Trip {
     last: i64,
     fuel: i128,
     fees: i128,
+    round: bool,
 }
 
-#[derive(Clone)]
+struct Load {
+    unit: Sym,
+    units: i128,
+    from: Sym,
+    whole: bool,
+}
+
 pub struct Way {
-    pub item: Sym,
-    pub from: Sym,
-    pub to: Sym,
     pub ship: String,
     pub trips: i128,
     pub units: i128,
@@ -30,14 +35,15 @@ pub struct Way {
 
 pub struct Trips {
     duties: BTreeMap<Sym, Vec<(i64, Sym)>>,
-    pub loaded: BTreeMap<(Sym, Sym), Sym>,
+    pub loaded: BTreeMap<(Sym, Sym), (Sym, Sym)>,
     pub ways: BTreeMap<(Sym, Sym, Sym), Way>,
     on: BTreeMap<Sym, Trip>,
     pub base: BTreeMap<Sym, Sym>,
+    pub dug: BTreeSet<Sym>,
 }
 
 impl Trips {
-    pub fn new() -> Trips { Trips { duties: BTreeMap::new(), loaded: BTreeMap::new(), ways: BTreeMap::new(), on: BTreeMap::new(), base: BTreeMap::new() } }
+    pub fn new() -> Trips { Trips { duties: BTreeMap::new(), loaded: BTreeMap::new(), ways: BTreeMap::new(), on: BTreeMap::new(), base: BTreeMap::new(), dug: BTreeSet::new() } }
 
     pub fn duty(&self, pilot: Sym) -> Sym { self.duties.get(&pilot).and_then(|log| log.last()).map(|one| one.1).unwrap_or(NONE) }
 
@@ -62,7 +68,7 @@ impl Story<'_> {
             let with = s(self.text(ship));
             self.put("trip", "begin", lot, NONE, vec![("as", s("run")), ("with", with)]);
             let from = self.trips.base.get(&pilot).copied().unwrap_or(NONE);
-            self.trips.on.insert(pilot, Trip { lot, from, begun: now.at, last: now.at, fuel: 0, fees: 0 });
+            self.trips.on.insert(pilot, Trip { lot, from, begun: now.at, last: now.at, fuel: 0, fees: 0, round: false });
         }
         let Some(trip) = self.trips.on.get_mut(&pilot) else { return NONE };
         trip.last = now.at;
@@ -70,12 +76,13 @@ impl Story<'_> {
         trip.lot
     }
 
-    fn cargo(&mut self, pilot: Sym, but: Sym) -> Vec<(Sym, i128, Sym)> {
+    fn cargo(&mut self, pilot: Sym, but: Sym) -> Vec<Load> {
         let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
         let mut aboard = Vec::new();
-        for (unit, amount) in self.inside(hold) {
-            let base = self.trips.loaded.get(&(hold, unit)).copied().unwrap_or(NONE);
-            if base.is_none() || base != but { aboard.push((unit, amount, base)); }
+        for (unit, units) in self.inside(hold) {
+            let (first, last) = self.trips.loaded.get(&(hold, unit)).copied().unwrap_or((NONE, NONE));
+            let from = if last == but { first } else { last };
+            if from.is_none() || from != but { aboard.push(Load { unit, units, from, whole: first == last }); }
         }
         aboard
     }
@@ -88,7 +95,8 @@ impl Story<'_> {
         if left || kind == "cycle_marked" {
             self.now.purpose = old;
             let aboard = self.cargo(pilot, now.place);
-            if aboard.is_empty() { self.fold(pilot); } else if left { self.lands(pilot, aboard); }
+            let again = self.trips.on.get_mut(&pilot).is_some_and(|trip| std::mem::replace(&mut trip.round, true));
+            if left && !aboard.is_empty() { self.lands(pilot, aboard); } else if again || aboard.is_empty() { self.fold(pilot); }
             self.now.purpose = now.purpose;
         }
         let duty = if kind == "released" { NONE } else { now.purpose.or(old) };
@@ -105,7 +113,7 @@ impl Story<'_> {
         }
         if self.trips.base.insert(pilot, now.place).is_some() || over.is_some() { return; }
         let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
-        for (unit, _) in self.inside(hold) { self.trips.loaded.insert((hold, unit), now.place); }
+        for (unit, _) in self.inside(hold) { self.trips.loaded.insert((hold, unit), (now.place, now.place)); }
     }
 
     pub fn served_others(&mut self) { if let Some(trip) = self.trips.on.get_mut(&self.now.actor) { trip.from = NONE; } }
@@ -123,29 +131,26 @@ impl Story<'_> {
         if !aboard.is_empty() { self.lands(pilot, aboard); }
     }
 
-    fn lands(&mut self, pilot: Sym, aboard: Vec<(Sym, i128, Sym)>) {
+    fn lands(&mut self, pilot: Sym, aboard: Vec<Load>) {
         let now = self.now;
         if self.trips.on.get(&pilot).map(|trip| trip.last >= now.at - 1).unwrap_or(true) { return; }
         let Some(trip) = self.trips.on.remove(&pilot) else { return };
         let hold = self.names.intern(&format!("hold:{}", self.names.text(pilot)));
         let mut into = Vec::new();
-        for (unit, amount, _) in &aboard {
-            let item = self.bare(*unit);
-            into.push(obj(vec![("as", s("stock")), ("item", s(item)), ("place", s(self.text(hold))), ("weight", J::Str(amount.to_string()))]));
-        }
+        for one in &aboard { into.push(obj(vec![("as", s("stock")), ("item", s(self.bare(one.unit))), ("place", s(self.text(hold))), ("weight", txt(one.units))])); }
         self.now.at -= 1;
         self.put("trip", "close", trip.lot, NONE, vec![("into", J::Arr(into))]);
         self.now.at = now.at;
-        for (unit, _, _) in &aboard { self.trips.loaded.insert((hold, *unit), now.place); }
-        if aboard.len() > 1 || now.place.is_none() { return; }
-        let ship = self.ships.kind(self.ships.of(pilot));
-        let (item, units, from) = aboard[0];
-        let new = Way { item, from, to: now.place, ship, trips: 0, units: 0, fuel: 0, fees: 0, time: 0 };
-        let way = self.trips.ways.entry((item, from, now.place)).or_insert(new);
-        way.trips += 1;
-        way.units += units;
-        way.fuel += trip.fuel;
-        way.fees += trip.fees;
-        way.time += (now.at - trip.begun) as i128;
+        let (ship, all) = (self.ships.kind(self.ships.of(pilot)), aboard.iter().map(|one| one.units).sum());
+        for Load { unit, units, from, whole } in aboard {
+            self.trips.loaded.insert((hold, unit), (now.place, now.place));
+            if !whole || now.place.is_none() || from.is_none() && !self.trips.dug.contains(&unit) { continue; }
+            let way = self.trips.ways.entry((unit, from, now.place)).or_insert(Way { ship: ship.clone(), trips: 0, units: 0, fuel: 0, fees: 0, time: 0 });
+            way.trips += 1;
+            way.units += units;
+            way.fuel += up(trip.fuel * units, all);
+            way.fees += up(trip.fees * units, all);
+            way.time += up((now.at - trip.begun) as i128 * units, all);
+        }
     }
 }

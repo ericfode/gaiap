@@ -202,10 +202,14 @@ class Books:
             lot = self.lot(name)
             state, cost = LOTS[lot["as"]][0], "asset:plant" if lot["as"] == "plant" else cost
             need(state and lot["as"] != "custody", f"{name} holds no goods of ours")
-            need(hull or lot["as"] != "plant" or lot["at"]["item"] != item, f"{name} is the ship itself")
+            need(hull or not self.hull(name, item), f"{name} is the ship itself")
             place = place if lot["as"] == "unresolved" else lot["at"]["place"]
         at = {"place": place, "item": item, "lot": name}
         return self.cell(f"item:{item}", state, at), self.cell(f"unpriced:{item}", state, at), self.money(cost, at)
+
+    def hull(self, name, item):
+        lot = self.lots.get(name, {})
+        return lot.get("as") == "plant" and lot["at"]["item"] == item
 
     def inside_of(self, name):
         return [self.pool((cell[PLACE], name), cell[0].removeprefix("item:"), True) for cell in self.of(name, "held:") if cell[0].startswith("item:")]
@@ -655,14 +659,9 @@ class Books:
             for pool, load in self.lift(row, {"place": self.at["place"], "lot": name}):
                 self.leave(pool, load, cost, LOTS[lot["as"]][1], {**self.fill(row), "lot": name})
                 self.taint(name, load)
-        pots = self.pots(name)
         if lot["as"] == "plant":
-            pots = []
-            for pool in self.inside_of(name):
-                load = self.take(pool, self.has(pool[0]))
-                self.out(pool, load, "out:spent", self.at)
-                self.taint(name, load)
-                pots.append(pool[2])
+            self.apart(name, "out:spent", self.at)
+        pots = self.pots(name)
         rows, into = self.goods(), self.data.get("into", [])
         parts, every = takers(rows, into, True), sum(self.has(pot) for pot in pots)
         now = every if "left" not in self.data else split(every, [sum(weight or 0 for _, weight in parts), int(self.data["left"])])[0]
@@ -721,21 +720,25 @@ class Books:
         self.change(name, open=False)
 
     def dismiss(self, name, to):
-        rows, pools = self.data.get("into", []), self.inside_of(name)
+        rows = self.data.get("into", [])
         need(rows or to, "nobody says where it goes")
         if not rows:
-            for pool in pools:
+            for pool in self.inside_of(name):
                 self.carry(pool, self.pool((to.get("place"), to.get("lot")), pool[0][0].removeprefix("item:")), self.has(pool[0]))
             return self.end(name)
         _, way, at = self.aim(rows[0])
         need(way, "this lot takes no goods")
-        loads = [self.take(pool, self.has(pool[0])) for pool in pools]
-        for pool, load in zip(pools, loads):
+        self.apart(name, way, at)
+        pots = self.pots(name)
+        for row, amount in zip(rows, share(lines(rows), sum(map(self.has, pots)))):
+            self.sink(row, pots, amount)
+        return self.end(name)
+
+    def apart(self, name, way, at):
+        for pool in self.inside_of(name):
+            load = self.take(pool, self.has(pool[0]))
             self.out(pool, load, way, at)
             self.taint(name, load)
-        for row, amount in zip(rows, share(lines(rows), sum(load[2] for load in loads))):
-            self.sink(row, [pool[2] for pool in pools], amount)
-        return self.end(name)
 
     def lose(self):
         side, name = self.data.get("from"), f"expense:loss:{self.data['cause']}"
@@ -796,6 +799,7 @@ class Books:
     def forget(self, row, item, whole):
         own = self.fill(row)
         place, name = (None, own["lot"]) if whole else self.there(row, item)
+        need(whole or not self.hull(name, item), f"{name} is the ship itself")
         if name:
             cells = [cell for cell in self.of(name, "out:missing") + self.of(name, MISSING) if whole or cell[0] == "cr" and cell[ITEM] == item or cell[0].split(":", 1)[-1] == item]
         else:
@@ -815,7 +819,7 @@ class Books:
             lot = self.lots.get(name)
             if seen == 0 and lot and not lot["open"] and not lot["missing"]:
                 continue
-            if lot and lot["as"] == "plant" and lot["at"]["item"] == item:
+            if self.hull(name, item):
                 need(seen in (None, 0, 1), "one asset")
                 if seen == 0 and lot["open"]:
                     self.absent(name)

@@ -1,7 +1,5 @@
-from Rattle.judge.specs.History use History
-from Rattle.judge.specs.Members use Rosters
 from Rattle.judge.specs.Slots use same
-from Rattle.judge.types use Disorder, Evidence, Flaw, Look, Looks, Period, Posted, Row, Sight, TooLarge, Trust
+from Rattle.judge.types use Disorder, Flaw, Look, Looks, Row, Sight, TooLarge
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, true, ℕ, ⊤, ◌&&◌, ◌+◌, ◌-◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, ◌^◌
 
@@ -61,47 +59,3 @@ ends look later = cond (same look.since later) look.last (before_join (begins lo
 abbrev pub next_since : List Look → Option ℕ
 next_since [] = None
 next_since (look ∷ _) = look.since
-
-abbrev pub rolled_from : (complete : Bool) (sure last : ℕ) (since later : Option ℕ) → Option Sight
-rolled_from _ sure last (Some since) _ = Some (record { at = mark sure last (Some since); count = None; since = Some since })
-rolled_from complete sure last None later =
-    cond (complete || leb (before_join sure last later) sure)
-        (Some (record { at = before_join sure last later; count = None; since = None })) None
-
-abbrev pub rolled : (complete : Bool) → Look → (later : Option ℕ) → Option Sight
-rolled complete look later = rolled_from complete look.sure look.last look.since later
-
-abbrev pub if_rolled : Option Sight → List Sight → List Sight
-if_rolled None sights = sights
-if_rolled (Some sight) sights = sight ∷ sights
-
-abbrev pub roll : (complete : Bool) → List Look → List Sight
-roll _ [] = []
-roll complete (look ∷ looks) = if_rolled (rolled complete look (next_since looks)) (roll complete looks)
-
-abbrev pub roll_rows : (complete : Bool) → List Looks → List Row
-roll_rows _ [] = []
-roll_rows complete (pilot ∷ pilots) = record { who = pilot.who; sights = roll complete pilot.looks } ∷ roll_rows complete pilots
-
-abbrev pub roster_trust : (complete : Bool) → Trust
-roster_trust complete = record { only_this = false; all_of_this = false; roster_complete = complete }
-
-abbrev pub rosters_on : Period → (complete : Bool) → List Row → Evidence
-rosters_on p complete rows = record { metric = 0; period = p; trust = roster_trust complete; rows = rows; lists = [] }
-
-abbrev pub rosters_from : Period → (complete : Bool) → List Looks → Evidence
-rosters_from p complete pilots = rosters_on p complete (roll_rows complete pilots)
-
-abbrev pub Attests : (complete : Bool) → List Looks → (known : Evidence) → Type 0
-Attests complete pilots known =
-    (metric : ℕ) (p : Period) (trust : Trust) (rows : List Row) (lists : List Posted) (history : History)
-      → trust.roster_complete ≡ complete → Dated pilots rows
-      → Rosters (record { metric = metric; period = p; trust = trust; rows = rows; lists = lists }) history → Rosters known history
-
-abbrev pub uncounted_looks : List Look → List Look
-uncounted_looks [] = []
-uncounted_looks (look ∷ looks) = record look { count = None } ∷ uncounted_looks looks
-
-abbrev pub uncounted : List Looks → List Looks
-uncounted [] = []
-uncounted (pilot ∷ pilots) = record { who = pilot.who; looks = uncounted_looks pilot.looks } ∷ uncounted pilots

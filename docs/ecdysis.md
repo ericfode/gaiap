@@ -77,19 +77,19 @@ flowchart LR
 | Into our goods aboard, by units, the way out too | The ship lands with them |
 | To the job of the trip | It brings nothing, or carries the goods of others |
 
-A trip ends when its goods land, when the ship is empty where it began, or when its pilot gets another order.
+A trip ends when its goods land, when the ship is empty where it began, when its pilot gets another order, or when a second round ends and nothing was unloaded.
 
 ## What the rows become
 
 | In the fleet | In the books of ecdysis | Here |
 |---|---|---|
 | Goods or fuel bought | A cost on that day | `buy`. Stock until it is sold, used or lost |
-| An offer to buy | The price is set aside, the tax is spent | What is filled at once is a `buy`. For the rest `begin`: price and tax are set aside, and each fill is a `buy` with its share of the tax |
+| An offer to buy | The price is set aside, the tax is spent | What is filled at once is a `buy`. For the rest `begin`: price and tax are set aside, and each fill is a `buy` with its share of the tax, rounded down. The last fill takes the rest |
 | An offer to sell | The goods are set aside | What is filled at once is a `sell`. For the rest `begin`, and each fill is a `sell` |
 | Ore mined, goods looted or salvaged | Units, at the price of today | `gain`. They cost what the trip cost, often nothing |
-| A job in a plant | The fee is a cost | `begin` and `yield`. Parts and fee go into the product |
+| A job in a plant | The fee is a cost | `begin`, `with` the plant if it is ours, and `yield`. Parts and fee go into the product |
 | A ship or a module | A cost when bought | Equipment at what it cost, until it is sold, lost or scrapped. Nothing wears out |
-| A station that falls | It stays an asset, and its stores are unexplained when a reading misses them | `lose`: the station, our buildings there and its stores, at cost |
+| A station that falls | It stays an asset, and its stores are unexplained when a reading misses them | `lose`: the station, our buildings there and its stores, at cost. What its jobs held is `waste` |
 | Goods lent by a mission or a sender | Stock | `begin` as `custody`. They belong to the giver until they are handed in |
 | A trade between two of our pilots, or fuel from one to the other | A purchase and a sale, or a loss and a gift | `move`. Nobody earned anything |
 | A gift to a stranger | On its way for ever | `use` as `aid`, at cost |
@@ -190,9 +190,9 @@ The importer never guesses. What it cannot place shows up in one of two ways.
 
 | In `policy.json` | From |
 |---|---|
-| `purposes` | Orders with parents, versions and budget. Their `plan`: hours = pilots × time, units = the rate that the order states × these hours |
+| `purposes` | Orders with parents, versions and budget. Their `plan`: hours = pilots × time, units = the rate that the order states × these hours, rounded down |
 | `quotes` | `bid` and `ask` with depth from the market books, without our own offers. `ask` for fuel from what was paid for it. `sold` from the sales of the file before |
-| `ways` | `carry` and `fetch` from trips that were flown, `make` from jobs that delivered |
+| `ways` | `carry` from trips that were flown, `fetch` from those that dug something. Goods of one load share fuel, fees and time by units, rounded up. `make` from the bills of our jobs |
 | `uses` | What an order takes out of a station is `supply` there |
 | `places`, `parties` | Every place with the one it lies in. Pilots are members, partners have their name |
 
@@ -216,20 +216,3 @@ flowchart LR
 | Planted mistakes | [Each one](../tests/ecdysis_mutants.py) makes a test fail |
 
 `examples/ecdysis/oracle.sh ECDYSIS OUT` records the stories again with a copy of ecdysis that has its packages installed. It writes the same bytes each time.
-
-## Single entries for a market
-
-[export.sql](../examples/ecdysis/export.sql) is an older way out. It writes one [`gaiap-ledger/1`](ledger.md) entry for each group of postings, under names that you choose. Use it to show a slice of the journal, never for a report. Run it on a private copy. A name without an alias or a group that does not add up stops it.
-
-```sh
-psql -X -qAt -v ON_ERROR_STOP=1 -d "$DEMO_DATABASE_URL" -f examples/ecdysis/fixture.sql -f examples/ecdysis/export.sql \
-  -f examples/ecdysis/aliases.sql -c "SELECT * FROM pg_temp.export_ledger('cooperative', 'books', 0, 400)"
-```
-
-The same in memory, with Node.js 22 and PGlite:
-
-```sh
-deps=$(mktemp -d)
-npm install --prefix "$deps" --no-save --ignore-scripts @electric-sql/pglite@0.6.1
-NODE_PATH="$deps/node_modules" node --test examples/ecdysis/check.cjs
-```

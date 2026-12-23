@@ -38,7 +38,7 @@ impl Story<'_> {
 
     pub fn redirect(&mut self) {
         let mut taken: BTreeMap<(Sym, Sym), i128> = BTreeMap::new();
-        for flow in &self.flows { if !flow.to.kind.lot().is_empty() { *taken.entry((flow.to.name, flow.unit)).or_insert(0) -= flow.amount; } }
+        for flow in &self.flows { *taken.entry((flow.to.name, flow.unit)).or_insert(0) -= flow.amount; }
         for mut flow in std::mem::take(&mut self.flows) {
             if flow.from.kind.lot().is_empty() { self.flows.push(flow); continue; }
             let mut room = self.has(flow.from.name, flow.unit) - taken.get(&(flow.from.name, flow.unit)).copied().unwrap_or(0);
@@ -77,7 +77,7 @@ impl Story<'_> {
         for flow in &back {
             let lost = flow.word != "handed";
             let left = self.returned(flow, named, &mut gone[lost as usize]);
-            if left > 0 { self.flows.push(Flow { amount: left, word: if lost { flow.word } else { "use:goods" }, ..*flow }); }
+            self.flows.push(Flow { amount: left, word: if lost { flow.word } else { "use:goods" }, ..*flow });
         }
         let [handed, lost] = gone;
         self.now.place = place.or(back[0].from.name);
@@ -100,7 +100,7 @@ impl Story<'_> {
         let mut left = flow.amount;
         let mut lots: Vec<(bool, bool, Sym)> = Vec::new();
         for lots_there in self.guests.values() {
-            for lot in lots_there { if self.has(*lot, flow.unit) > 0 { lots.push((*lot != named, self.lots.get(lot).map(|one| one.place) != Some(flow.from.name), *lot)); } }
+            for lot in lots_there { lots.push((*lot != named, self.lots.get(lot).map(|one| one.place) != Some(flow.from.name), *lot)); }
         }
         lots.sort();
         for (_, _, lot) in lots {
@@ -108,7 +108,7 @@ impl Story<'_> {
             if part == 0 { continue; }
             left -= part;
             let spot = Spot { kind: Kind::Guest, name: lot };
-            if self.named.is_none() { self.named = self.lots.get(&lot).map(|lot| lot.party).unwrap_or(NONE); }
+            self.named = self.named.or(self.lots.get(&lot).map(|lot| lot.party).unwrap_or(NONE));
             self.shift(spot, flow.unit, -part);
             lines.push(self.good(flow.unit, part, spot));
             if flow.word == "lose:forfeit" { self.ask(LENT, flow.from.name, flow.unit, part); }
@@ -136,7 +136,7 @@ impl Story<'_> {
     pub fn passes(&mut self) {
         let mut flows = pick(&mut self.flows, |flow| !flow.comes() && !flow.goes());
         let built = pick(&mut flows, |flow| flow.from.kind == Kind::Plant || flow.to.kind == Kind::Plant);
-        if !built.is_empty() { self.building(built); }
+        self.building(built);
         let owed = |kind: Kind| matches!(kind, Kind::Advance | Kind::Payable);
         for flow in pick(&mut flows, |flow| owed(flow.from.kind) || owed(flow.to.kind)) {
             let kind = if owed(flow.to.kind) { "pay" } else { "collect" };
@@ -152,7 +152,7 @@ impl Story<'_> {
             let part = pick(&mut flows, |flow| flow.to == first.to);
             for flow in &part { self.ensure(flow.from); }
             if !first.to.kind.lot().is_empty() && !self.lots.contains_key(&first.to.name) {
-                let party = if first.to.kind == Kind::Parcel { self.outsider(self.named) } else { NONE };
+                let party = self.outsider(self.named);
                 self.begin(first.to.name, first.to.kind.lot(), party, &part, Vec::new());
                 continue;
             }
@@ -179,7 +179,7 @@ impl Story<'_> {
         let known = self.lots.contains_key(&lot);
         let (goods, cash) = self.lines(&flows, false);
         let place = self.now.place;
-        if !known { self.lots.insert(lot, Lot { kind: "plant", place, party: NONE }); }
+        self.lots.entry(lot).or_insert(Lot { kind: "plant", place, party: NONE });
         if !known && goods.is_empty() {
             let party = self.outsider(self.named);
             return self.put("buy", "buy", NONE, party, vec![("plant", plant), ("by", J::Arr(cash))]);
@@ -233,6 +233,7 @@ impl Story<'_> {
             return self.put(word, "lose", NONE, party, data);
         }
         if word.starts_with("earn:") { self.served_others(); }
+        if word == "gain:mined" { self.trips.dug.extend(flows.iter().map(|flow| flow.unit)); }
         let trip = self.bears(word, total);
         let lines = self.lines(flows, into);
         let lines = J::Arr(if cash { lines.1 } else { lines.0 });

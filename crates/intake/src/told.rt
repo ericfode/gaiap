@@ -191,10 +191,7 @@ impl Told {
 
     pub fn fills(&self) -> Vec<Fill> {
         let mut all = Vec::new();
-        let action = self.did.split('/').nth(1).unwrap_or("");
-        let (buys, sells) = (action.contains("buy"), action.contains("sell"));
-        let rows = if buys || sells { self.results() } else { Vec::new() };
-        let own = !self.did.starts_with(DESK);
+        let (buys, own, rows) = (self.did.contains("buy"), !self.did.starts_with(DESK), self.results());
         for one in &rows {
             let unit = format!("item:{}", text(&field(one, "item_id")));
             let (fills, worth) = (list(one, "fills"), filled(one, "total_spent").or_else(|| filled(one, "total_earned")));
