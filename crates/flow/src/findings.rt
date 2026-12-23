@@ -170,13 +170,15 @@ impl<'a> Finder<'_, 'a, '_> {
     }
 
     fn waits(&mut self) {
-        let (scope, idle) = (self.facts.scope, self.facts.scope.policy.limits.idle);
+        let (scope, table, idle) = (self.facts.scope, self.table, self.facts.scope.policy.limits.idle);
+        let mut held: BTreeMap<&Option<String>, i128> = BTreeMap::new();
+        for stock in table.stock.iter().filter(|stock| stock.lot.is_some()) { *held.entry(&stock.lot).or_insert(0) += stock.cost.unwrap_or(0); }
         for ((lot, _), row) in std::mem::take(&mut self.open) {
             let claim = if row.owed > 0 { row.owed } else { row.noted };
             let late = if row.due > 0 { row.due <= self.now as i128 } else { self.now - row.since >= idle };
             let still = !row.doubt() && row.aside > 0 && !row.work() && self.now - row.moved >= self.rest;
             let name = self.named(lot);
-            let goods: i128 = self.table.stock.iter().filter(|stock| row.doubt() && name.is_some() && stock.lot == name).map(|stock| stock.cost.unwrap_or(0)).sum();
+            let goods = held.get(&name).copied().unwrap_or(0);
             for (kind, holds, amount, since) in [("unresolved", row.doubt(), row.aside + goods, row.since), ("still-credits", still, row.aside, row.moved), ("old-claim", claim > 0 && late, claim, row.since)] {
                 if !holds { continue; }
                 let (lots, job, party, what) = (one(name.as_deref()), self.named(row.job), self.named(row.party), self.facts.maybe(row.kind));
@@ -232,7 +234,7 @@ impl<'a> Finder<'_, 'a, '_> {
     fn budgets(&mut self) {
         let (scope, policy) = (self.facts.scope, self.facts.scope.policy);
         let ceiling = |id: &str| policy.in_force(id, policy.period.to, policy.period.known).and_then(|now| now.ceiling);
-        let purses: BTreeSet<Sym> = (0..scope.journal.cells.len() as u32).filter(|cell| scope.class(*cell).code == "asset:restricted").map(|cell| scope.cell(cell).at.lot).collect();
+        let purses: BTreeSet<Sym> = scope.cells().filter(|cell| scope.class(*cell).code == "asset:restricted").map(|cell| scope.cell(cell).at.lot).collect();
         let mut above: BTreeMap<Sym, Vec<&'a str>> = BTreeMap::new();
         let mut spent: BTreeMap<&'a str, (i128, Option<u64>, Refs)> = BTreeMap::new();
         for rank in 0..scope.len() {

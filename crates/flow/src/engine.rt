@@ -1,11 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use ledger::chart::{CHART, Element};
-use ledger::model::{Entry, NONE, Sym};
+use ledger::model::{NONE, Sym};
 use wire::R;
 use crate::labels::Labels;
 use crate::pots::{Pot, plus, sum};
 use crate::roles::{End, Spot, end};
 use crate::scope::Scope;
+use crate::tick::Tick;
 
 pub const NO: u32 = u32::MAX;
 
@@ -49,7 +50,7 @@ impl<'a> Tanks<'a> {
             if at == next { tanks.keys.push(key); }
             tanks.of.push(at);
         }
-        for (at, gap) in scope.gaps.iter().filter(|row| row.1.missing && row.1.root == Some(*row.0)) {
+        for (at, gap) in scope.gaps.iter().filter(|row| row.1.missing) {
             let (cell, element) = (gap.m.to, scope.class(gap.m.to).element);
             if tanks.of[gap.m.from as usize] == NO && element != Element::Out { continue; }
             let class = if element == Element::In { base("out:missing") } else { scope.journal.classes[cell as usize] };
@@ -92,79 +93,22 @@ fn key<'a>(scope: &Scope<'a>, at: u32) -> Option<Key<'a>> {
 fn base(code: &str) -> usize { CHART.iter().position(|class| class.code == code).unwrap_or(0) }
 
 pub fn run<'a>(scope: &Scope<'a>, tanks: &Tanks<'a>, labels: &mut Labels<'a, '_>) -> R<Vec<Pot>> {
-    let mut pots = vec![Pot::new(); tanks.keys.len()];
-    for rank in 0..scope.len() {
-        if rank == scope.start { labels.open(&pots); }
-        apply(scope, tanks, labels, &mut pots, rank).map_err(|e| format!("{}: {}", scope.id(rank), e))?;
-        labels.settle(rank)?;
+    let (mut pots, mut tick, mut first) = (vec![Pot::new(); tanks.keys.len()], Tick::new(scope, tanks), 0);
+    while first < scope.len() {
+        if first == scope.start { labels.open(&pots); }
+        let next = first + (first..scope.len()).take_while(|rank| scope.time(*rank) == scope.time(first)).count();
+        tick.fill(scope, tanks, first..next);
+        while let Some(next) = tick.next(&pots) { step(tanks, labels, &mut pots, next).map_err(|e| format!("{}: {}", scope.id(next.rank), e))?; }
+        for rank in first..next { labels.settle(rank).map_err(|e| format!("{}: {}", scope.id(rank), e))?; }
+        first = next;
     }
     if scope.start == scope.len() { labels.open(&pots); }
     labels.close(&pots);
     Ok(pots)
 }
 
-fn apply<'a>(scope: &Scope<'a>, tanks: &Tanks<'a>, labels: &mut Labels<'a, '_>, pots: &mut Vec<Pot>, rank: usize) -> R<()> {
-    let steps: Vec<Step> = scope.entry(rank).moves.iter().enumerate().map(|(index, m)| {
-        let (from, to) = tanks.pair(scope, rank, index);
-        Step { rank, index, from, to, amount: m.amount, fresh: false }
-    }).collect();
-    let mut sets = [Vec::new(), Vec::new(), Vec::new()];
-    for (step, phase) in steps.iter().zip(phases(scope, scope.entry(rank), &steps)) { sets[phase].push(*step); }
-    let [mut early, inputs, late] = sets;
-    early.extend(inputs);
-    let mut rest = work(tanks, labels, pots, early, false)?;
-    rest.extend(late);
-    work(tanks, labels, pots, rest, true)?;
-    Ok(())
-}
-
-fn phases(scope: &Scope, entry: &Entry, steps: &[Step]) -> Vec<usize> {
-    let rows = || entry.moves.iter().zip(steps);
-    let lots = |cell: u32| scope.cell(cell).at.lot.or(entry.at.lot);
-    let mut feeding: Vec<bool> = entry.moves.iter().map(|m| feeds(scope, m.to)).collect();
-    let shops: BTreeSet<Sym> = entry.moves.iter().filter(|m| feeds(scope, m.to)).map(|m| lots(m.to)).collect();
-    let mut wanted: BTreeSet<u32> = rows().filter(|row| feeds(scope, row.0.to)).map(|row| row.1.from).collect();
-    let mut more = !wanted.is_empty();
-    while more {
-        more = false;
-        for (index, (m, step)) in rows().enumerate() {
-            let shelf = matches!(scope.spot(m.from), Spot::Stock | Spot::Goods | Spot::Plant) && step.to != NO && step.from != step.to;
-            if feeding[index] || !shelf || !wanted.contains(&step.to) { continue; }
-            feeding[index] = true;
-            more |= wanted.insert(step.from);
-        }
-    }
-    rows().zip(&feeding).map(|((m, step), feeds)| {
-        let made = scope.spot(m.from) == Spot::Outside && matches!(scope.spot(m.to), Spot::Goods | Spot::End) && shops.contains(&lots(m.from));
-        if *feeds { 1 } else if step.from == NO && !made { 0 } else { 2 }
-    }).collect()
-}
-
-fn feeds(scope: &Scope, cell: u32) -> bool {
-    scope.spot(cell) == Spot::Job || (scope.spot(cell) == Spot::End && end(scope.class(cell)) == End::MadeInto)
-}
-
-fn work(tanks: &Tanks, labels: &mut Labels, pots: &mut Vec<Pot>, mut waiting: Vec<Step>, force: bool) -> R<Vec<Step>> {
-    while !waiting.is_empty() {
-        let mut later = Vec::new();
-        let count = waiting.len();
-        for next in waiting {
-            if next.from != NO && next.from != next.to && pots[next.from as usize].total < next.amount { later.push(next); }
-            else { step(tanks, labels, pots, next)?; }
-        }
-        if later.len() == count {
-            if !force { return Ok(later); }
-            let first = later.remove(0);
-            step(tanks, labels, pots, first)?;
-        }
-        waiting = later;
-    }
-    Ok(waiting)
-}
-
 fn step(tanks: &Tanks, labels: &mut Labels, pots: &mut Vec<Pot>, next: Step) -> R<()> {
     let (from, to) = (next.from, next.to);
-    if from == to { return Ok(()); }
     let step = Step { fresh: to != NO && pots[to as usize].total == 0, ..next };
     let mut parts = Vec::new();
     if from != NO {

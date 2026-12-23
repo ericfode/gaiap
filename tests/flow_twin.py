@@ -89,6 +89,10 @@ def names(name, detail, item):
     return line(name), None if what == line(name) else what
 
 
+def counted(turn):
+    return turn.gap is not None and not turn.gap.back
+
+
 def called(cell):
     return names(code(cell), tail(cell), good(cell))
 
@@ -121,7 +125,7 @@ class Twin:
         self.entries, self.undated, self.ranks = [], [], {}
         self.gather()
         self.start = sum(entry.time <= self.period["fromMs"] for entry in self.entries)
-        cells = [cell for entry in self.rows.values() for move in moves(entry) for cell in (move.near, move.far)]
+        cells = [cell for entry in self.entries for move in entry.moves for cell in (move.near, move.far)]
         self.apart = {(cell.place, good(cell), cell.lot) for cell in cells if spot(cell) == "stock" and cell.lot}
         self.works = {}
         for rank in range(len(self.entries)):
@@ -144,7 +148,7 @@ class Twin:
         for name, chain in chains.items():
             if any(row["effectiveMs"] is None or row["admittedMs"] is None for row in chain):
                 self.undated.append(name)
-            elif chain[0]["id"] == name:
+            else:
                 found.append((int(chain[0]["effectiveMs"]), order[name], sorted(chain, key=lambda row: row["revision"])))
         self.undated.sort()
         for time, _, chain in sorted(found, key=lambda row: row[:2]):
@@ -159,7 +163,7 @@ class Twin:
             for amount, near, far, clears in moves(row):
                 opened = clears and self.root(self.rows[clears.rpartition(":")[0]])["id"]
                 clears, opened = (None, None) if opened == chain[0]["id"] else (clears, opened)
-                for way in [way for way in reversed(stands) if way[:2] == (far, near) and (way[2] == opened or not opened and turns[way] < turn)]:
+                for way in [way for way in reversed(stands) if way[:2] == (far, near) and not opened and turns[way] < turn]:
                     part = min(amount, stands[way].amount)
                     stands[way], amount = stands[way]._replace(amount=stands[way].amount - part), amount - part
                 if amount:
@@ -209,19 +213,20 @@ class Twin:
     def follow(self, rank):
         entry, ship = self.entries[rank], None
         for move in entry.moves:
-            for cell, opens in ((move.near, False), (move.far, True)):
+            for cell, sign in ((move.near, -1), (move.far, 1)):
                 mark = code(cell) == "memo:open"
-                ship = cell.lot if mark and tail(cell) == "busy" and opens and cell.lot else ship
+                ship = cell.lot if mark and tail(cell) == "busy" and sign > 0 and cell.lot else ship
                 shell = mark and tail(cell) in WORK
                 if not cell.lot or not shell and spot(cell) != "job":
                     continue
                 job = self.named_job(entry, move)
-                work = self.works.setdefault(cell.lot, {"kind": "job", "job": job, "ship": None, "begun": entry.time, "ended": entry.time, "first": rank, "marked": False})
+                work = self.works.setdefault(cell.lot, {"kind": "job", "job": job, "ship": None, "begun": entry.time, "ended": entry.time, "first": rank, "marks": []})
                 if shell:
-                    work.update(kind=tail(cell), marked=True, ended=None if opens else entry.time)
+                    work["marks"].append(sign * move.amount)
+                    work.update(kind=tail(cell), ended=None if sum(work["marks"]) > 0 else entry.time)
                 work["job"] = work["job"] or job
         for work in [self.works[lot] for lot in {self.lot(entry, move) for move in entry.moves} if lot]:
-            work.update(last=rank, ended=work["ended"] if work["marked"] else entry.time)
+            work.update(last=rank, ended=work["ended"] if work["marks"] else entry.time)
         if ship and entry.at["lot"] in self.works:
             self.works[entry.at["lot"]]["ship"] = ship
 
@@ -249,51 +254,31 @@ class Twin:
         return out
 
     def play(self):
-        for rank in range(len(self.entries)):
-            if rank == self.start:
-                self.opening = [(pot, label, amount) for pot, label, amount in self.held()]
-            early, inputs, late = self.order(rank)
-            rest = self.run(early + inputs, False)
-            self.run(rest + late, True)
+        ticks = defaultdict(list)
+        for rank, entry in enumerate(self.entries):
+            ticks[entry.time].append(rank)
+        for ranks in ticks.values():
+            if ranks[0] == self.start:
+                self.opening = self.held()
+            waiting = [turn for rank in ranks for turn in self.turns(rank) if turn.near != turn.far]
+            while waiting:
+                turn = min(waiting, key=lambda turn: self.waits(turn, [one for one in waiting if one is not turn]))
+                waiting = [one for one in waiting if one is not turn]
+                self.step(turn)
         if self.start == len(self.entries):
-            self.opening = [(pot, label, amount) for pot, label, amount in self.held()]
+            self.opening = self.held()
+
+    def waits(self, turn, others):
+        if counted(turn):
+            return 5 if turn.gap.missing else 3
+        if code(turn.move.near) == "in:made" and any(one.rank == turn.rank and one.end == "made-into" for one in others):
+            return 2
+        there = turn.near is None or sum(self.pots[turn.near].values()) >= turn.move.amount - DUST
+        more = turn.near is not None and any(one.far == turn.near and not (counted(one) and not one.gap.missing) for one in others)
+        return (0, 1)[more] if there else (4, 6)[more]
 
     def held(self):
         return [(pot, label, amount) for pot, labels in self.pots.items() if pot.spot != "end" for label, amount in labels.items() if amount > DUST]
-
-    def order(self, rank):
-        turns, at = self.turns(rank), self.entries[rank].at
-        makes = lambda turn: turn.far is not None and (turn.far.spot == "job" or turn.end == "made-into")
-        inputs = [turn for turn in turns if makes(turn)]
-        shops = {turn.move.far.lot or at["lot"] for turn in inputs}
-        drawn = {turn.near for turn in inputs}
-        while True:
-            more = [turn for turn in turns if turn not in inputs and turn.near and turn.near.spot in ("stock", "goods", "plant") and turn.far and turn.far != turn.near and turn.far in drawn]
-            if not more:
-                break
-            inputs += more
-            drawn |= {turn.near for turn in more}
-        out = [], [], []
-        for turn in turns:
-            outside = turn.near is None
-            product = spot(turn.move.near) == "outside" and spot(turn.move.far) in ("goods", "end") and (turn.move.near.lot or at["lot"]) in shops
-            out[1 if turn in inputs else 0 if outside and not product else 2].append(turn)
-        return out
-
-    def run(self, waiting, force):
-        while waiting:
-            later = []
-            for turn in waiting:
-                if turn.near and turn.near != turn.far and sum(self.pots[turn.near].values()) < turn.move.amount - DUST:
-                    later.append(turn)
-                else:
-                    self.step(turn)
-            if len(later) == len(waiting):
-                if not force:
-                    return later
-                self.step(later.pop(0))
-            waiting = later
-        return []
 
     def draw(self, turn):
         pot, left, out = self.pots[turn.near], turn.move.amount, Counter()
@@ -315,8 +300,6 @@ class Twin:
         return line(code(near))
 
     def step(self, turn):
-        if turn.near == turn.far:
-            return
         entry, move = self.entries[turn.rank], turn.move
         own = entry.id == self.asked
         if turn.near is None:
@@ -539,8 +522,8 @@ def raw(twin, out, fates, sales):
             rows = sales[rank, item]
             whole = sum(size for _, size in rows)
             for load, size in rows:
-                out.loose["lot", load.lot, "result"] += 4 * abs(price) / whole
-                out.loose["lot", load.lot, "gave", load.item, load.place, "received"] += 4 * abs(price) / whole
+                for line in (("result",), ("received", "sales", item, places[item]), ("gave", load.item, load.place, "received")):
+                    out.loose["lot", load.lot, *line] += 4 * abs(price) / whole
                 if load.lot and not load.item:
                     out["lot", load.lot, "received", "sales", item, places[item]] += price * size / whole
                 else:

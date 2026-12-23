@@ -5,7 +5,7 @@ use wire::{J, R, obj, s};
 use crate::engine::{NO, Step};
 use crate::labels::{Turned, Way};
 use crate::refs::Sum;
-use crate::report::{end, head, list, word};
+use crate::report::{by_name, end, head, list, word};
 use crate::roles::{self, End};
 use crate::scope::Kind;
 use crate::table::Facts;
@@ -23,7 +23,7 @@ type Told<'a> = (usize, Sym, Sym, Side<'a>, Side<'a>);
 
 #[derive(Debug, Default)]
 struct Trail<'a> {
-    starts: BTreeMap<(u32, usize), i128>,
+    starts: BTreeMap<(usize, u32), i128>,
     back: BTreeMap<usize, i128>,
     ahead: BTreeMap<usize, i128>,
     ends: BTreeMap<Way<'a>, Sum>,
@@ -39,13 +39,14 @@ pub fn document(facts: &Facts, ask: Ask, words: Vec<(&'static str, &str)>, most:
     let entry = if let Ask::Entry(rank) = ask { moved(facts, rank) } else { J::Null };
     let steps = |carried: &BTreeMap<usize, i128>| list(&lines(facts, carried), most, "cr", |row| credits(facts, row.0.1, row.1), |row| step(facts, row));
     let sold = trail.sold(facts);
-    let starts: Vec<((u32, usize), i128)> = trail.starts.into_iter().filter(|row| row.1 != 0).collect();
-    let ends: Vec<(Way, Sum)> = trail.ends.into_iter().filter(|row| row.1.amount != 0).collect();
+    let starts: Vec<((usize, u32), i128)> = trail.starts.into_iter().filter(|row| row.1 != 0).collect();
+    let mut ends: Vec<(&Way, &Sum)> = trail.ends.iter().filter(|row| row.1.amount != 0).collect();
+    by_name(facts, &mut ends);
     let mut out = head(facts.scope, "gaiap-trace/1");
     out.extend([("asked", obj(words.into_iter().map(|(name, text)| (name, s(text))).collect())), ("entry", entry),
-        ("starts", list(&starts, most, "cr", |row| credits(facts, facts.labels.origins[row.0.0 as usize].origin.unit, row.1), |row| start(facts, row.0, row.1))),
+        ("starts", list(&starts, most, "cr", |row| credits(facts, facts.labels.origins[row.0.1 as usize].origin.unit, row.1), |row| start(facts, row.0, row.1))),
         ("back", steps(&trail.back)), ("ahead", steps(&trail.ahead)),
-        ("ends", list(&ends, most, "cr", |row| credits(facts, row.0.unit, row.1.amount), |row| outcome(facts, &row.0, &row.1, sold.get(&row.0))))]);
+        ("ends", list(&ends, most, "cr", |row| credits(facts, row.0.unit, row.1.amount), |row| outcome(facts, row.0, row.1, sold.get(row.0))))]);
     Ok(obj(out))
 }
 
@@ -68,7 +69,7 @@ impl<'a> Trail<'a> {
             let size: i128 = turned.strands.iter().filter(|strand| labels.label(strand.0).origin == origin).map(|strand| strand.2 as i128).sum();
             if size > 0 { self.ahead.insert(at, size); }
             let new = turned.step.from == NO || facts.tanks.end(turned.step.from).is_none();
-            if new && turned.born.1 > 0 && labels.label(turned.born.0).origin == origin { *self.starts.entry((origin, turned.step.rank)).or_insert(0) += turned.born.1 as i128; }
+            if new && turned.born.1 > 0 && labels.label(turned.born.0).origin == origin { *self.starts.entry((turned.step.rank, origin)).or_insert(0) += turned.born.1 as i128; }
         }
         self.ends = labels.ends.iter().filter(|row| row.0.0 == origin).map(|row| (row.0.1, row.1.clone())).collect();
     }
@@ -134,7 +135,7 @@ impl<'a> Trail<'a> {
                     if within && leaves.is_some_and(|end| wants(end, old)) { mine.0 -= amount as i128; }
                     asked += mine.0;
                     let first = part(&mut mine, born(turned, old))?;
-                    if first != 0 { *self.starts.entry((labels.label(old).origin, step.rank)).or_insert(0) += first; }
+                    if first != 0 { *self.starts.entry((step.rank, labels.label(old).origin)).or_insert(0) += first; }
                     let cell = cells.entry((step.from, old)).or_default();
                     (cell.0, cell.1) = (cell.0 + mine.0, cell.1 + mine.1);
                 }
@@ -196,9 +197,9 @@ fn told<'a>(facts: &Facts<'a, '_>, step: &Step) -> Told<'a> {
     (step.rank, scope.cell(m.to).unit, scope.job(entry, m), side(step.from, facts.labels.how(step)), side(step.to, End::Returned.name()))
 }
 
-fn start(facts: &Facts, at: (u32, usize), amount: i128) -> J {
-    let entry = facts.scope.entry(at.1);
-    obj(vec![("key", s(&facts.key(at.0))), ("amount", big(amount)), ("entry", s(facts.scope.id(at.1))), ("atMs", clock(entry.effective)), ("evidence", evidence(facts, at.1))])
+fn start(facts: &Facts, at: (usize, u32), amount: i128) -> J {
+    let entry = facts.scope.entry(at.0);
+    obj(vec![("key", s(&facts.key(at.1))), ("amount", big(amount)), ("entry", s(facts.scope.id(at.0))), ("atMs", clock(entry.effective)), ("evidence", evidence(facts, at.0))])
 }
 
 fn evidence(facts: &Facts, rank: usize) -> J { J::Arr(facts.scope.entry(rank).evidence.iter().map(|id| s(facts.scope.text(*id))).collect()) }

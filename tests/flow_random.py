@@ -1,9 +1,9 @@
 """Make random books of the faction Lantern: trips, jobs and trade that fit together, mixed with gaps, late, undated and corrected entries and moves that make no sense."""
 
 import random
-from collections import Counter
+from collections import Counter, defaultdict
 
-from flow_journals import HOUR, Journal, dims, move, policy, purpose
+from flow_journals import HOUR, Journal, back, dims, move, policy, purpose
 from flow_twin import CHART, Cell, moves
 
 PLACES, ITEMS, KINDS = ("aurora", "borealis", "quarry", "foundry"), ("fuel", "ore", "plates", "water"), ("hauler", "miner")
@@ -25,7 +25,7 @@ class World:
     def __init__(self, seed, scale=1_000_003):
         self.r, self.scale, self.book, self.hour = random.Random(seed), scale, Journal(), 0
         self.held, self.count, self.works, self.sales, self.gaps, self.net = Counter(), Counter(), {}, [], [], {}
-        self.odd = self.r.choice((0, 0, .05, .3))
+        self.odd, self.pace = self.r.choice((0, 0, .05, .3)), self.r.choice(((0, 0, 1, 1, 2, 5),) * 4 + ((0,) * 9 + (1,),))
 
     def pick(self, options):
         return self.r.choice(tuple(options))
@@ -59,8 +59,9 @@ class World:
     def say(self, kind, at, *lines):
         lines = [line for line in lines if line and line.split()[1] != "0" and len(set(moves({"at": dims(at.split()), "moves": [move(line)]})[0][1:3])) == 2]
         if lines:
-            self.hour += self.pick((0, 0, 1, 1, 2, 5))
-            return self.note(self.book.add(f"{kind}-{len(self.book.rows) + 1}", None if self.often(.01) else self.hour, at, *lines, kind=kind, known=self.hour))
+            self.hour += self.pick(self.pace)
+            hour = None if self.often(.01) else max(self.hour - self.r.randint(1, 40), 0) if self.often(.04) and "clears=" not in str(lines) else self.hour
+            return self.note(self.book.add(f"{kind}-{len(self.book.rows) + 1}", hour, at, *lines, kind=kind, known=self.hour))
 
     def shelf(self):
         full = [(cell.place, cell.unit[5:]) for cell, units in self.held.items() if cell.account == "held:free" and cell.unit[5:] in ITEMS and cell.unit.startswith("item:") and units > 0]
@@ -120,11 +121,7 @@ class World:
     def spend(self):
         word, lot = self.pick(COSTS), self.pick(("", "", " lot=bill-4", *(f" lot={lot}" for lot in self.works)))
         lines = [f"cr {self.size(200)} {CASH} > expense:{word}{lot if word != 'interest' else ''} purpose={job}" for job in self.r.sample(JOBS, self.pick((1, 1, 1, 2)))]
-        self.say("spend", self.at(self.pick(PLACES)), *(self.back(line) if self.often(.15) else line for line in lines))
-
-    def back(self, line):
-        unit, amount, rest = line.split(" ", 2)
-        return f"{unit} {amount} {' > '.join(reversed(rest.split(' > ')))}"
+        self.say("spend", self.at(self.pick(PLACES)), *(back(line) if self.often(.15) else line for line in lines))
 
     def pay(self):
         self.say("money", self.at(party=self.pick(PARTIES)), f"cr {self.size(500)} {self.pick(PAIRS)}")
@@ -176,7 +173,7 @@ class World:
 
     def fee(self, lot, work):
         line = f"cr {self.size(60)} {self.pick((CASH, 'liability:payable lot=bill-1'))} > {self.pick((work['pot'], 'expense'))}:{self.pick(('fee', 'labor', 'upkeep'))}"
-        self.say("fee", self.on(lot), self.back(line) if self.often(.1) else line)
+        self.say("fee", self.on(lot), back(line) if self.often(.1) else line)
 
     def dig(self, lot, work):
         item, units, account = self.pick(ITEMS), self.size(50), self.pick((f"{work['hold']} place=-", "held:free lot=-"))
@@ -248,7 +245,7 @@ class World:
             (f"cr {cost} asset:stock item={item} lot=- > equity:unidentified item={item}", f"item:{item} {units} held:free lot=- > out:missing"), (f"item:{item} {units} held:free lot=- > out:missing",),
             (f"cr {self.size(90)} equity:unidentified item={item} > asset:stock item={item} lot=-", f"item:{item} {units} in:found > held:free lot=-"), (f"cr {self.size(50)} asset:wip:fuel > equity:unidentified",),
             (f"cr {self.size(50)} equity:unidentified > asset:receivable lot=bill-1",), (f"item:{item} {units} in:found > held:free lot=-", f"unpriced:{item} {units} in:found > held:free lot=-")))
-        self.doubt(self.say("gap", self.at(place, lot=lot), *lines, *(self.pick((str, self.back))(line) for line in lines[-1:] if self.often(.2))))
+        self.doubt(self.say("gap", self.at(place, lot=lot), *lines, *(self.pick((str, back))(line) for line in lines[-1:] if self.often(.2))))
 
     def doubt(self, row):
         for index, one in enumerate(row["moves"] if row else ()):
@@ -307,7 +304,7 @@ class World:
         name = name if self.often(.7) else f"fix-{len(self.book.rows)}"
         self.net[name] = grown
         if lines:
-            self.doubt(self.note(self.book.add(name, when, at, *(self.back(line) for line in lines), *grown, kind=old["kind"], corrects=old["id"], known=self.hour)))
+            self.doubt(self.note(self.book.add(name, when, at, *(back(line) for line in lines), *grown, kind=old["kind"], corrects=old["id"], known=self.hour)))
 
     def live(self, steps):
         deeds = ((self.buy, 9), (self.sell, 7), (self.work, 28), (self.use, 4), (self.spend, 4), (self.pay, 4), (self.gain, 3), (self.carry, 5), (self.unbuy, 1), (self.unsell, 1), (self.ship, 4), (self.aside, 4),
@@ -332,6 +329,19 @@ class World:
         return policy(*rows, start=start, stop=stop, known=r.randint(stop, last + 9), quotes=quotes, keep=[(item, r.choice(PLACES), self.size(9)) for item in r.sample(ITEMS, 2)], idle=r.choice((None, 6, 24, 99)))
 
 
+def told_otherwise(made, rules):
+    period, hours = rules["period"], defaultdict(list)
+    counts = [row for row in made.book.rows if int(row["effectiveMs"] or 0) <= int(period["toMs"]) and int(row["admittedMs"] or 0) <= int(period["knownByMs"])]
+    for row in counts:
+        hours[row["effectiveMs"]].append(row)
+    spots, other = iter(made.r.sample(range(len(counts)), len(counts))), Journal()
+    other.rows = [row for _, row in sorted(pair for group in hours.values() for pair in zip(sorted(next(spots) for _ in group), group))]
+    return other.text()
+
+
 def world(seed, scale=1_000_003, steps=None):
     made = World(seed, scale)
-    return made.live(steps or made.r.choice((12, 40, 90, 160))), made.rules()
+    made.live(steps or made.r.choice((12, 40, 90, 160)))
+    if made.often(.2):
+        made.r.shuffle(made.book.rows)
+    return made, made.rules()

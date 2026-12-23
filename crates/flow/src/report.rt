@@ -135,6 +135,7 @@ fn origins(facts: &Facts, most: usize) -> J {
     let (scope, labels) = (facts.scope, &facts.labels);
     let mut ends: BTreeMap<u32, Vec<(&Way, &Sum)>> = BTreeMap::new();
     for ((origin, way), sum) in &labels.ends { if sum.amount != 0 { ends.entry(*origin).or_default().push((way, sum)); } }
+    for rows in ends.values_mut() { by_name(facts, rows); }
     let mut rows: Vec<(String, u32)> = ends.keys().map(|at| (facts.key(*at), *at)).collect();
     rows.sort();
     let size = |row: &(String, u32)| { let source = &labels.origins[row.1 as usize]; if row.0.starts_with("cr,") { Some(source.opening + source.added.amount) } else { None } };
@@ -144,6 +145,11 @@ fn origins(facts: &Facts, most: usize) -> J {
         with(vec![("key", s(key)), ("opening", big(source.opening)), ("added", big(source.added.amount)),
             ("ends", list(ends.get(at).map(|rows| rows.as_slice()).unwrap_or(&[]), most, "amount", |row| Some(row.1.amount), |row| end(facts, row.0, row.1, Vec::new())))], &seen)
     })
+}
+
+pub fn by_name(facts: &Facts, ends: &mut Vec<(&Way, &Sum)>) {
+    let text = |sym| facts.scope.text(sym);
+    ends.sort_by_key(|(way, _)| (text(way.unit), way.end.name(), way.name, way.what, way.item, text(way.job), text(way.place), text(way.lot)));
 }
 
 pub fn end(facts: &Facts, way: &Way, sum: &Sum, more: Row) -> J {
