@@ -652,6 +652,11 @@ class Rules(Case):
         self.assertEqual({(row["item"], row["place"]): (row["units"], row["cost"], row["received"], row["sold"]["units"], row["lost"]["units"], row["held"]["cost"]) for row in lot["gave"]},
             {("ore", None): ("4", "40", "0", "0", "4", "0"), ("ore", "aurora"): ("6", "80", "90", "3", "0", "50")})
 
+    def test_what_a_trip_received_and_gave_back_is_no_line_of_it(self):
+        fee = f"cr 30 revenue:service:mail > {CASH}"
+        page = self.flows(books((1, "purpose=a lot=run-1", *begun("run-1"), fee), (2, "purpose=a lot=run-1", back(fee))), policy("a"))
+        self.assertEqual((self.lot(page, "run-1")["received"], self.job(page, "a")["received"]), ([], []))
+
     def test_a_trip_has_the_ship_that_it_took_last(self):
         taken = "count 1 memo:contra lot=ship:2 > memo:open:busy lot=ship:2", "count 1 memo:open:busy lot=ship:1 > memo:contra lot=ship:1"
         page = self.flows(books((1, "purpose=a lot=run-1", *begun("run-1", ship="ship:1")), (2, "purpose=a lot=run-1", *taken)), policy("a"))

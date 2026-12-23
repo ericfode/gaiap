@@ -78,6 +78,7 @@ MUTANTS = (
     ("trips stand in the order of the file", "table", "out.sort_by(|a, b| a.id.cmp(&b.id));", ""),
     ("shelves stand in the order of the file", "table", "piles.sort_by_key(|row| (row.0.0, self.scope.text(row.0.1), self.scope.text(row.0.2)));", ""),
     ("the lines of a job stand in the order of the chart", "table", "for lines in [&mut job.received, &mut job.costs, &mut job.lost] { lines.sort(); }", ""),
+    ("a trip shows what it received and gave back", "table", ".take_while(|row| row.0.lot == id).filter(|row| row.1.amount != 0)", ".take_while(|row| row.0.lot == id)"),
     ("the lines of a trip stand in the order of the file", "table", "for lines in [&mut lot.received, &mut lot.costs, &mut lot.lost] { lines.sort(); }", ""),
     ("what a trip took stands in the order of the file", "table", "lot.took.sort();", ""),
     ("what a trip gave stands in the order of the file", "table", "lot.gave.sort();", ""),
