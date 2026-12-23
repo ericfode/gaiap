@@ -284,20 +284,17 @@ impl Story<'_> {
         for ((account, unit), amount) in balances {
             let found = self.register.find(self.names, account);
             if amount == 0 || matches!(found.kind, Kind::Cause | Kind::Estimate | Kind::Fitted) { continue; }
-            let name = if found.kind == Kind::Between { self.names.intern("elsewhere") } else if found.holes.is_empty() { found.name } else { self.unnamed(&found.holes) };
+            let name = if found.kind == Kind::Between { self.names.intern("elsewhere") } else if found.holes.is_empty() { found.name } else { self.unnamed(&found.holes, account) };
             *sums.entry((Spot { kind: found.kind, name }, unit)).or_insert(0) += amount;
         }
         sums
     }
 
-    fn at_base(&mut self, plant: Sym) -> Sym {
-        let name = self.text(plant).strip_prefix("station:").unwrap_or("").to_string();
-        self.names.intern(&name)
-    }
-
-    fn unnamed(&mut self, holes: &str) -> Sym {
+    fn unnamed(&mut self, holes: &str, account: Sym) -> Sym {
         let (from, to) = (holes.find('{').unwrap_or(0), holes.find('}').unwrap_or(0));
-        self.names.intern(&format!("{}before{}", &holes[..from], &holes[to + 1..]))
+        let base = self.text(account).strip_prefix("asset:ppe:facilities").unwrap_or("");
+        let name = format!("{}before{}{base}", &holes[..from], &holes[to + 1..]);
+        self.names.intern(&name)
     }
 
     fn newcomers(&mut self, tale: &Tale, start: i64, sums: &Sums) -> BTreeSet<Sym> {
@@ -354,10 +351,10 @@ impl Story<'_> {
             if amount < 0 { self.ask(BELOW, spot.name, unit, amount); self.early(spot, unit, -amount); }
             if amount <= 0 { continue; }
             if spot.kind == Kind::Plant {
-                let item = self.names.text(spot.name).split(':').next().unwrap_or("plant").to_string();
-                let line = obj(vec![("lot", s(self.names.text(spot.name))), ("item", s(&item)), ("amount", txt(amount))]);
-                places.entry(spot.name).or_default().1.push(line);
-                let place = self.at_base(spot.name);
+                let name = self.text(spot.name).to_string();
+                let parts: Vec<&str> = name.split(':').collect();
+                places.entry(spot.name).or_default().1.push(obj(vec![("lot", s(&name)), ("item", s(parts[0])), ("amount", txt(amount))]));
+                let place = self.names.intern(parts[parts.len() - 1]);
                 self.lots.insert(spot.name, crate::story::Lot { kind: "plant", place, party: NONE });
                 continue;
             }
