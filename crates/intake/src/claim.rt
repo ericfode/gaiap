@@ -4,7 +4,7 @@ use wire::{J, R, Sheet};
 use crate::accounts::{Kind, Register};
 use crate::deal::placed;
 use crate::fact::{Fact, Facts};
-use crate::flow::{BUY, FOUND, Flow, GUESSED, MISSING, Pairing, SELL, Spot, carve, pick, sum};
+use crate::flow::{BUY, FOUND, Flow, GUESSED, LEVY, MISSING, Pairing, SELL, Spot, UNSET, carve, pick, sum};
 use crate::read::{Rows, centi, plain, sym, units, word};
 use crate::told::{Bag, Fill, Told, bag, field, filled, list, sold, text, waits};
 
@@ -13,7 +13,6 @@ const NOWHERE: usize = usize::MAX;
 pub const PAYOUT: &str = "collect:recovery:insurance";
 pub const CASUALTY: &str = "lose:casualty";
 pub const SUPPORT: &str = "collect:support";
-pub const LEVY: &str = "levy";
 const UNSHOWN: &str = "a message or a late answer names a sum that no reading shows";
 const MIXED: &str = "one answer names several partners, and their parts do not add up";
 
@@ -119,7 +118,7 @@ impl Tale {
             found.push(at);
         }
         let home = found.iter().copied().min().unwrap_or(NOWHERE).min(claim.teller);
-        let mut flows = claim.flows.clone();
+        let mut flows: Vec<Flow> = claim.flows.iter().map(|flow| Flow { sure: true, ..*flow }).collect();
         for (((spot, unit), amount), at) in cells.iter().zip(&found) {
             if *at != NOWHERE {
                 self.take(claim, *at, *spot, *unit, *amount);
@@ -411,7 +410,7 @@ impl<'a> Teller<'a> {
             let (unit, done) = (self.names.intern(&format!("item:{item}")), if action == "buy" { units(&field(&one, "quantity")) } else { sold(&one) });
             if action == "cancel_order" {
                 let to = if text(&field(&one, "delivered_to")) == "cargo" { hold } else { locker };
-                flows.extend([Flow::moved(unit, units(&field(&gone, "quantity")), asks, to), Flow::moved(cr, centi(&field(&one, "returned_credits")), bids, purse)]);
+                flows.extend([Flow::moved(unit, units(&field(&gone, "quantity")), asks, to), Flow::came(cr, centi(&field(&one, "returned_credits")), purse, UNSET)]);
             } else if action.contains("buy") {
                 let stored = filled(&one, "delivered_to_storage").map(units).unwrap_or(if text(&field(&told.args, "deliver_to")) == "storage" { done } else { 0 });
                 flows.extend([Flow::came(unit, stored, locker, BUY), Flow::came(unit, done - stored, hold, BUY)]);
@@ -424,7 +423,7 @@ impl<'a> Teller<'a> {
         }
         if action.contains("buy") {
             let (worth, tax) = told.waiting().unwrap_or((0, 0));
-            flows.extend([Flow::went(cr, told.total("total_spent") + told.total("total_cost"), purse, BUY), Flow::moved(cr, worth, purse, bids), Flow { word: LEVY, ..Flow::moved(cr, tax, purse, bids) }]);
+            flows.extend([Flow::went(cr, told.total("total_spent") + told.total("total_cost"), purse, BUY), Flow::moved(cr, worth, purse, bids), Flow::went(cr, tax, purse, LEVY)]);
         } else {
             flows.push(Flow::came(cr, told.total("total_earned") + told.fills().iter().map(|fill| fill.bonus).sum::<i128>(), purse, SELL));
         }

@@ -198,8 +198,9 @@ impl Story<'_> {
             let locker = self.shelf(self.now.actor);
             for (unit, amount) in cargo {
                 let unit = self.names.intern(&unit);
-                let shown = sum(&self.flows, |flow| flow.unit == unit && flow.comes());
-                if amount > shown { self.flows.push(Flow { early: [false, true], ..Flow::came(unit, amount - shown, locker, "gain:salvaged") }); }
+                let mut left = amount;
+                for flow in self.flows.iter_mut().filter(|flow| flow.unit == unit && flow.comes()) { (left, flow.sure) = (left - flow.amount, true); }
+                if left > 0 { self.flows.push(Flow { early: [false, true], ..Flow::came(unit, left, locker, "gain:salvaged") }); }
             }
             self.passes();
             self.uncover(lot, self.now.at);

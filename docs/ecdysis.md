@@ -77,20 +77,22 @@ flowchart LR
 | Into our goods aboard, by units, the way out too | The ship lands with them |
 | To the job of the trip | It brings nothing, or carries the goods of others |
 
+A trip ends when its goods land, when the ship is empty where it began, or when its pilot gets another order.
+
 ## What the rows become
 
 | In the fleet | In the books of ecdysis | Here |
 |---|---|---|
 | Goods or fuel bought | A cost on that day | `buy`. Stock until it is sold, used or lost |
-| An offer to buy | The price is set aside, the tax is spent | `begin`. Price and tax are set aside. Each fill is a `buy` with its share of the tax |
-| An offer to sell | The goods are set aside | `begin`. Each fill is a `sell` |
+| An offer to buy | The price is set aside, the tax is spent | What is filled at once is a `buy`. For the rest `begin`: price and tax are set aside, and each fill is a `buy` with its share of the tax |
+| An offer to sell | The goods are set aside | What is filled at once is a `sell`. For the rest `begin`, and each fill is a `sell` |
 | Ore mined, goods looted or salvaged | Units, at the price of today | `gain`. They cost what the trip cost, often nothing |
 | A job in a plant | The fee is a cost | `begin` and `yield`. Parts and fee go into the product |
 | A ship or a module | A cost when bought | Equipment at what it cost, until it is sold, lost or scrapped. Nothing wears out |
 | Goods lent by a mission or a sender | Stock | `begin` as `custody`. They belong to the giver until they are handed in |
-| A trade between two of our pilots | A purchase and a sale | `move`. Nobody earned anything |
+| A trade between two of our pilots, or fuel from one to the other | A purchase and a sale, or a loss and a gift | `move`. Nobody earned anything |
 | A gift to a stranger | On its way for ever | `use` as `aid`, at cost |
-| Insurance | A cost when paid | `begin` as `prepaid`. A cost when it runs out or pays |
+| Insurance | A cost when paid | `begin` as `prepaid`. When it runs out or pays, a cost of the job that bought it |
 | Water that a station uses up | A cost at the price of today | `use` as `upkeep:station`, at cost |
 | A command without an answer | Unexplained | `begin` as `unresolved`. What went is set aside until the answer or a reading comes |
 | Something came or went for no known reason | Unexplained, or a cost | `gap`, found or missing. Never part of the result |
@@ -162,11 +164,16 @@ The importer never guesses. What it cannot place shows up in one of two ways.
 
 | The question speaks of | Then |
 |---|---|
-| A sale whose goods nobody saw | The credits are booked. Ask the pilot what was sold |
+| A sale, and nobody saw which goods left | The credits are booked. Ask the pilot what was sold |
+| A trade inside the faction, and only one half was seen | It is booked, and nobody is named as the partner. Ask the other pilot |
+| A sum that no reading shows, or partners whose parts do not add up | The sum is not booked, or the trade is booked without its partners |
+| A job that delivered, and nobody saw it begin | Its goods count as old stock |
+| A debt, a building, a drone or another change without a reason | It is not booked. Ask the pilot |
 | Goods of others that are gone | You may owe them. ecdysis does not say how much |
 | Rent, or credits of guests | ecdysis reckons them, and no record says who paid. The credits of guests may be among the found ones |
-| Rows that have left the database | The file was taken too late. The change is booked as a gap |
+| Something under way or built in before the books, or a place below zero | It is not in the opening. Nobody knows where it is, or what it cost |
 | Old stock without a price | It has no cost until it is gone |
+| Rows that have left the database, or a change between two files | The file was taken too late. The change is booked as a gap |
 | An account that this program does not know | A new version of ecdysis. Its amounts are gaps until the account has a line in `accounts.txt` |
 
 | ecdysis does not keep | So |

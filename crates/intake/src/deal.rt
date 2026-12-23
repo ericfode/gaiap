@@ -1,17 +1,14 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use ledger::model::{NONE, Names, Sym};
 use wire::{J, obj, s};
 use crate::accounts::Kind;
-use crate::claim::LEVY;
-use crate::flow::{BUY, FOUND, Flow, MISSING, SELL, Spot, pick, sum};
+use crate::flow::{BUY, FOUND, Flow, LEVY, MISSING, SELL, SET, Spot, UNSET, carve, pick, sum};
 use crate::story::{Data, Story, with};
 use crate::told::{Told, field, sold, text};
 
 const HALF: &str = "a trade inside the faction, and only one half was seen";
 const UNNAMED: &str = "a sale, and nobody saw which goods left";
 const SHARED: &str = "one price for several goods, shared by what each would bring";
-const SET: &str = "set";
-const UNSET: &str = "unset";
 
 pub fn station(names: &Names, place: Sym) -> &str {
     let mut parts = names.text(place).split(':');
@@ -27,36 +24,30 @@ fn owner(names: &mut Names, spot: Spot) -> Sym {
 
 fn stall(names: &mut Names, unit: Sym, from: Spot, here: Sym) -> Spot {
     let (owner, base) = (owner(names, from), names.find(station(names, from.name)).unwrap_or(NONE).or(here));
-    let who = if owner.is_none() { "faction" } else { names.text(owner) };
+    let who = names.text(owner);
     let (kind, name) = if names.text(unit) == "cr" { (Kind::Bid, format!("bids:{who}")) } else { (Kind::Ask, format!("asks:{}:{who}", names.text(base))) };
     Spot { kind, name: names.intern(&name) }
 }
 
 pub fn placed(names: &mut Names, told: &Told, here: Sym, flows: Vec<Flow>) -> Vec<Flow> {
     let (cr, mut flows) = (names.intern("cr"), flows);
-    let mut set = pick(&mut flows, |flow| flow.word == SET);
-    for give in set.iter_mut() {
-        for take in pick(&mut flows, |flow| flow.word == UNSET && flow.unit == give.unit) {
-            let part = give.amount.min(take.amount);
-            give.amount -= part;
-            flows.push(Flow::moved(give.unit, part, give.from, take.to));
-            flows.push(Flow { amount: take.amount - part, ..take });
-        }
-    }
-    for flow in set {
-        if flow.from.kind.offered() { flows.push(flow); continue; }
+    let mut read: BTreeMap<(Spot, Sym), i128> = BTreeMap::new();
+    for flow in flows.iter().filter(|flow| flow.comes()) { *read.entry((flow.to, flow.unit)).or_insert(0) += flow.amount; }
+    for flow in pick(&mut flows, |flow| flow.word == SET) {
+        if flow.from.kind.offered() { flows.push(Flow { word: MISSING, ..flow }); continue; }
         let (buys, lot) = (flow.unit == cr, stall(names, flow.unit, flow.from, here));
-        let shown = sum(&flows, |one| one.to == lot && one.unit == flow.unit);
         let fee = if buys { (told.total("listing_fee") - sum(&flows, |one| one.word == "spend:fee")).clamp(0, flow.amount) } else { 0 };
-        let rest = flow.amount - fee;
+        let (rest, there) = (flow.amount - fee, sum(&flows, |one| !one.comes() && one.to == lot && one.unit == flow.unit));
         let waits = if buys { told.waiting() } else { told.listed(names.text(flow.unit).strip_prefix("item:").unwrap_or("")).map(|units| (units, 0)) };
-        let (worth, tax) = waits.unwrap_or((if shown > 0 { shown } else { rest }, 0));
-        let price = (worth - shown).clamp(0, rest);
+        let (worth, tax) = waits.unwrap_or((read.get(&(lot, flow.unit)).copied().unwrap_or(there + rest), 0));
+        let price = (worth - there).clamp(0, rest);
+        let seen = sum(&carve(&mut flows, price, |one| one.comes() && one.to == lot && one.unit == flow.unit), |_| true);
         let done = !buys || worth == 0 || told.results().iter().any(|one| sold(one) > 0);
         let levy = if done { tax.min(rest - price) } else { rest - price };
         flows.push(Flow { amount: fee, word: "spend:fee:listing", ..flow });
-        flows.push(Flow { early: [false, true], ..Flow::moved(flow.unit, price, flow.from, lot) });
-        flows.push(Flow { word: LEVY, ..Flow::moved(flow.unit, levy, flow.from, lot) });
+        flows.push(Flow::moved(flow.unit, seen, flow.from, lot));
+        flows.push(Flow { early: [false, true], ..Flow::moved(flow.unit, price - seen, flow.from, lot) });
+        flows.push(Flow { amount: levy, word: LEVY, ..flow });
         flows.push(Flow { amount: rest - price - levy, word: if buys { BUY } else { SELL }, ..flow });
     }
     flows.retain(|flow| flow.amount != 0);
@@ -65,46 +56,45 @@ pub fn placed(names: &mut Names, told: &Told, here: Sym, flows: Vec<Flow>) -> Ve
 
 impl Story<'_> {
     pub fn offers(&mut self) {
-        for flow in pick(&mut self.flows, |flow| flow.word == UNSET && !flow.to.kind.offered()) { self.unset(flow); }
-        for flow in self.flows.iter_mut().filter(|flow| flow.word == LEVY) {
-            let into = flow.to.kind == Kind::Bid;
-            let tax = self.tax.entry(if into { flow.to.name } else { flow.from.name }).or_insert(0);
-            *tax = (*tax + if into { flow.amount } else { -flow.amount }).max(0);
-            flow.early[into as usize] = false;
+        for flow in pick(&mut self.flows, |flow| flow.word == LEVY) {
+            let lot = stall(self.names, flow.unit, flow.from, NONE);
+            *self.tax.entry(lot.name).or_insert(0) += flow.amount;
+            self.flows.push(Flow::moved(flow.unit, flow.amount, flow.from, lot));
         }
         let lots: BTreeSet<Spot> = self.flows.iter().map(|flow| flow.from).filter(|from| from.kind == Kind::Bid).collect();
         for lot in lots { self.taken(lot); }
-        for flow in self.flows.clone() {
-            if flow.early[0] { self.early(flow.from, flow.unit, -flow.amount); }
-            if flow.early[1] { self.early(flow.to, flow.unit, flow.amount); }
+        for flow in pick(&mut self.flows, |flow| flow.word == UNSET && !flow.to.kind.offered()) { self.unset(flow); }
+    }
+
+    fn waits(&self, lot: Spot, unit: Sym) -> i128 {
+        self.has(lot.name, unit) + sum(&self.flows, |one| one.to == lot && one.unit == unit) - sum(&self.flows, |one| one.from == lot && one.unit == unit)
+    }
+
+    fn taken(&mut self, lot: Spot) {
+        let fills = pick(&mut self.flows, |flow| flow.from == lot);
+        let (tax, mut gone) = (self.taxed(lot.name), 0);
+        let price = (self.waits(lot, self.cr) - tax).max(1);
+        for flow in fills {
+            gone += flow.amount;
+            let left = tax - (gone * tax / price).min(tax);
+            let part = Flow::went(flow.unit, self.taxed(lot.name) - left, lot, "spend:fee:market");
+            self.flows.push(if flow.word == BUY || flow.word == MISSING { Flow { word: flow.word, deal: flow.deal, ..part } } else { part });
+            self.flows.push(flow);
+            self.tax.insert(lot.name, left);
         }
     }
 
     fn unset(&mut self, flow: Flow) {
         let lot = stall(self.names, flow.unit, flow.to, self.now.place);
-        let (pool, held, shown) = (self.taxed(lot.name), self.has(lot.name, flow.unit), sum(&self.flows, |one| one.from == lot && one.unit == flow.unit));
-        let levy = (if shown > 0 { pool } else { flow.amount * pool / held.max(1) }).min(pool).min(flow.amount);
-        let part = (held - pool - shown).clamp(0, flow.amount - levy);
-        self.flows.push(Flow { word: LEVY, ..Flow::moved(flow.unit, levy, lot, flow.to) });
-        self.flows.push(Flow { early: [true, false], ..Flow::moved(flow.unit, part, lot, flow.to) });
-        self.flows.push(Flow { amount: flow.amount - levy - part, word: FOUND, ..flow });
-    }
-
-    fn taken(&mut self, lot: Spot) {
-        let fills = pick(&mut self.flows, |flow| flow.from == lot && flow.word != LEVY);
-        let all = self.has(lot.name, self.cr) + sum(&self.flows, |one| one.to == lot) - sum(&self.flows, |one| one.from == lot);
-        let (tax, mut gone) = (self.taxed(lot.name), 0);
-        for flow in fills {
-            let own = stall(self.names, flow.unit, flow.to, NONE) == lot;
-            if own && !flow.early[0] { self.flows.push(flow); continue; }
-            gone += flow.amount;
-            let left = self.taxed(lot.name);
-            let part = (gone * tax / (if own { all } else { all - tax }).max(1) - (tax - left)).clamp(0, left);
-            self.tax.insert(lot.name, left - part);
-            let along = own || flow.word == BUY || flow.word == MISSING;
-            self.flows.push(if along { Flow { amount: part, early: [false, flow.early[1]], ..flow } } else { Flow::went(flow.unit, part, lot, "spend:fee:market") });
-            self.flows.push(Flow { amount: if own { flow.amount - part } else { flow.amount }, ..flow });
-        }
+        let (tax, waits) = (self.taxed(lot.name), self.waits(lot, flow.unit));
+        let seen = sum(&carve(&mut self.flows, flow.amount, |one| one.from == lot && one.unit == flow.unit && one.word == MISSING), |_| true);
+        let rest = flow.amount - seen;
+        let levy = (rest * tax / waits.max(1)).min(tax).min(rest);
+        let price = (waits - tax).clamp(0, rest - levy);
+        self.tax.insert(lot.name, tax - levy);
+        self.early(lot, flow.unit, -price);
+        self.flows.push(Flow::moved(flow.unit, seen + levy + price, lot, flow.to));
+        self.flows.push(Flow { amount: rest - levy - price, word: FOUND, ..flow });
     }
 
     pub fn taxed(&self, lot: Sym) -> i128 { self.tax.get(&lot).copied().unwrap_or(0) }
@@ -164,14 +154,13 @@ impl Story<'_> {
             let (item, units) = (text(&field(&one, "item_id")), sold(&one));
             if units <= 0 || item.is_empty() { continue; }
             let unit = self.names.intern(&format!("item:{item}"));
-            if !sells {
-                let shelf = self.shelf(who);
-                flows.push(Flow { early: [false, true], ..Flow::came(unit, units, shelf, BUY) });
-            } else if let Some(from) = self.lender(unit, units, who) {
-                flows.push(Flow { early: [true, false], ..Flow::went(unit, units, from, SELL) });
-            }
+            let hold = format!("hold:{}", self.text(who));
+            let (hold, shelf) = (self.spot(Kind::Goods, &hold), self.shelf(who));
+            let from = [hold, shelf].into_iter().find(|spot| self.has(spot.name, unit) >= units);
+            let flow = if sells { from.map(|from| Flow::went(unit, units, from, SELL)) } else { Some(Flow::came(unit, units, shelf, BUY)) };
+            if let Some(flow) = flow { self.early(flow.own(), unit, flow.signed()); }
+            flows.extend(flow);
         }
-        for flow in &flows { self.early(flow.own(), flow.unit, flow.signed()); }
         flows
     }
 
@@ -179,13 +168,6 @@ impl Story<'_> {
         let base = self.text(self.now.place).to_string();
         let name = if who.is_none() { base } else { format!("locker:{base}:{}", self.text(who)) };
         self.spot(Kind::Goods, &name)
-    }
-
-    pub fn lender(&mut self, unit: Sym, units: i128, who: Sym) -> Option<Spot> {
-        let shelf = self.shelf(who);
-        let hold = Spot { kind: Kind::Goods, name: self.names.intern(&format!("hold:{}", self.names.text(who))) };
-        let ask = stall(self.names, unit, shelf, NONE);
-        [hold, shelf, ask].into_iter().find(|spot| self.has(spot.name, unit) >= units)
     }
 
     pub fn shared(&mut self, flows: &[Flow], into: bool) -> Data {

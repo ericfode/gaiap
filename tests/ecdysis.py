@@ -189,7 +189,7 @@ class Stories(Case):
         for line in RULES.strip().splitlines():
             did, posting, wanted = line.split(" | ")
             with self.subTest(case=f"{did} | {posting}"):
-                self.check(f"{STOCK}60 {did}\n  {posting}\n" + "".join(f"= 60 {event}\n" for event in wanted.split(" ; ")))
+                self.check("\n  ".join((f"{STOCK}60 {did}", *posting.split(" ; "))) + "\n" + "".join(f"= 60 {event}\n" for event in wanted.split(" ; ")))
 
     def test_every_story(self):
         for story in CASES.split("\n== ")[1:]:

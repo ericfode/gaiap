@@ -18,9 +18,13 @@ const ADRIFT: &str = "a debt or a building changed, and nobody says why";
 impl Story<'_> {
     pub fn absorb(&mut self) {
         let mut flows = std::mem::take(&mut self.flows);
+        for flow in &flows {
+            if flow.early[0] { self.early(flow.from, flow.unit, -flow.amount); }
+            if flow.early[1] { self.early(flow.to, flow.unit, flow.amount); }
+        }
         let aboard = self.aboard(self.now.actor);
         let seen = flows.iter().any(|flow| aboard.contains(&flow.from) || aboard.contains(&flow.to));
-        for flow in flows.iter_mut().filter(|flow| flow.early == [false; 2]) {
+        for flow in flows.iter_mut().filter(|flow| !flow.sure && flow.early == [false; 2]) {
             let (came, gone) = (!flow.goes(), !flow.comes());
             let told = |spot: Spot| self.ahead.get(&(spot.name, flow.unit)).copied().unwrap_or(0);
             let part = flow.amount.min(if came { told(flow.to) } else { flow.amount }).min(if gone { -told(flow.from) } else { flow.amount }).max(0);

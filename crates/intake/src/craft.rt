@@ -143,7 +143,7 @@ impl Story<'_> {
                 all.extend(shown.iter().map(|flow| Flow { job, ..*flow }));
                 if left == 0 { continue; }
                 self.early(place, unit, left);
-                all.push(Flow { job, early: [false, true], ..Flow::came(unit, left, place, PRODUCT) });
+                all.push(Flow { job, ..Flow::came(unit, left, place, PRODUCT) });
             }
         }
         got.append(&mut all);

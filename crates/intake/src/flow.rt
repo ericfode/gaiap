@@ -21,6 +21,7 @@ pub struct Flow {
     pub deal: usize,
     pub job: Sym,
     pub early: [bool; 2],
+    pub sure: bool,
 }
 
 struct Cell {
@@ -37,6 +38,9 @@ pub const MISSING: &str = "missing";
 pub const GUESSED: &str = "guessed";
 pub const BUY: &str = "buy";
 pub const SELL: &str = "sell";
+pub const SET: &str = "set";
+pub const UNSET: &str = "unset";
+pub const LEVY: &str = "levy";
 
 pub struct Pairing<'a> {
     pub names: &'a mut Names,
@@ -72,15 +76,15 @@ impl Spot {
 
 impl Flow {
     pub fn came(unit: Sym, amount: i128, to: Spot, word: &'static str) -> Flow {
-        Flow { unit, amount, from: Spot::cause(), to, word, root: 0, deal: 0, job: NONE, early: [false; 2] }
+        Flow { word, ..Flow::moved(unit, amount, Spot::cause(), to) }
     }
 
     pub fn went(unit: Sym, amount: i128, from: Spot, word: &'static str) -> Flow {
-        Flow { unit, amount, from, to: Spot::cause(), word, root: 0, deal: 0, job: NONE, early: [false; 2] }
+        Flow { word, ..Flow::moved(unit, amount, from, Spot::cause()) }
     }
 
     pub fn moved(unit: Sym, amount: i128, from: Spot, to: Spot) -> Flow {
-        Flow { unit, amount, from, to, word: "", root: 0, deal: 0, job: NONE, early: [false; 2] }
+        Flow { unit, amount, from, to, word: "", root: 0, deal: 0, job: NONE, early: [false; 2], sure: false }
     }
 
     pub fn comes(&self) -> bool { self.from.kind == Kind::Cause }
@@ -193,7 +197,7 @@ impl Pairing<'_> {
             for into in 0..made.len() {
                 for from in 0..made.len() {
                     let (a, b) = (made[into], made[from]);
-                    if a.to != cause || b.from != cause { continue; }
+                    if a.to != cause || b.from != cause || a.word == SET || b.word == UNSET { continue; }
                     let amount = a.amount.min(b.amount);
                     made[into].amount -= amount;
                     made[from].amount -= amount;
