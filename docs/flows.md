@@ -98,13 +98,13 @@ This page counts in credits, the file in hundredths: 200 cr is `"20000"`. Read `
 
 ## The verdict on a job
 
-The first line that fits. A job answers for all the jobs below it, and `costs` in this table are costs and losses together.
+The first line that fits. A job answers for all the jobs below it. Its goals count for every aim but `earn`. `costs` in this table are costs and losses together.
 
 | `verdict` | `because` | When |
 |---|---|---|
 | `unknown` | Nobody said what this was for | The row for everything without a job |
 | `unknown` | It sold goods, and nobody knows what they had cost | Without that cost it would earn |
-| `serves` | It reached every goal | Its aim is not to `earn`, and each goal has a record |
+| `serves` | It reached every goal | Each goal has a record |
 | `earns` | It received no less than it used up | |
 | `unfinished` | Its work or its goods are still open | An order or project that is not closed |
 | `unfinished` | It has not reached its goal yet | The same |
