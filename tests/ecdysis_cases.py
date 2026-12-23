@@ -128,7 +128,7 @@ spacemolt_shipping/accept | 3 ore stock:carried_freight > hold | begin carried:p
 spacemolt_ship/commission_ship | 500 cr wallet > asset:ship_commission | begin commission:postgres:1 as(build) cash(wallet:pilot-1 500)
 spacemolt_ship/commission_ship | args {"id":"hauler"} ; 500 cr wallet > asset:ship_commission | begin commission:postgres:1 as(build) cash(wallet:pilot-1 500)
 spacemolt_facility/build | 500 cr wallet > asset:ppe:facilities:aurora | buy plant(facility:postgres:1 facility) by(cash wallet:pilot-1 500)
-spacemolt_facility/found_station | 500 cr wallet > asset:ppe:bases | buy plant(station:aurora station) by(cash wallet:pilot-1 500)
+spacemolt_facility/found_station {"base_id":"dusk"} | 500 cr wallet > asset:ppe:bases | buy plant(station:dusk station) by(cash wallet:pilot-1 500)
 spacemolt_facility/deploy_claim_beacon | 2 water hold > asset:ppe_materials:bases | begin build:station:aurora as(build) ; use goods(water 2 hold:pilot-1) into(build:station:aurora) ; yield build:station:aurora plant(station:aurora station) final(yes)
 spacemolt/sell {"item_id":"water","quantity_sold":100,"total_earned":60} | legs cr wallet 5950 revenue:market_sale -6000 expense:exchange_or_service_fee 50 ; 100 water hold > expense:cogs_volume ; 4 ore hold > expense:cogs_volume | sell goods(water 100 hold:pilot-1) by(cash wallet:pilot-1 6000) ; spend by(cash wallet:pilot-1 50) into(fee) ; gap how(missing) goods(ore 4 hold:pilot-1)
 spacemolt/sell {"item_id":"water","fills":[{"quantity":1,"price_each":2,"counterparty":"vega"},{"quantity":1,"price_each":2,"counterparty":"kestrel"}]} | 3 ore nobody > hold | gap how(found) goods(ore 3 hold:pilot-1)
