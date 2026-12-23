@@ -46,12 +46,11 @@ fn gather(tale: &mut Tale, names: &Names, at: usize, [treasury, faction]: [Sym; 
     let (first, pilot, cr) = (sides.len(), tale.facts.all[at].pilot, names.find("cr").unwrap_or(NONE));
     let between = |flow: &Flow| flow.from.kind == Kind::Between || flow.to.kind == Kind::Between;
     for flow in pick(&mut tale.flows[at], |flow| between(flow) || flow.word == BUY || flow.word == SELL) {
-        let (gift, came) = (between(&flow), flow.from.kind == Kind::Between);
-        let (gets, own) = (came || flow.word == BUY, if came { flow.to } else { flow.own() });
+        let (gift, gets) = (between(&flow), flow.word == BUY || flow.from.kind == Kind::Between);
         let old = sides[first..].iter().position(|side| !gift && (side.deal, side.gets) == (flow.deal, gets));
         let number = old.map(|old| first + old).unwrap_or(sides.len());
         if old.is_none() {
-            let (who, named) = (if personal(names, own, names.text(pilot)) { pilot } else { treasury }, tale.deals[flow.deal]);
+            let (who, named) = (if personal(names, flow.own(), names.text(pilot)) { pilot } else { treasury }, tale.deals[flow.deal]);
             sides.push(Side { at, gift, deal: flow.deal, gets, who, named: if named == faction { treasury } else { named }, goods: BTreeMap::new(), cash: 0, flows: Vec::new() });
         }
         let side = &mut sides[number];

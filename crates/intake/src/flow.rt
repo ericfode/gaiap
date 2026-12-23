@@ -91,7 +91,7 @@ impl Flow {
 
     pub fn goes(&self) -> bool { self.to.kind == Kind::Cause }
 
-    pub fn own(&self) -> Spot { if self.comes() { self.to } else { self.from } }
+    pub fn own(&self) -> Spot { if self.from.kind.ours() { self.from } else { self.to } }
 
     pub fn signed(&self) -> i128 { if self.comes() { self.amount } else { -self.amount } }
 

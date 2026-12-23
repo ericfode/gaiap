@@ -126,8 +126,8 @@ impl Story<'_> {
             self.flows.push(new);
         }
         for flow in pick(&mut self.flows, |flow| flow.from.kind == Kind::Between) {
-            let waits = self.lots.iter().find(|row| self.text(*row.0).starts_with("gift:") && self.has(*row.0, flow.unit) == flow.amount).map(|row| *row.0);
             let giver = self.outsider(self.deals[flow.deal]);
+            let waits = self.lots.iter().find(|row| giver.is_none() && self.text(*row.0).starts_with("gift:") && self.has(*row.0, flow.unit) == flow.amount).map(|row| *row.0);
             let word = if giver.is_none() { FOUND } else if flow.unit == self.cr { SUPPORT } else { "gain:given" };
             self.flows.push(match waits { Some(lot) => Flow { from: Spot { kind: Kind::Parcel, name: lot }, word: "", ..flow }, None => Flow { from: Spot::cause(), word, ..flow } });
         }

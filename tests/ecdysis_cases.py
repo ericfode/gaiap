@@ -544,14 +544,14 @@ had 5000 cr wallet
   3 ore revenue:player_trade_volume > hold
 = 120 buy <vega> by(cash wallet:pilot-1 900) goods(ore 3 hold:pilot-1)
 == our offer is taken, and the reading beside it shows both halves
-had 3 ore hold
+had 1000 cr wallet
 60 spacemolt_transfer/trade_offer {"trade_id":"t1"}
-  args {"target":"vega","offer_items":[{"item_id":"ore","quantity":3}],"request_credits":9}
+  args {"target":"vega","offer_credits":9,"request_items":[{"item_id":"ore","quantity":3}]}
 600 observed
   hears trade_complete {"tradeId":"t1"}
-  900 cr nobody > wallet
-  3 ore hold > nobody
-= 600 sell <vega> goods(ore 3 hold:pilot-1) by(cash wallet:pilot-1 900)
+  900 cr wallet > nobody
+  3 ore nobody > hold
+= 600 buy <vega> by(cash wallet:pilot-1 900) goods(ore 3 hold:pilot-1)
 == goods for goods, from hand to hand
 had 5 ore hold
 60 spacemolt_transfer/trade_offer {"trade_id":"t1"}
@@ -1360,7 +1360,7 @@ had 1000 cr wallet
   400 cr wallet > asset:transfer_control_out:fleet
 apart gift cr -400
 = 60 spend <vega> by(cash wallet:pilot-1 400) into(aid)
-== of a parcel and two gifts that wait from an earlier file the gift that fits arrives
+== of a parcel and two gifts that wait from an earlier file the gift that fits arrives, after the same from a stranger
 cut 1 2
 had 20 ore hold, 1 ore hold:pilot-2
 30 spacemolt_shipping/post {"shipment_id":"s1"}
@@ -1371,11 +1371,16 @@ had 20 ore hold, 1 ore hold:pilot-2
 90 spacemolt_storage/deposit
   args {"target":"pilot-2"}
   5 ore hold > stock:gift_transit:aurora
+3650 pilot-2 observed
+  hears gift_received {"senderId":"vega"}
+  5 ore stock:gift_transit:aurora > locker
 3700 pilot-2 observed
   5 ore stock:gift_transit:aurora > locker
+apart gift ore 5
 = 30 begin shipment:s1 as(parcel) goods(ore 5 hold:pilot-1)
 = 60 begin gift:postgres:2 as(parcel) goods(ore 3 hold:pilot-1)
 = 90 begin gift:postgres:3 as(parcel) goods(ore 5 hold:pilot-1)
+= 3650 pilot-2 gain <vega> how(given) goods(ore 5 locker:aurora:pilot-2)
 = 3700 pilot-2 move goods(ore 5 gift:postgres:3) to(locker:aurora:pilot-2)
 = 3700 pilot-2 close gift:postgres:3
 == a command whose answer came late is told once, at its own moment
@@ -1817,15 +1822,20 @@ had 9 ore hold
 = 60 collect <reserve> from(support) to(cash wallet:pilot-1 100)
 = 60 earn <citizens> services(fare) by(cash wallet:pilot-1 1100)
 = 120 earn <citizens> services(fare) by(cash wallet:pilot-1 1300)
-== fuel from one of our pilots only moves
-had 30 fuel tank:pilot-2, 1 fuel tank
+== fuel from one of our pilots only moves, and fuel from the own locker is no answer to the message
+had 30 fuel tank:pilot-2, 1 fuel tank, 5 fuel locker
 60 pilot-2 spacemolt/refuel
   args {"target":"pilot-1"}
   8 fuel tank > nobody
 70 observed
   hears refueled_by {"sourcePlayerId":"pilot-2","fuel":8}
   8 fuel nobody > tank
+300 spacemolt_storage/withdraw
+  hears refueled_by {"sourcePlayerId":"pilot-2","fuel":5}
+  5 fuel locker > tank
 = 60 pilot-2 move goods(fuel 8 tank:pilot-2) to(tank:pilot-1) seen(postgres:1, postgres:2, 70)
+= 300 move goods(fuel 5 locker:aurora:pilot-1) to(tank:pilot-1)
+? 300 tank:pilot-1: a message names a sum that no reading shows: 5 fuel
 == only the fuel of a refuelling goes to the other ship
 had 30 fuel tank, 5 ore hold, 1 fuel tank:pilot-2
 60 spacemolt/refuel
