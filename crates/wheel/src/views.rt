@@ -74,9 +74,9 @@ pub fn fresh(policy: &Policy, quote: &Quote, at: u64) -> bool { quote.at <= at &
 
 pub fn dated(policy: &Policy, (from, to): (u64, u64), quotes: Vec<Quote>, ways: Vec<Way>) -> Policy {
     Policy {
-        entity: policy.entity.clone(), period: Period { from, to, known: policy.period.known }, prior: policy.prior, pools: policy.pools, materiality: policy.materiality, limits: policy.limits.clone(),
+        entity: policy.entity.clone(), period: Period { from, to, known: policy.period.known }, prior: policy.prior, materiality: policy.materiality, limits: policy.limits.clone(),
         purposes: Vec::new(), places: policy.places.clone(), parties: policy.parties.clone(), uses: policy.uses.clone(), quotes, ways, keep: Vec::new(), reserve: policy.reserve, turn: policy.turn,
-        target: None, haircut: policy.haircut, public: policy.public.clone(),
+        target: None, haircut: policy.haircut,
     }
 }
 

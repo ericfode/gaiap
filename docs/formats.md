@@ -78,7 +78,7 @@ What the books cannot know from events: the period, who and what the names stand
  "places":[{"id":"aurora","parent":"system-1","kind":"station"},{"id":"treasury","parent":null,"kind":"account"}],
  "parties":[{"id":"vega","kind":"independent"},{"id":"pilot-3","kind":"member"}],
  "uses":[{"item":"water","place":"aurora","designation":"supply"}],
- "quotes":[{"item":"water","place":"aurora","side":"ask","price":"1400","depth":"5","atMs":"604000000"}],"public":null}
+ "quotes":[{"item":"water","place":"aurora","side":"ask","price":"1400","depth":"5","atMs":"604000000"}]}
 ```
 
 | Field | Choices |

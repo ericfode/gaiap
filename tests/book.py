@@ -284,7 +284,7 @@ class Refusals(Case):
             self.refuse(why, make.written([START]), policy)
 
     def test_a_policy_names_the_row_and_the_field_it_cannot_read(self):
-        full = {**json.loads((LANTERN / "policy.json").read_text()), "prior": POLICY["period"], "limits": {"freshMs": "1", "idleMs": "1", "perHour": "1", "unexplained": "1", "reason": "Why"}}
+        full = {**json.loads((LANTERN / "policy.json").read_text()), "prior": POLICY["period"], "limits": {"freshMs": "1", "idleMs": "1", "unexplained": "1", "reason": "Why"}}
         wrong = {(".".join(step for step in path if isinstance(step, str)), str(other)): (path, how, other) for path, how, other in bent(full) if isinstance(path[-1], str) and other not in ("-1", "0x1")}
         self.assertGreater(len(wrong), 150)
         for (name, _), (path, how, other) in wrong.items():

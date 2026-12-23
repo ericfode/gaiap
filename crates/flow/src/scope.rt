@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use ledger::chart::{CHART, Class, Element};
-use ledger::legs::root;
 use ledger::model::{Cell, Dims, Entry, Journal, Move, NONE, Sym};
 use ledger::policy::Policy;
+use ledger::read::root;
 use wire::R;
 use crate::roles::{Spot, names, spot};
 

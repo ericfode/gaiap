@@ -32,7 +32,7 @@ deps = ["core", "std", "wire", "ledger", "judge", "digest", "common", "inflate"]
 
 [crate.close]
 path = "crates/close"
-deps = ["core", "std", "wire", "ledger", "tally", "attest"]
+deps = ["core", "std", "wire", "ledger", "tally", "attest", "digest"]
 
 [crate.flow]
 path = "crates/flow"

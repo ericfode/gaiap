@@ -524,7 +524,7 @@ def went(side, item, job=None):
 def ten_answers():
     return {"`trust`": [], "`result`": money(REPORT["result"], "result"), "`went`": [went("in", "plate"), went("out", "hauler"), went("out", "fuel"), went("out", None)],
             "`jobs`": money(job("Sell plates"), "perHour") + money(job("Bring ore"), "perHour"), "`crafts`": [each / int(row["units"]) for row in REPORT["crafts"]["rows"] for each in money(row, "adds")],
-            "`stock`": [], "`stuck`": [Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR], "`levers`": money(REPORT["levers"]["rows"][0], "adds"),
+            "`stock`": [], "`stuck`": [Fraction(REPORT["stuck"]["ships"]["rows"][0]["hoursMs"]) / HOUR], "`levers`": money(REPORT["levers"]["rows"][0], "adds"),
             "`wheel`": [], "`ask`": [int(job("Sell plates")["goals"][0]["goal"])]}
 
 
@@ -532,13 +532,13 @@ def ten_answers():
 def two_levers():
     opening, other = [next(row for row in REPORT["levers"]["rows"] if row["kind"] == kind) for kind in ("open", "move")]
     (first, needs), (second, still) = [[*money(row, "adds"), *money(row["needs"], "credits")] for row in (opening, other)]
-    return dict(zip(table("| Lever | Adds a week |"), [[first, needs, int(opening["units"]) + WEEKS[1].moved("out:sold", "item:plate")], [second, still, first - second]]))
+    return dict(zip(table("| Lever | Adds a week |"), [[first, needs, int(opening["units"]) + WEEKS[1].moved("out:sold", "item:plate")], [second, needs, still - needs]]))
 
 
 @case(5)
 def one_bid(last, once):
     units = {row["name"]: int(row["units"]) for row in REPORT["levers"]["rows"] if "bid" in [shared["what"] for shared in row["shares"]]}
-    same([*units.values(), sum(int(row["units"]) for row in REPORT["levers"]["plan"]["levers"] if row["lever"] in units)], [last, last, once])
+    same([*units.values(), sum(int(row["units"]) for row in REPORT["levers"]["plan"]["rows"] if row["lever"] in units)], [last, last, once])
 
 
 @told("**Do:** Ask what of it repeats")
@@ -571,9 +571,8 @@ def jobs_with_hand_overs():
 
 @drawn("| On the list | From |")
 def waiting():
-    hours = Fraction(REPORT["stuck"]["ships"][0]["hoursMs"]) / HOUR
-    usual = money(REPORT["jobs"]["usual"][0], "perHour")[0]
-    return {label: [hours, hours * usual] if label == "Ships without a job" else [] for label in table("| On the list | From |")}
+    ships = REPORT["stuck"]["ships"]["rows"][0]
+    return {label: [Fraction(ships["hoursMs"]) / HOUR, *money(ships, "worth")] if label == "Ships without a job" else [] for label in table("| On the list | From |")}
 
 
 @drawn("| What | From | To |")
@@ -701,7 +700,7 @@ def alone():
     trip(story, "trip-1", 1, 200, {"how": "landed", "goods": load, "to": {"place": "aurora"}}, work, goods=load, **{"from": {"place": "foundry"}, "with": ship})
     story.sell("sale", 2, "plate", 100, 1_200, **work).tell("hours", 2, "work", at=work, time=[{"as": "work", "amount": str(40 * HOUR), "lot": ship}])
     row = story.report("report")["jobs"]["rows"][0]
-    spent = {line["what"]: money(line, "amount")[0] for line in row["spentOn"]}
+    spent = {line["what"]: money(line, "amount")[0] for line in row["spentOn"]["rows"]}
     return {"100 plates sold to Vega": money(row, "received"), "Bought for 6.00 each": [-spent["plate"]], "Fuel": [-spent["fuel"]], "Earned": money(row, "result"), "Per ship hour, 40 hours": money(row, "perHour")}
 
 
@@ -716,7 +715,7 @@ def plan_and_actual():
 @drawn("| Lantern, one trip of 4 hours |")
 def one_trip():
     trips = [job(name) for name in ("Sell plates", "Bring ore")]
-    step = lambda row, *kinds: sum(money(step, "each")[0] for step in row["trip"]["steps"] if step["as"] in kinds) / 10
+    step = lambda row, *kinds: sum(money(step, "each")[0] for step in row["trip"]["steps"]["rows"] if step["as"] in kinds) / 10
     return {"Worth there": [step(row, "received", "gave") for row in trips], "Would cost you here": [step(row, "took") for row in trips], "Fuel": [step(row, "spent") for row in trips],
             "The trip makes": [money(row["trip"], "each")[0] / 10 for row in trips], "Per hour": [money(row, "perHour")[0] for row in trips]}
 

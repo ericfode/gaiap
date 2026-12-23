@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use wire::{J, R, Sheet, View, parse};
-use crate::legs;
+use crate::chart::UNEXPLAINED;
 use crate::model::{Basis, Dims, Entry, Journal, Move, NONE, NOWHERE, Sym, require, valid};
 
 pub fn journal(text: &str) -> R<Journal> {
@@ -185,7 +185,7 @@ pub fn links(j: &Journal) -> R<()> {
         }
         for m in &entry.moves {
             if m.clears.is_none() { continue; }
-            let ((old, root), outward) = legs::root(j, m.clears)?;
+            let ((old, root), outward) = root(j, m.clears)?;
             let (opened, back) = if outward { (root.to, m.from) } else { (root.from, m.to) };
             let same = j.class(opened).code == j.class(back).code && j.cells[opened as usize].unit == j.cells[back as usize].unit;
             require(same, "").map_err(|_| fail("A clearing move goes back to what its root opened"))?;
@@ -197,4 +197,18 @@ pub fn links(j: &Journal) -> R<()> {
         }
     }
     Ok(())
+}
+
+pub fn root<'a>(j: &'a Journal, key: Sym) -> R<((&'a Entry, &'a Move), bool)> {
+    let text = j.text(key);
+    let (id, at) = text.rsplit_once(':').ok_or_else(|| "Malformed clearing reference".to_string())?;
+    let sym = j.names.find(id).ok_or_else(|| format!("Missing entry {id}"))?;
+    let entry = j.find(sym).ok_or_else(|| format!("Missing entry {id}"))?;
+    let index = at.parse::<usize>().map_err(|_| "Malformed clearing reference".to_string())?;
+    require(index < entry.moves.len(), "Missing clearing move")?;
+    let m = &entry.moves[index];
+    require(m.clears == NONE, "A clearing move cannot be a root")?;
+    let [inward, outward] = [m.from, m.to].map(|cell| UNEXPLAINED.contains(&j.class(cell).code));
+    require(inward != outward, "A clearing root touches an unexplained account once")?;
+    Ok(((entry, m), outward))
 }

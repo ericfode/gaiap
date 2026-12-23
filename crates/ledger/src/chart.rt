@@ -32,17 +32,16 @@ pub struct Class {
     pub element: Element,
     pub line: &'static str,
     pub activity: Activity,
-    pub contra: bool,
     pub repeats: bool,
     pub takes: &'static str,
 }
 
 const fn row(code: &'static str, element: Element, line: &'static str, activity: Activity, takes: &'static str) -> Class {
-    Class { code, element, line, activity, contra: false, repeats: true, takes }
+    Class { code, element, line, activity, repeats: true, takes }
 }
 
 const fn once(code: &'static str, element: Element, line: &'static str, activity: Activity) -> Class {
-    Class { code, element, line, activity, contra: false, repeats: false, takes: "pilqaw" }
+    Class { code, element, line, activity, repeats: false, takes: "pilqaw" }
 }
 
 use Activity::{Financing, Internal, Investing, Operating, Unidentified};

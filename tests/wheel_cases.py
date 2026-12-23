@@ -14,19 +14,28 @@ taken = lambda case, amount: [till(int(row["amount"])) for row in case.pays(amou
 raid = lambda case, ship, hour=1: case.tell(f"raid-{case.week}", case.at(hour), "lose", {"plant": [asset(f"ship:hauler-{ship}")], "cause": "combat"}, purpose=TRADE)
 
 
-@told(1, stock=[("plate", 100, 5 * CR)])
-def owners(case):
+def members(case, item, **asks):
     case.trips(1)
     case.tell("founder-ship", case.at(150), "gain", {"how": "contributed", "plant": [asset("ship:hauler-2", 700 * CR, item="hauler", **FOUNDRY)]}, party="pilot-6", **FREE)
     pays(case, 250, "distributed", "pilot-6")
-    case.tell("plates-for-6", case.at(151), "use", {"goods": [good("plate", 100)], "from": FOUNDRY, "into": [line("distributed")]}, party="pilot-6", **FREE)
-    case.close(hauler=None)
+    case.tell("goods-for-6", case.at(151), "use", {"goods": [good(item, 100)], "from": FOUNDRY, "into": [line("distributed")]}, party="pilot-6", **FREE)
+    case.close(hauler=None, **asks)
     case.trips(1, 2)
     raid(case, 2, 120)
     case.cash += 600 * CR
     case.tell("cover", case.at(130), "collect", {"from": [line("recovery", 500 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
     case.tell("prize", case.at(131), "collect", {"from": [line("grant", 100 * CR)], "to": [cash()]}, party="yard", purpose=TRADE)
-    case.close(hauler=None)
+    case.close(hauler=None, **asks)
+
+
+@told(1, stock=[("plate", 100, 5 * CR)])
+def owners(case):
+    members(case, "plate")
+
+
+@told(1, stock=[("scrap", 100, 0)])
+def loot_shared(case):
+    members(case, "scrap", scrap=6 * CR)
 
 
 @told(1)
@@ -316,6 +325,9 @@ saved-up      verdict reason received paid left put  own saved pushed credits mo
               stands  buyers 2400     1600 800  1400 800 600   0      -600    0    0     0      -
               turns   hours  4800     3200 1600 0    0   0     0      1600    800  800   800    1.75
 owners        verdict reason received paid lost left once outside put own pushed unpaid ready out credits back more hours use  growth
+              unknown first  1200     800  0    400  0    700     700 400 300    300    700   850 150     -600 -    -     -    -
+              slows   losses 2400     1600 700  100  600  0       0   0   0      200    0     0   1400    -700 -300 400   -700 -300
+loot-shared   verdict reason received paid lost left once outside put own pushed unpaid ready out credits back more hours use  growth
               unknown first  1200     800  0    400  0    700     700 400 300    300    700   850 150     -600 -    -     -    -
               slows   losses 2400     1600 700  100  600  0       0   0   0      200    0     0   1400    -700 -300 400   -700 -300
 fitted        verdict reason received paid stock left put own ready credits back more use growth

@@ -341,7 +341,7 @@ POLICIES = [
     ("purposes 1 plates: revisions 1: status is one of active, paused, closed, not stopped", revised({"status": "stopped"})),
 ]
 
-OPTIONAL = """prior pools materiality limits limits.freshMs limits.idleMs limits.perHour limits.unexplained limits.reason reserve turnMs target haircut
+OPTIONAL = """prior pools materiality limits limits.freshMs limits.idleMs limits.unexplained limits.reason reserve turnMs target haircut
 purposes purposes.parent purposes.goals purposes.plan purposes.revisions purposes.revisions.ceiling places places.parent parties uses uses.place quotes ways ways.most keep""".split()
 
 EDGES = [

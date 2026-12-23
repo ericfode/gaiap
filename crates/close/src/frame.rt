@@ -110,7 +110,7 @@ impl<'a> Frame<'a> {
         [self.j.classes[cell] as u32, a, b, c, d, e, f, g, h]
     }
 
-    pub fn gap(&self, key: Sym) -> R<(&'a Entry, &'a Move)> { ledger::legs::root(self.j, key).map(|root| root.0) }
+    pub fn gap(&self, key: Sym) -> R<(&'a Entry, &'a Move)> { ledger::read::root(self.j, key).map(|root| root.0) }
 
     pub fn own(&self, cell: usize) -> bool { matches!(self.class(cell).line, "cash" | "restricted") }
 

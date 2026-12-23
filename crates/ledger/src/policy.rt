@@ -10,17 +10,10 @@ pub struct Period {
     pub known: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pools {
-    Place,
-    Entity,
-}
-
 #[derive(Debug, Clone)]
 pub struct Limits {
     pub fresh: u64,
     pub idle: u64,
-    pub hourly: Option<u64>,
     pub unexplained: u64,
     pub reason: Option<String>,
 }
@@ -118,7 +111,6 @@ pub struct Policy {
     pub entity: String,
     pub period: Period,
     pub prior: Option<Period>,
-    pub pools: Pools,
     pub materiality: u64,
     pub limits: Limits,
     pub purposes: Vec<Purpose>,
@@ -132,7 +124,6 @@ pub struct Policy {
     pub turn: Option<u64>,
     pub target: Option<Target>,
     pub haircut: u64,
-    pub public: J,
 }
 
 pub const AIMS: [&str; 8] = ["earn", "make", "move", "build", "defend", "serve", "explore", "support"];
@@ -148,16 +139,14 @@ pub const WHOLE: u64 = 10_000;
 pub fn read(given: &str) -> R<Policy> {
     let row = parse(given)?;
     row.only(&["format", "entity", "period", "prior", "pools", "materiality", "limits", "purposes", "places", "parties", "uses",
-        "quotes", "ways", "keep", "reserve", "turnMs", "target", "haircut", "public"])?;
+        "quotes", "ways", "keep", "reserve", "turnMs", "target", "haircut"])?;
     require(text(&row, "format")? == "gaiap-policy/1", "Unknown policy version")?;
+    let pools = maybe(&row, "pools", J::text)?.unwrap_or("place");
+    require(pools == "place", "").map_err(|_| format!("Each place has its own average cost. There is no pool of {pools}"))?;
     let policy = Policy {
         entity: word(&row, "entity")?,
         period: part(&row, "period", period)?,
         prior: maybe(&row, "prior", period)?,
-        pools: match maybe(&row, "pools", J::text)? {
-            None | Some("place") => Pools::Place,
-            Some(other) => return Err(format!("Each place has its own average cost. There is no pool of {other}")),
-        },
         materiality: maybe(&row, "materiality", natural)?.unwrap_or(0),
         limits: maybe(&row, "limits", limits)?.map_or_else(|| limits(&J::Obj(Vec::new())), Ok)?,
         purposes: each(&row, "purposes", purpose)?,
@@ -180,7 +169,6 @@ pub fn read(given: &str) -> R<Policy> {
         turn: maybe(&row, "turnMs", natural)?,
         target: maybe(&row, "target", target)?,
         haircut: maybe(&row, "haircut", natural)?.unwrap_or(WHOLE / 5),
-        public: row.get("public").cloned().unwrap_or(J::Null),
     };
     require(policy.turn != Some(0), "turnMs: a turn takes time")?;
     require(policy.haircut <= WHOLE, "haircut: it takes at most the whole price, 10000")?;
@@ -198,8 +186,8 @@ fn period(row: &J) -> R<Period> {
 }
 
 fn limits(row: &J) -> R<Limits> {
-    row.only(&["freshMs", "idleMs", "perHour", "unexplained", "reason"])?;
-    let out = Limits { fresh: maybe(row, "freshMs", natural)?.unwrap_or(DAY), idle: maybe(row, "idleMs", natural)?.unwrap_or(7 * DAY), hourly: maybe(row, "perHour", natural)?,
+    row.only(&["freshMs", "idleMs", "unexplained", "reason"])?;
+    let out = Limits { fresh: maybe(row, "freshMs", natural)?.unwrap_or(DAY), idle: maybe(row, "idleMs", natural)?.unwrap_or(7 * DAY),
         unexplained: maybe(row, "unexplained", natural)?.unwrap_or(WHOLE / 100), reason: maybe(row, "reason", J::text)?.map(|why| why.to_string()) };
     require(out.fresh > 0 && out.idle > 0, "a time limit is above zero")?;
     require(out.unexplained <= WHOLE, "unexplained is at most the whole, 10000")?;

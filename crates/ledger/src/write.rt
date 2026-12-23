@@ -64,8 +64,6 @@ pub fn row(j: &Journal, e: &Entry) -> J {
     parse(&out).expect("A written entry is JSON")
 }
 
-pub fn maybe(j: &Journal, sym: Sym) -> J { if sym.is_none() { J::Null } else { s(j.text(sym)) } }
-
 pub fn big(value: i128) -> J { J::Str(value.to_string()) }
 
 pub fn clock(time: Option<u64>) -> J {

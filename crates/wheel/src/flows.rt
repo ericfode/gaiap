@@ -239,7 +239,7 @@ impl<'a> Past<'a> {
             id: j.text(entry.id), swap, ship,
             valued: met(&|cell| matches!(side(j.class(cell)), Side::Income | Side::Luck | Side::Outside), &|cell| matches!(side(j.class(cell)), Side::Stock | Side::Gear)),
             apart: met(&|cell| code(cell) == SERVICE, &|cell| j.element(cell) == Element::Out),
-            shared: entry.moves.iter().any(|m| shared(j, m)),
+            shared: met(&|cell| j.text(j.cells[cell as usize].account) == "out:given:distributed", &|cell| code(cell) != SERVICE),
         };
         let open = |name: &str| entry.moves.iter().map(|m| j.cells[m.to as usize]).find(|cell| j.text(cell.account) == name).map(|cell| j.text(cell.at.lot));
         if let (Some(trip), Some(ship)) = (open("memo:open:run"), open("memo:open:busy")) { self.flown.insert(trip, ship); }
