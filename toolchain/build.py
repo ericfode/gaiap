@@ -30,7 +30,6 @@ RUNTIME = {
     "std": ("core", "access", "alloc", "global", "heap", "os"),
 }
 DEPTH = {"core": 2, "os": 1, "access": 0, "alloc": 6, "heap": 4, "std": 9}
-APART = {"public_feed.py": "it reads the public game files"}
 
 
 def main():
@@ -100,9 +99,6 @@ def check(only, extra, tools):
     failed = []
     for test in chosen:
         words = [*argument(test.read_text(), str(tools["GAIAP_PROGRAM"]), extra), *extra]
-        if test.name in APART and not words:
-            print(f"Run {test.name} on its own: {APART[test.name]}", flush=True)
-            continue
         print(" ".join([test.name, *words]), flush=True)
         if subprocess.call([sys.executable, "-B", str(test), *words], cwd=project, env=env):
             failed.append(test.name)
@@ -111,8 +107,6 @@ def check(only, extra, tools):
 
 
 def argument(text, program, extra):
-    if "--invented" in text:
-        return ["--invented"]
     asks = re.search(r"\bargv(\[1\]|\.pop\(1\))", text) and '"tc"' not in text and "--planted" not in extra
     return [program] if asks else []
 

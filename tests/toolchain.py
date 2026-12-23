@@ -125,11 +125,14 @@ impl Model for Lot { type View = ℕ; }
 
 
 class Speed(unittest.TestCase):
-    def test_the_program_writes_the_invented_journal_that_it_reads(self):
+    def test_every_command_takes_the_invented_journal(self):
         with tempfile.TemporaryDirectory() as folder:
-            command = [sys.executable, "-B", FOLDER / "speed.py", shutil.which("gaiap"), folder, "300", "journal"]
-            shown = subprocess.run(command, check=True, capture_output=True, text=True).stdout
-            self.assertRegex(shown, r"^300 entries, 0 MB\njournal +\d+\.\d\d s +\d+\.\d\d s of CPU +\d+ MiB +\d{6} bytes\n$")
+            command = [sys.executable, "-B", FOLDER / "speed.py", shutil.which("gaiap"), folder, "300"]
+            first, *rows = subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines()
+            self.assertEqual(first, "300 entries, 0 MB")
+            self.assertEqual([row.split()[0] for row in rows], ["journal", "close", "flows", "value", "wheel", "report", "seal"])
+            for row in rows:
+                self.assertRegex(row, r"^[a-z]+ +\d+\.\d\d s +\d+\.\d\d s of CPU +\d+ MiB +\d{3,} bytes$")
 
 
 class Inside(unittest.TestCase):
@@ -147,7 +150,7 @@ class Inside(unittest.TestCase):
             self.assertEqual(self.told(folder, "gaiap").stdout, "Kestrel")
 
     def test_the_command_is_the_program_under_test(self):
-        self.assertIn("GAIAP cases", self.told(FOLDER.parent, "gaiap", "check", "examples/cases.json").stdout)
+        self.assertIn("GAIAP: Use one of", self.told(FOLDER.parent, "gaiap").stderr)
 
     def told(self, folder, *command):
         return subprocess.run(command, cwd=folder, capture_output=True, text=True)

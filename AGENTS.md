@@ -9,7 +9,7 @@
 | To | Run |
 |---|---|
 | Compile without proofs | `toolchain/tc build` |
-| Use the program you just compiled | `toolchain/tc run faction examples/faction/initiative.json` |
+| Use the program you just compiled | `toolchain/tc run book examples/plates/events.ndjson examples/plates/week-1.policy.json` |
 | See the open goals of the crate you edit | `toolchain/tc trial ledger`, or `trial ledger --only PREFIX` for some functions |
 | Prove a crate and all below it | `toolchain/tc prove ledger` |
 | Prove everything and link the checked program | `toolchain/tc verdict` |
@@ -30,7 +30,6 @@ An arrow means "may call", also along several arrows. Nothing calls upwards.
 ```mermaid
 flowchart TD
   gaiap["<b>gaiap</b><br/>the command line"]
-  topics["<b>topics</b><br/>earlier calculators<br/>and faction books"]
   subgraph work["One crate for each step"]
     direction LR
     intake["<b>intake</b><br/>rows to events"] ~~~ book["<b>book</b><br/>events to journal"] ~~~ flow["<b>flow</b><br/>journal to origins<br/>and outcomes"]
@@ -43,24 +42,21 @@ flowchart TD
   subgraph proven["Proven arithmetic and logic"]
     direction LR
     tally["<b>tally</b><br/>cost and conservation"] --> views["<b>views</b><br/>lines and trees<br/>of totals"] --> posting["<b>posting</b><br/>moves and balances"]
-    judge["<b>judge</b><br/>verdicts"] ~~~ digest["<b>digest</b><br/>SHA-256 and<br/>sealed trees"] ~~~ witness["<b>witness</b><br/>counts, gross, funding"]
+    judge["<b>judge</b><br/>bounds of a public counter"] ~~~ digest["<b>digest</b><br/>SHA-256 and<br/>sealed trees"]
   end
   ledger["<b>ledger</b><br/>names, moves, journal, chart, policy"]
   wire["<b>wire</b><br/>JSON, files, results"]
   gaiap --> work
-  gaiap --> topics
   work --> ledger
   work --> proven
-  topics --> proven
-  topics --> wire
   ledger --> wire
   ledger --> proven
 ```
 
 - `crates.toml` names every crate and what it may call. The compiler refuses a crate that is not named there.
-- A row with `checkout` names a proven crate from the compiler's own examples. `seal` unpacks gzip files with one of them, `inflate`.
+- A row with `checkout` names a proven crate from the compiler's own examples. `attest` unpacks gzip files with one of them, `inflate`.
 - `#![dialect(Rust)]` marks a crate as close to plain Rust. Its proofs of memory safety are automatic.
-- The proven crates state what they compute in `specs/` and prove it in `proofs/`. Calculations that must hold for every input belong there.
+- The proven crates, `value` and `wheel` state what they compute in `specs/` and prove it in `proofs/`. Calculations that must hold for every input belong there.
 - A new crate needs a folder with `src/lib.rt`, a row in `crates.toml`, a caller and a place on this map. `guard` refuses a file that no crate compiles.
 
 ## The rules
@@ -82,7 +78,6 @@ flowchart TD
 | A test that | Does this |
 |---|---|
 | reads `argv[1]` | gets the program there. In every test the command `gaiap` is that program too. |
-| reads live files | gets `--invented` and checks invented files instead. |
 | builds a program of its own | calls `tc build` and then `gaiap` in a copy of the project. It gets no program. |
 | is named after another test, such as `close_reference.py` | is a helper of that test. It runs only when `--only` names it in full. |
 | gets `--with --write` | writes its examples in `examples/` and `docs/` again. |
@@ -92,6 +87,10 @@ flowchart TD
 - Work out the expected numbers by hand before you write them down.
 - Plant a mistake for each new rule and show that the program refuses it.
 - Check calculations on random input against a second calculation in Python.
+
+## The engine in Blood
+
+[`blood/`](blood) holds an engine in [Blood](https://github.com/anomalyco/blood) as a library. It follows the rules of 21 December 2026, with its own copy of their examples and tests. `bash blood/gate.sh` runs them.
 
 ## Before a pull request
 

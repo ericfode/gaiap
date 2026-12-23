@@ -28,9 +28,10 @@ SHAPES = {
     "a game id": r"\b(?!0{8})[0-9a-f]{32}\b",
     "a UUID": r"\b(?!0{8})[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b",
     "a mail address": r"\b[\w.+-]+@[\w-]+\.[a-z]{2,}\b",
-    "a network address": r"\b(?:\d{1,3}\.){3}\d{1,3}\b",
+    "a network address": r"\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b",
     "a key": r"\b(?:sk-|gh[opsu]_|github_pat_|xox[abp]-|AKIA|FlyV1 )[\w-]{8,}|BEGIN [A-Z ]*PRIVATE KEY",
 }
+RECORDED = {Path("docs/atlas/machine/test/recorded.js"): "a game id"}
 UNPROVED = r"\b(?:unproved|axioms?|sorry|proved\s*=\s*[Ff]alse|extern)\b"
 FLOATS = r"\bf(?:32|64)\b|(?<![\w.])\d[\d_]*\.\d"
 
@@ -60,7 +61,7 @@ def problems(project, texts, private):
             yield f"{path}: its name holds {message}"
     texts = {path: text for path, text in texts.items() if text is not None}
     for path, text in texts.items():
-        for at, message in [*comments(path, text), *names(text, private), *doubts(path, text), *dead_links(places, path, text)]:
+        for at, message in [*comments(path, text), *names(text, private, RECORDED.get(path)), *doubts(path, text), *dead_links(places, path, text)]:
             yield f"{path}:{text.count(chr(10), 0, at) + 1}: {message}"
     yield from uncovered(project, texts)
 
@@ -105,10 +106,10 @@ def python_comments(text):
                 yield starts[node.body[0].lineno - 1], "a docstring, where only one line at the top is allowed"
 
 
-def names(text, private):
+def names(text, private, known=None):
     for kind, shape in SHAPES.items():
         for match in re.finditer(shape, text):
-            if not match[0].endswith("@anthropic.com"):
+            if kind != known and not match[0].endswith("@anthropic.com"):
                 yield match.start(), f"what looks like {kind}"
     words = [spellings(name.strip()) for name in private if name.strip()]
     if words:

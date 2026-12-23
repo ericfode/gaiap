@@ -1,7 +1,4 @@
-"""Give two GAIAP programs the same generated books and report every answer that differs.
-
-Usage: python3 blood/compare.py REFERENCE CANDIDATE [--books N] [--changes N] [--seed N]
-"""
+"""Give two GAIAP programs, REFERENCE and CANDIDATE, the same generated books and report every answer that differs."""
 
 import argparse
 import copy
@@ -14,7 +11,7 @@ import subprocess
 import tempfile
 
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = Path(__file__).resolve().parent / "examples"
 RANGE = ("Amount out of range", "Amounts exceed the range of one request")
 WIDE = 2**27
 LARGE = [2**27, 2**33, 2**40, 2**45]

@@ -8,13 +8,15 @@ flowchart LR
   X[your own exporter] --> E
   X --> J
   E -->|book| J[journal<br/>gaiap-ledger/2]
-  P[policy<br/>gaiap-policy/1] -.-> E & S & F
+  P[policy<br/>gaiap-policy/1] -.-> J
+  J -->|report| M[the manager's page<br/>gaiap-report/1]
   J -->|close| S[statement<br/>gaiap-statement/1]
   J -->|flows| F[flows and outcomes<br/>gaiap-flows/1]
+  J -->|value| W[prices, crafts, openings<br/>gaiap-value/1]
+  J -->|wheel| T[turns and growth<br/>gaiap-wheel/1]
   J -->|seal| C[commitment<br/>gaiap-seal/1]
-  S & C --> V{verify}
+  J -->|verify| V[beside the public counters]
   G[public SpaceMolt files] --> V
-  V --> W[verdicts<br/>gaiap-verdict/1]
 ```
 
 ## Shared rules

@@ -1,0 +1,141 @@
+{
+  "id": "aurora-1",
+  "entity": "aurora",
+  "purpose": "disclosure",
+  "scope": {
+    "controller": "members",
+    "members": []
+  },
+  "start": 0,
+  "end": 110,
+  "knowledge": 120,
+  "unit": "centi_cr",
+  "rules": "0.2",
+  "gameVersion": "season1",
+  "status": "closed",
+  "prior": null,
+  "firstIssueReason": "first report",
+  "ruleChange": null,
+  "summary": {
+    "openingNetAssets": 0,
+    "closingNetAssets": 10750,
+    "recordedResult": 950
+  },
+  "position": {
+    "available": 6900,
+    "restricted": 0,
+    "receivables": 0,
+    "allowance": 0,
+    "supplies": 6000,
+    "saleStock": 0,
+    "workInProgress": 0,
+    "productiveAssets": 0,
+    "otherAssets": 0,
+    "obligations": 2150,
+    "outsideInterest": 0
+  },
+  "performance": {
+    "revenue": 5200,
+    "relatedCost": 4000,
+    "operating": 0,
+    "impairment": 0,
+    "casualties": 0,
+    "recoveries": 0,
+    "financing": 250,
+    "tax": 0,
+    "extraordinary": 0
+  },
+  "cash": {
+    "openingAvailable": 0,
+    "openingRestricted": 0,
+    "operating": -4900,
+    "investing": 0,
+    "financing": 11800,
+    "restrictedChange": 0,
+    "unidentifiedIn": 0,
+    "unidentifiedOut": 0
+  },
+  "changes": {
+    "openingCorrection": 0,
+    "contributions": 10000,
+    "distributions": 200,
+    "other": 0,
+    "unexplained": 0
+  },
+  "replacement": {
+    "sites": [
+      "port"
+    ],
+    "deadline": 140,
+    "scenario": {
+      "plan": {
+        "free": 6900,
+        "limits": [
+          {
+            "resource": "water-delivered",
+            "supply": {
+              "exactCount": {
+                "quantity": 5
+              }
+            }
+          }
+        ],
+        "claims": [
+          {
+            "resource": "water-delivered",
+            "units": 4
+          }
+        ],
+        "cash": [
+          {
+            "collections": 0,
+            "recurring": 0,
+            "replacement": 0,
+            "mandatory": 2150,
+            "reserveIncrease": 0,
+            "support": 0
+          },
+          {
+            "collections": 0,
+            "recurring": 0,
+            "replacement": 4000,
+            "mandatory": 0,
+            "reserveIncrease": 0,
+            "support": 0
+          },
+          {
+            "collections": 5200,
+            "recurring": 0,
+            "replacement": 0,
+            "mandatory": 0,
+            "reserveIncrease": 0,
+            "support": 0
+          }
+        ]
+      }
+    },
+    "bridge": {
+      "timing": 0,
+      "otherNonrepeatable": -250,
+      "supersededCost": 4000
+    }
+  },
+  "notes": {
+    "policy": "weighted average, interest paid in operating cash",
+    "coverage": "synthetic inception through 110",
+    "estimates": "offers",
+    "bookTax": null,
+    "relatedParties": null,
+    "jobs": null,
+    "escrow": null,
+    "commitments": "note principal and unpaid coupon past due",
+    "concentration": "single site",
+    "contingencies": null,
+    "disputes": null,
+    "changesSinceIssue": null,
+    "exceptions": []
+  },
+  "activities": [],
+  "selfDeclared": true,
+  "review": null
+}

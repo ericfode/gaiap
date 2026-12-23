@@ -12,7 +12,7 @@ from pathlib import Path
 
 PLACES = {"aurora": "station", "borealis": "station", "foundry": "refinery", "treasury": "account"}
 ITEMS = ("ore", "plate", "water")
-COMMANDS = {"journal": ("journal",), "close": ("journal", "policy"), "flows": ("journal", "policy"),
+COMMANDS = {"journal": ("journal",), **dict.fromkeys(("close", "flows", "value", "wheel", "report"), ("journal", "policy")),
             "seal": ("journal", "policy", "--secret", "secret")}
 
 
@@ -91,7 +91,7 @@ def policy(count):
             "purposes": [{"id": "guest-water", "parent": None, "title": "guest-water", "level": "standing", "aim": "serve", "goals": [], "revisions": []}],
             "places": [{"id": place, "parent": None, "kind": kind} for place, kind in PLACES.items()],
             "parties": [{"id": party, "kind": "independent"} for party in ("kestrel", "vega")],
-            "uses": [], "quotes": [], "public": None}
+            "uses": [], "quotes": []}
 
 
 if __name__ == "__main__":

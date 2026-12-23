@@ -1,0 +1,309 @@
+[
+  {
+    "id": "bundle-partial-transfer",
+    "input": {"bundle": {
+      "price": 1001, "collected": 700, "agentFee": 40,
+      "promises": [
+        {"weight": 1, "transferred": true, "basis": 300},
+        {"weight": 1, "transferred": false, "basis": 200}
+      ]
+    }},
+    "expected": {
+      "allocated": [501, 500], "sellerCash": 660, "sellerRevenue": 501, "sellerCost": 300,
+      "sellerResult": 161, "agentRevenue": 40, "receivable": 0, "advanceLiability": 199
+    }
+  },
+  {
+    "id": "bundle-unpriced-credit-sale",
+    "input": {"bundle": {
+      "price": 900, "collected": 0, "agentFee": 0,
+      "promises": [{"weight": 1, "transferred": true, "basis": null}]
+    }},
+    "expected": {
+      "allocated": [900], "sellerCash": 0, "sellerRevenue": 900, "sellerCost": null,
+      "sellerResult": null, "agentRevenue": 0, "receivable": 900, "advanceLiability": 0
+    }
+  },
+  {
+    "id": "production-rolling-job",
+    "input": {"production": {
+      "openingWip": 25,
+      "inputs": [{"item": "ore", "issued": 10, "used": 6, "waste": 1, "returned": 1, "basis": 1005}],
+      "fuel": 100, "labor": 72, "overhead": 200,
+      "outputs": [
+        {"item": "plate", "units": 2, "weight": 2},
+        {"item": "slag", "units": 1, "weight": 1}
+      ],
+      "wipWeight": 1
+    }},
+    "expected": {
+      "inputs": [
+        {"item": "ore", "held": 2, "heldBasis": 201, "returnedBasis": 100, "usedBasis": 603, "wasteExpense": 101}
+      ],
+      "outputs": [
+        {"item": "plate", "units": 2, "basis": 500},
+        {"item": "slag", "units": 1, "basis": 250}
+      ],
+      "jobBasis": 1000, "wip": 250, "wasteExpense": 101
+    }
+  },
+  {
+    "id": "production-mined-output",
+    "input": {"production": {
+      "openingWip": 0, "inputs": [], "fuel": 13, "labor": 15, "overhead": 2,
+      "outputs": [{"item": "ore", "units": 8, "weight": 1}], "wipWeight": 0
+    }},
+    "expected": {
+      "inputs": [], "outputs": [{"item": "ore", "units": 8, "basis": 30}],
+      "jobBasis": 30, "wip": 0, "wasteExpense": 0
+    }
+  },
+  {
+    "id": "production-unconfirmed-missing-labor",
+    "input": {"production": {
+      "openingWip": 100, "inputs": [], "fuel": 13, "labor": null, "overhead": 2,
+      "outputs": [], "wipWeight": 1
+    }},
+    "expected": {"inputs": [], "outputs": [], "jobBasis": null, "wip": null, "wasteExpense": 0}
+  },
+  {
+    "id": "stock-net-selling-costs",
+    "input": {"stockReview": {
+      "purpose": "sale", "cost": 1200, "proceeds": 1300, "completion": 100, "transport": 200, "selling": 50
+    }},
+    "expected": {"carrying": 950, "impairment": 250}
+  },
+  {
+    "id": "stock-high-bid-cannot-create-income",
+    "input": {"stockReview": {
+      "purpose": "sale", "cost": 1200, "proceeds": 3300, "completion": 100, "transport": 200, "selling": 50
+    }},
+    "expected": {"carrying": 1200, "impairment": 0}
+  },
+  {
+    "id": "stock-unpriced-exit",
+    "input": {"stockReview": {
+      "purpose": "sale", "cost": 1200, "proceeds": 1300, "completion": 100, "transport": null, "selling": 50
+    }},
+    "expected": {"carrying": null, "impairment": null}
+  },
+  {
+    "id": "stock-reserve-service-utility",
+    "input": {"stockReview": {"purpose": "use", "cost": 1200, "provenLoss": 0}},
+    "expected": {"carrying": 1200, "impairment": 0}
+  },
+  {
+    "id": "asset-commissioned",
+    "input": {"asset": {
+      "stage": "commissioned", "opening": 10000, "additions": 2000, "maintenance": 100,
+      "life": {"residual": 2000, "used": 1, "remaining": 4}, "impairment": 500, "proceeds": 0, "salvageEstimate": 600
+    }},
+    "expected": {
+      "carrying": 9000, "depreciation": 2500, "indeterminateLife": false, "retiredBasis": 0,
+      "proceeds": 0, "salvageEstimate": 600, "result": -3100
+    }
+  },
+  {
+    "id": "asset-lost-salvage-estimate",
+    "input": {"asset": {
+      "stage": "lost", "opening": 9000, "additions": 0, "maintenance": 0,
+      "life": null, "impairment": 0, "proceeds": 200, "salvageEstimate": 1000
+    }},
+    "expected": {
+      "carrying": 0, "depreciation": 0, "indeterminateLife": true, "retiredBasis": 9000,
+      "proceeds": 200, "salvageEstimate": 1000, "result": -8800
+    }
+  },
+  {
+    "id": "insurance-partial-recovery",
+    "input": {"coverage": {
+      "premium": 400, "elapsed": 1, "term": 4, "established": 1500, "paid": 600,
+      "possible": 400, "unreported": 300, "stress": 4000, "liquid": 3000
+    }},
+    "expected": {
+      "earnedPremium": 100, "unearnedPremium": 300, "policyExpense": 100,
+      "policyRecovery": 1500, "receivable": 900, "possibleRecovery": 400,
+      "claimLiability": 1200, "underwritingResult": -1700, "stressGap": 2200
+    }
+  },
+  {
+    "id": "insurance-unknown-reserve",
+    "input": {"coverage": {
+      "premium": 200, "elapsed": 2, "term": 4, "established": 0, "paid": 0,
+      "possible": 700, "unreported": null, "stress": 700, "liquid": 1000
+    }},
+    "expected": {
+      "earnedPremium": 100, "unearnedPremium": 100, "policyExpense": 100,
+      "policyRecovery": 0, "receivable": 0, "possibleRecovery": 700,
+      "claimLiability": null, "underwritingResult": null, "stressGap": null
+    }
+  },
+  {
+    "id": "credit-due-and-demand-funding",
+    "input": {"credit": {
+      "principal": 5000, "interest": 200, "principalPaid": 1000, "interestPaid": 80,
+      "allowance": 500, "maturity": 40, "asOf": 40, "pledged": 1000,
+      "deposits": 3000, "freeCash": 1000,
+      "guarantee": {"maximum": 4500, "binding": true, "probable": true, "loss": 800}
+    }},
+    "expected": {
+      "borrowerDuty": 4120, "lenderNet": 3620, "dueNow": 4120, "pledged": 1000,
+      "depositLiability": 3000, "withdrawalGap": 2000, "guaranteeProvision": 800, "maximumExposure": 4500
+    }
+  },
+  {
+    "id": "credit-unmeasured-guarantee",
+    "input": {"credit": {
+      "principal": 1000, "interest": 0, "principalPaid": 0, "interestPaid": 0,
+      "allowance": null, "maturity": 50, "asOf": 40, "pledged": 100,
+      "deposits": 400, "freeCash": 500,
+      "guarantee": {"maximum": 700, "binding": true, "probable": true, "loss": null}
+    }},
+    "expected": {
+      "borrowerDuty": 1000, "lenderNet": null, "dueNow": 0, "pledged": 100,
+      "depositLiability": 400, "withdrawalGap": 0, "guaranteeProvision": null, "maximumExposure": 700
+    }
+  },
+  {
+    "id": "tax-assessment-and-prepayment",
+    "input": {"tax": {
+      "jurisdiction": "east", "bookIncome": 10000, "addbacks": 500, "deductions": 1000,
+      "rateBps": 500, "assessed": 500, "prepaid": 600, "applied": 300, "paid": 200
+    }},
+    "expected": {
+      "jurisdiction": "east", "adjustedIncome": 9500, "estimate": 475,
+      "taxExpense": 500, "prepaymentAsset": 300, "payable": 0
+    }
+  },
+  {
+    "id": "tax-no-current-obligation",
+    "input": {"tax": {
+      "jurisdiction": "west", "bookIncome": -1000, "addbacks": 0, "deductions": 0,
+      "rateBps": 500, "assessed": null, "prepaid": 500, "applied": 0, "paid": 0
+    }},
+    "expected": {
+      "jurisdiction": "west", "adjustedIncome": -1000, "estimate": 0,
+      "taxExpense": 0, "prepaymentAsset": 500, "payable": 0
+    }
+  },
+  {
+    "id": "funds-mixed-treasury",
+    "input": {"funds": {"receipts": [
+      {"source": "customer", "kind": "earned", "amount": 1200, "restricted": 200, "repeatable": true, "origin": "transfer"},
+      {"source": "member", "kind": "contribution", "amount": 500, "restricted": 0, "repeatable": false, "origin": "transfer"},
+      {"source": "buyer", "kind": "advance", "amount": 300, "restricted": 0, "repeatable": false, "origin": "transfer"},
+      {"source": "donor", "kind": "gift", "amount": 100, "restricted": 0, "repeatable": false, "origin": "unknown"},
+      {"source": "initial", "kind": "starter", "amount": 200, "restricted": 0, "repeatable": false, "origin": "creation"},
+      {"source": "authority", "kind": "appropriation", "amount": 700, "restricted": 50, "repeatable": true, "origin": "transfer"}
+    ]}},
+    "expected": {
+      "cashIncrease": 3000, "restricted": 250, "earned": 1200, "capital": 500,
+      "advanceLiability": 300, "gifts": 100, "starter": 200, "support": 700,
+      "repeatableCollections": 1000, "repeatableSupport": 650,
+      "created": 200, "transfers": 2700, "originUnresolved": 100
+    }
+  },
+  {
+    "id": "access-controlled-right",
+    "input": {"access": {
+      "identifiable": true, "controlled": true, "continuing": true, "cost": 500,
+      "termination": "at expiry", "dependency": "provider"
+    }},
+    "expected": {
+      "status": "capitalized", "capitalized": 500, "expense": 0,
+      "termination": "at expiry", "dependency": "provider"
+    }
+  },
+  {
+    "id": "access-reputation",
+    "input": {"access": {
+      "identifiable": false, "controlled": false, "continuing": true, "cost": 120,
+      "termination": "revocable", "dependency": "alliance"
+    }},
+    "expected": {
+      "status": "operational", "capitalized": 0, "expense": 120,
+      "termination": "revocable", "dependency": "alliance"
+    }
+  },
+  {
+    "id": "access-unsupported-cost",
+    "input": {"access": {
+      "identifiable": true, "controlled": true, "continuing": true, "cost": null,
+      "termination": "expiry", "dependency": "facility"
+    }},
+    "expected": {
+      "status": "unpriced", "capitalized": null, "expense": 0,
+      "termination": "expiry", "dependency": "facility"
+    }
+  },
+  {
+    "id": "bundle-unsupported-weight",
+    "input": {"bundle": {
+      "price": 1500, "collected": 0, "agentFee": 0,
+      "promises": [{"weight": 0, "transferred": true, "basis": 60}]
+    }},
+    "reject": true
+  },
+  {
+    "id": "production-uses-refunded-input",
+    "input": {"production": {
+      "openingWip": 0, "inputs": [{"item": "ore", "issued": 2, "used": 2, "waste": 0, "returned": 1, "basis": 100}],
+      "fuel": 10, "labor": 5, "overhead": 0, "outputs": [], "wipWeight": 1
+    }},
+    "reject": true
+  },
+  {
+    "id": "production-closes-with-held-input",
+    "input": {"production": {
+      "openingWip": 0, "inputs": [{"item": "ore", "issued": 2, "used": 1, "waste": 0, "returned": 0, "basis": 10}],
+      "fuel": 10, "labor": 5, "overhead": 0,
+      "outputs": [{"item": "plate", "units": 1, "weight": 1}], "wipWeight": 0
+    }},
+    "reject": true
+  },
+  {
+    "id": "stock-excess-write-down",
+    "input": {"stockReview": {"purpose": "use", "cost": 100, "provenLoss": 101}},
+    "reject": true
+  },
+  {
+    "id": "asset-early-depreciation",
+    "input": {"asset": {
+      "stage": "building", "opening": 10000, "additions": 2000, "maintenance": 100,
+      "life": {"residual": 2000, "used": 1, "remaining": 4}, "impairment": 0, "proceeds": 0, "salvageEstimate": 0
+    }},
+    "reject": true
+  },
+  {
+    "id": "insurance-unsupported-payment",
+    "input": {"coverage": {
+      "premium": 200, "elapsed": 2, "term": 4, "established": 100, "paid": 101,
+      "possible": 300, "unreported": 0, "stress": 0, "liquid": 1000
+    }},
+    "reject": true
+  },
+  {
+    "id": "credit-guarantee-excess",
+    "input": {"credit": {
+      "principal": 20, "interest": 0, "principalPaid": 0, "interestPaid": 0,
+      "allowance": 0, "maturity": 10, "asOf": 5, "pledged": 0, "deposits": 0, "freeCash": 0,
+      "guarantee": {"maximum": 120, "binding": true, "probable": true, "loss": 500}
+    }},
+    "reject": true
+  },
+  {
+    "id": "tax-double-settlement",
+    "input": {"tax": {
+      "jurisdiction": "east", "bookIncome": 1000, "addbacks": 0, "deductions": 0,
+      "rateBps": 1000, "assessed": null, "prepaid": 100, "applied": 100, "paid": 100
+    }},
+    "reject": true
+  },
+  {
+    "id": "funds-owner-financing-as-recurring",
+    "input": {"funds": {"receipts": [
+      {"source": "sponsor", "kind": "contribution", "amount": 200, "restricted": 0, "repeatable": true, "origin": "transfer"}
+    ]}},
+    "reject": true
+  }
+]
