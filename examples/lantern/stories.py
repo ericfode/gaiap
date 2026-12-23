@@ -3,9 +3,6 @@
 import json
 import re
 from datetime import datetime, timezone
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
 
 FUEL, FILTER, AMMO, WATER, WATER_WITH_FREIGHT = 400, 500, 50, 1000, 1050
 MINED = 20 * FUEL
@@ -25,6 +22,7 @@ TREASURY = (500000 - 9000 - 50000 - 7000 - 60000 + 10000 + 30000 - 36000 - 3600 
             - 4000 + 10000 + 12000 - 6000 + 5000 - 6000 - 20000 - 4500 - 12000 - 2500 - 2000 + 19800 + 59400 + 39600 + 19800)
 PILOT_4 = 4000 + 19800 + 39600 + 19800 + 23700 + 19800 + 19800 - 138600
 PILOT_5 = 16000 + 4 * (8000 - 100 - 5000) + 9000 + 4500 + 6000
+SOLD_IN_EIGHT_DAYS = 3 * 8000 + 20000 + 40000 + 24000 + 2 * 20000
 
 CLOSING = {
     "asset:cash place=treasury": TREASURY,
@@ -164,8 +162,8 @@ STORIES = [
      f"480 − 80 = {money(40000)}, written down once"),
     ("Profit that rests on an input without a cost", "Nobody wrote down what the crystals in the lamps cost.", ["crystals", "lamps-1-*", "lamps-2-*", "lamps-sold-1", "lamps-sold-2"],
      f"`lamps` brings {money(RESULT['lamps'])}, but 20 lamps are unpriced. With crystals at the ask of 15 it would be 280 − 20 × 15 = {money(RESULT['lamps'] - 30000)}"),
-    ("A sale that a public record contradicts", "The books say 20 plates at 12.00. The posted fill says 20 at 10.00.", ["plates-sold-3"],
-     f"Sales of {money(176000)}. The public counters allow at most 1,720.00. The wallet of pilot-4 was not counted: {money(PILOT_4)} by the books"),
+    ("A sale that a public record contradicts", "The books say 20 plates at 12.00. Vega paid only 10.00 for each.", ["plates-sold-3"],
+     f"From day 2 to day 10 the pilots sold for {money(SOLD_IN_EIGHT_DAYS)}. Their public counters rose by {money(SOLD_IN_EIGHT_DAYS - 4000)}. The wallet of pilot-4 was not counted: {money(PILOT_4)} by the books"),
 ]
 
 TRAPS = [
@@ -284,13 +282,14 @@ def guide(events, ways):
         "## How Lantern can get its goods", "", "The `ways` of the policy, one run each. The policy also has plans for four purposes and what outsiders paid (`sold`).", "",
         *table(("Way", "Gives", "Needs", "Fee", "Takes"), routes, (3,)), "",
         "## What an outsider can check", "", "```mermaid", "flowchart LR",
-        '  S["plates-sold-3<br/>20 plates go to Vega"] --> B["Books<br/>20 × 12 = 240"] & P["Posted fill<br/>20 × 10 = 200"]',
-        '  B --> X["Sold on exchanges<br/>1,760.00"]', '  P --> C["Counters of the pilots<br/>rose by 1,720.00"]', '  X & C --> N{{"They do not agree"}}', "```", "",
-        "`public/` holds the public files of these days, explained in [Public data](../../docs/public-data.md). This galaxy has nothing to do with the one in `examples/public`, only the names are the same.", "",
+        '  S["plates-sold-3<br/>20 plates go to Vega"] --> B["Books<br/>20 × 12 = 240"] & P["What Vega paid<br/>20 × 10 = 200"]',
+        f'  B --> X["Sales of the pilots<br/>{money(SOLD_IN_EIGHT_DAYS)}"]', f'  P --> C["Their public counters<br/>rose by {money(SOLD_IN_EIGHT_DAYS - 4000)}"]',
+        '  X & C --> N{{"40.00 too much<br/>in the books"}}', "```", "",
+        "`gaiap verify` finds it. [Public data](../../docs/public-data.md) shows how, with the public files of these days.", "",
         "## Small traps", "", *table(("Where", "What is right"), TRAPS), "",
         "## Change the world", "", "```mermaid", "flowchart LR",
         '  W["world.py<br/>what happened"] & P["plan.py<br/>purposes, prices, ways"] & S["stories.py<br/>amounts by hand"] --> R{{"python3<br/>world.py"}}',
-        '  R --> E["events, policies,<br/>public files, this page"] --> T{{"toolchain/tc check<br/>--only book"}}', "```", "",
+        '  R --> E["events, policies,<br/>this page"] --> T{{"toolchain/tc check<br/>--only book"}}', "```", "",
         "The test compares the program with the amounts in `stories.py`. After a change, work them out again by hand first.", ""])
 
 

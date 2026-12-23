@@ -1,14 +1,12 @@
-"""Write ten days of the invented faction Lantern: what happened, what the public saw of it, the policy, the public files and the guide."""
+"""Write ten days of the invented faction Lantern: what happened, the policy, the amounts worked out by hand and the page that shows them."""
 
 import json
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "book")]
 
-import feed
 import plan
 import stories
 from plan import CR, HOUR, moment
@@ -24,7 +22,7 @@ def words(text):
 
 class Lantern:
     def __init__(self):
-        self.events, self.public, self.changes = [], [], []
+        self.events, self.changes = [], []
 
     def tell(self, name, when, kind, data, at="", real=None, known=None, corrects=None, evidence=True):
         happened, heard = moment(when), moment(known or when)
@@ -38,12 +36,6 @@ class Lantern:
     def there(self, spot, when):
         return sum(amount for happened, name, amount in self.changes if name == spot and happened <= moment(when))
 
-    def see(self, when, kind, **what):
-        self.public.append({"at": datetime.fromtimestamp(moment(when) // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "kind": kind, **what})
-
-    def fill(self, when, seller, buyer, item, units, price, place, waiting):
-        self.see(when, "fill", seller=seller, buyer=buyer, item=item, quantity=units, price=price, place=place, waiting=waiting)
-
     def fuel(self, lot, when, units, place, at):
         self.tell(f"{lot}-fuel", when, "use", {"goods": [good("fuel", units)], "from": {"place": place}, "into": [into(lot, "fuel")]}, at, {f"{place} fuel": -units})
 
@@ -52,7 +44,6 @@ class Lantern:
         self.tell(f"{lot}-start", f"{day} 06:00", "begin", {"as": "run", "with": "ship:miner-1"}, f"{at} lot={lot}")
         self.fuel(lot, f"{day} 06:00", 20, "quarry", at)
         self.tell(f"{lot}-land", f"{day} 13:00", "yield", {"goods": [good("ore", 200)], "to": QUARRY, "final": True}, f"{at} lot={lot}", {"quarry ore": 200})
-        self.see(f"{day} 13:00", "mine", by="pilot-2", item="ore", units=200, place="quarry")
 
     def haul(self, number, day, ship):
         lot, at = f"haul-{number}", "purpose=haul-ore actor=pilot-4"
@@ -66,7 +57,6 @@ class Lantern:
                   {"foundry ore": -200, "foundry fuel": -10})
         self.tell(f"{lot}-done", f"{day} 16:00", "yield", {"used": [good("ore", 200), good("fuel", 10)], "goods": [good("plate", 40)], "to": FOUNDRY, "final": True},
                   f"{at} lot={lot}", {"foundry plate": 40})
-        self.see(f"{day} 16:00", "craft", by="pilot-3", item="plate", units=40, place="foundry")
 
     def lamps(self, number, day):
         lot, at = f"lamps-{number}", "place=foundry purpose=lamps actor=pilot-3"
@@ -75,19 +65,16 @@ class Lantern:
         self.tell(f"{lot}-glass", f"{day} 08:00", "spend", {"by": [cash(10 * CR)], "into": [into(lot, "supplies")]}, f"{at} party=kestrel", {"treasury": -10 * CR})
         self.tell(f"{lot}-done", f"{day} 14:00", "yield", {"used": [good("plate", 10), good("crystal", 10)], "goods": [good("lamp", 10)], "to": FOUNDRY, "final": True},
                   f"{at} lot={lot}", {"foundry lamp": 10})
-        self.see(f"{day} 14:00", "craft", by="pilot-3", item="lamp", units=10, place="foundry")
 
     def tea(self, number, day):
         lot, at, purse = f"tea-{number}", "purpose=night-route actor=pilot-5", "wallet:pilot-5"
         self.tell(f"{lot}-buy", f"{day} 06:30", "buy", {"goods": [good("tea", 10, 50 * CR)], "by": [cash(place=purse)]}, f"{at} place=aurora party=kestrel",
                   {purse: -50 * CR, "aurora tea": 10})
-        self.fill(f"{day} 06:30", "kestrel", "pilot-5", "tea", 10, 5, "aurora", "sell")
         self.tell(f"{lot}-start", f"{day} 07:00", "begin", {"as": "run", "goods": [good("tea", 10)], "from": AURORA, "with": "ship:scout-1"}, f"{at} lot={lot}", {"aurora tea": -10})
         self.fuel(lot, f"{day} 07:00", 12, "aurora", at)
         self.tell(f"{lot}-land", f"{day} 13:00", "yield", {"how": "landed", "goods": [good("tea", 10)], "to": BOREALIS, "final": True}, f"{at} lot={lot}", {"borealis tea": 10})
         self.tell(f"{lot}-sell", f"{day} 14:00", "sell", {"goods": [good("tea", 10, 80 * CR)], "charges": [line("fee", 1 * CR)], "by": [cash(place=purse)]},
                   f"{at} place=borealis party=vega", {purse: 79 * CR, "borealis tea": -10})
-        self.fill(f"{day} 14:00", "pilot-5", "vega", "tea", 10, 8, "borealis", "buy")
 
     def serve(self, day, count):
         at = "place=aurora purpose=guest-water actor=pilot-1"
@@ -106,11 +93,10 @@ class Lantern:
             self.tell(f"{lot}-land", arrive, "yield", {"how": "landed", "goods": [good(item, units) for item, units in load], "to": BOREALIS, "final": True}, f"{at} lot={lot}",
                       {f"borealis {item}": units for item, units in load})
 
-    def sell(self, name, when, item, units, price, fee, purpose, posted=None):
-        at, purse, paid = f"place=borealis purpose={purpose} actor=pilot-4 party=vega", "wallet:pilot-4", posted or (price, fee)
+    def sell(self, name, when, item, units, price, fee, purpose):
+        at, purse = f"place=borealis purpose={purpose} actor=pilot-4 party=vega", "wallet:pilot-4"
         self.tell(name, when, "sell", {"goods": [good(item, units, units * price * CR)], "charges": [line("fee", fee * CR)], "by": [cash(place=purse)]}, at,
-                  {purse: (units * paid[0] - paid[1]) * CR, f"borealis {item}": -units})
-        self.fill(when, "pilot-4", "vega", item, units, paid[0], "borealis", "buy")
+                  {purse: (units * price - fee) * CR, f"borealis {item}": -units})
 
     def hand_over(self, number, when, amount):
         self.tell(f"till-{number}", when, "move", {"cash": [till(amount, "wallet:pilot-4")], "to": TREASURY}, "actor=pilot-4", {"wallet:pilot-4": -amount, "treasury": amount})
@@ -120,8 +106,6 @@ class Lantern:
         online = sum(count for _, count, _ in hours)
         spent = [{"unit": "tokens", "amount": str(online * 1200)}, {"unit": "micro_usd", "amount": str(online * 3600)}]
         self.tell(f"{pilot}-day-{day}", f"{day} 23:00", "work", {"time": time, "spent": spent}, f"actor={pilot}")
-        jumps = 4 * sum(count for activity, count, _ in hours if activity == "travel")
-        self.see(f"{day} 23:00", "fly", by=pilot, jumps=jumps, distance=jumps * 500, seconds=online * 3600, docks=1 + jumps // 8, systems=0)
 
     def count(self, name, when, places, tills, unknown=()):
         seen = lambda place, spot: None if place in unknown else self.there(spot, when)
@@ -155,7 +139,6 @@ def opening(world):
     world.tell("scanner", "1 05:20", "move", {"goods": [good("scanner", 1)], "from": AURORA, "to": {"lot": "ship:scout-1"}}, "purpose=night-route actor=pilot-5", {"aurora scanner": -1})
     world.tell("crystals", "1 20:00", "gain", {"how": "mined", "goods": [good("crystal", 20, None)], "to": FOUNDRY, "note": "Dug up after the shift. Nobody wrote down the fuel"},
                "place=foundry purpose=lamps actor=pilot-3", {"foundry crystal": 20})
-    world.see("1 20:00", "mine", by="pilot-3", item="crystal", units=20, place="foundry")
 
 
 def water(world):
@@ -163,10 +146,8 @@ def water(world):
     world.tell("bid", "1 14:00", "begin", {"as": "bid", "cash": [till(600 * CR)], "committed": str(600 * CR), "note": "60 water at 10 cr"}, f"{at} lot=bid-1", {"treasury": -600 * CR})
     for number, when, units, seller in ((1, "1 18:00", 20, "vega"), (2, "2 09:00", 30, "kestrel")):
         world.tell(f"bid-fill-{number}", when, "buy", {"goods": [good("water", units, units * 10 * CR)], "by": [line("escrow")]}, f"{at} lot=bid-1 party={seller}", {"aurora water": units})
-        world.fill(when, seller, "pilot-1", "water", units, 10, "aurora", "buy")
     world.tell("bid-cancel", "2 20:00", "close", {"cash": [till()]}, f"{at} lot=bid-1", {"treasury": 100 * CR})
     world.tell("water-day-3", "3 08:00", "buy", {"goods": [good("water", 36, 360 * CR)], "by": [cash()]}, f"{at} party=vega", {"treasury": -360 * CR, "aurora water": 36})
-    world.fill("3 08:00", "vega", "pilot-1", "water", 36, 10, "aurora", "sell")
 
 
 def late_receipt(world):
@@ -174,7 +155,6 @@ def late_receipt(world):
                "place=aurora purpose=guest-water actor=pilot-1 party=kestrel", {"treasury": -36 * CR}, known="6 09:00")
     world.tell("water-day-6", "6 15:00", "buy", {"goods": [good("water", 60, 600 * CR)], "charges": [line("freight", 30 * CR)], "by": [cash()]},
                "place=aurora purpose=guest-water actor=pilot-1 party=vega", {"treasury": -630 * CR, "aurora water": 60})
-    world.fill("6 15:00", "vega", "pilot-1", "water", 60, 10, "aurora", "sell")
 
 
 def own_transfer(world):
@@ -200,7 +180,6 @@ def fuel_stores(world):
     for place, when, units in (("quarry", "4 09:00", 100), ("foundry", "5 09:00", 40), ("aurora", "7 09:00", 50)):
         world.tell(f"fuel-{place}", when, "buy", {"goods": [good("fuel", units, units * 4 * CR)], "by": [cash()]}, f"place={place} purpose=fuel-stores actor=pilot-1 party=kestrel",
                    {"treasury": -units * 4 * CR, f"{place} fuel": units})
-        world.fill(when, "kestrel", "pilot-1", "fuel", units, 4, place, "sell")
     world.tell("fuel-quarry-again", "4 09:05", "buy", {"goods": [good("fuel", 100, 400 * CR)], "by": [cash()]}, "place=quarry purpose=fuel-stores actor=pilot-1 party=kestrel", known="4 22:00")
     world.tell("fuel-quarry-void", "4 09:05", "void", {"note": "The same purchase, entered twice"}, "actor=pilot-1", known="5 10:00", corrects="fuel-quarry-again")
 
@@ -216,8 +195,6 @@ def raid(world):
     world.ship(3, "6 10:00", None, "ship:hauler-1", 20)
     world.tell("raid", "6 13:00", "lose", {"cause": "pirates", "goods": [good("plate", 20, lot="trip-3")], "plant": [asset("ship:hauler-1")]}, "purpose=sell-plates actor=pilot-4")
     world.tell("trip-3-lost", "6 13:00", "close", {"into": [line("loss:pirates")]}, "purpose=sell-plates actor=pilot-4 lot=trip-3")
-    world.see("6 13:00", "battle", place="system-5", category="pirate", sides=[{"names": ["Rook"]}, {"names": ["pilot-4"], "faction": "lantern"}], players=["pilot-4"], destroyed=["pilot-4"],
-              winner=1, damage={"pilot-4": 90}, seconds=120)
     world.tell("claim", "6 14:00", "begin", {"as": "claim", "claimed": str(1395 * CR), "dueMs": str(moment("9 12:00"))}, "lot=claim-1 party=insurer purpose=sell-plates actor=pilot-1")
     world.tell("claim-cut", "7 11:00", "amend", {"claimed": str(1250 * CR), "note": "The policy covers 1,250 cr"}, "lot=claim-1 party=insurer purpose=sell-plates actor=pilot-1")
     world.tell("cover-end", "6 14:00", "close", {"into": [line("premium")]}, "lot=cover:hauler-1 purpose=fleet actor=pilot-1")
@@ -239,7 +216,6 @@ def errands(world):
     for number, day, units, reward, typed in ((1, 2, 10, 90, 90), (2, 4, 5, 45, 54)):
         world.tell(f"errand-{number}-fuel", f"{day} 06:30", "use", {"goods": [good("fuel", units)], "from": AURORA, "into": [line("fuel")]}, at, {"aurora fuel": -units})
         world.tell(f"errand-{number}", f"{day} 16:00", "earn", {"services": [line("mission", typed * CR)], "by": [cash(place=purse)]}, f"{at} party=empire", {purse: reward * CR})
-        world.see(f"{day} 16:00", "mission", by="pilot-5", reward=reward, place="borealis")
     world.tell("errand-2-right", "4 16:00", "earn", {"services": [line("mission", 45 * CR)], "by": [cash(place=purse)], "note": "45, not 54"}, f"{at} party=empire", known="5 11:00", corrects="errand-2")
     world.tell("crates-start", "9 08:00", "begin", {"as": "custody", "goods": [good("medicine", 30)], "exposed": str(300 * CR)}, f"{at} place=aurora party=vega lot=crates-1")
     world.tell("crates-fuel", "9 08:00", "use", {"goods": [good("fuel", 5)], "from": AURORA, "into": [line("fuel")]}, at, {"aurora fuel": -5})
@@ -251,7 +227,6 @@ def newcomer(world):
     at = "purpose=deep-search actor=pilot-6"
     world.tell("joins-ship", "6 12:00", "gain", {"how": "contributed", "plant": [asset("ship:scout-2", 300 * CR, item="scout", **AURORA)]}, "party=pilot-6 purpose=fleet actor=pilot-6")
     world.tell("joins-money", "6 12:00", "collect", {"from": [line("contributed", 100 * CR)], "to": [cash()]}, "party=pilot-6 actor=pilot-6", {"treasury": 100 * CR})
-    world.see("6 12:00", "join", by="pilot-6", faction="lantern", role="member")
     world.tell("search-start", "7 07:00", "begin", {"as": "run", "with": "ship:scout-2"}, f"{at} place=aurora lot=search-1")
     world.fuel("search-1", "7 07:00", 10, "aurora", at)
     world.tell("search-end", "7 13:00", "close", {"into": [line("kind")], "note": "Nothing found"}, f"{at} lot=search-1")
@@ -315,7 +290,7 @@ def trips(world):
     world.sell("lamps-sold-1", "4 20:00", "lamp", 10, 20, 2, "lamps")
     world.hand_over(2, "4 21:00", 594 * CR)
     world.ship(4, "8 16:30", "8 19:00", "ship:hauler-2", 20, 10)
-    world.sell("plates-sold-3", "8 20:00", "plate", 20, 12, 3, "sell-plates", posted=(10, 2))
+    world.sell("plates-sold-3", "8 20:00", "plate", 20, 12, 3, "sell-plates")
     world.sell("lamps-sold-2", "8 20:00", "lamp", 10, 20, 2, "lamps")
     world.hand_over(3, "8 21:00", 396 * CR)
     world.ship(5, "10 08:00", "10 11:00", "ship:hauler-2", 30)
@@ -323,7 +298,6 @@ def trips(world):
     world.tell("ask", "10 12:00", "begin", {"as": "ask", "goods": [good("plate", 30)], "from": BOREALIS, "note": "30 plates at 10 cr"}, f"{at} lot=ask-1", {"borealis plate": -30})
     world.tell("plates-sold-4", "10 17:00", "sell", {"goods": [good("plate", 20, 200 * CR)], "from": {"lot": "ask-1"}, "charges": [line("fee", 2 * CR)], "by": [cash(place="wallet:pilot-4")]},
                f"{at} lot=ask-1 party=vega", {"wallet:pilot-4": 198 * CR})
-    world.fill("10 17:00", "pilot-4", "vega", "plate", 20, 10, "borealis", "sell")
     world.tell("ask-cancel", "10 18:00", "close", {"to": BOREALIS}, f"{at} lot=ask-1", {"borealis plate": 10})
     world.hand_over(4, "10 18:30", 198 * CR)
     for number, when, sold in ((1, "2 20:00", {"plates-sold": 20}), (2, "4 20:00", {"plates-sold": 40, "lamps-sold": 10}), (3, "8 20:00", {"plates-sold": 20, "lamps-sold": 10}), (4, "10 17:00", {"plates-sold": 20})):
@@ -360,15 +334,9 @@ def shifts(world):
             world.shift("pilot-6", day, "ship:scout-2", *([("travel", 2, search), ("idle", 6, search)] if day == 7 else [("work", 1, search), ("idle", 5 if day == 6 else 7, search)]))
 
 
-def strangers(world):
-    for when, name in (("0 21:00", "kestrel"), ("3 02:00", "vega"), ("5 06:00", "kestrel"), ("9 01:00", "vega"), ("11 12:00", "kestrel")):
-        world.see(when, "battle", place="system-5", category="wildlife", sides=[{"names": [name]}, {"names": ["Drift Grazer"]}], players=[name], destroyed=["Drift Grazer"], winner=1, damage={name: 80}, seconds=40)
-    world.fill("3 10:00", "kestrel", "vega", "glass", 50, 6, "aurora", "sell")
-
-
 def told():
     world = Lantern()
-    for story in (opening, water, late_receipt, own_transfer, unknown_money, lost_answers, fuel_stores, unfinished_job, raid, kestrel_hauls, errands, newcomer, tank, aurora, office, upkeep, trips, results, shifts, strangers):
+    for story in (opening, water, late_receipt, own_transfer, unknown_money, lost_answers, fuel_stores, unfinished_job, raid, kestrel_hauls, errands, newcomer, tank, aurora, office, upkeep, trips, results, shifts):
         story(world)
     for number, day in enumerate((1, 3, 5, 7, 9), 1):
         world.mine(number, day)
@@ -385,7 +353,6 @@ def told():
     counts(world, 5)
     counts(world, 10)
     world.events.sort(key=lambda event: (int(event["admittedMs"]), int(event["effectiveMs"])))
-    world.public.sort(key=lambda row: row["at"])
     twice = next(at for at, event in enumerate(world.events) if event["id"] == "guests-7")
     world.events.insert(twice + 1, world.events[twice])
     return world
@@ -397,13 +364,12 @@ def lines(rows):
 
 def files():
     world = told()
-    return {"events.ndjson": lines(world.events), "public/activity.ndjson": lines(world.public), **plan.files(), **stories.files(world.events, plan.WAYS)}
+    return {"events.ndjson": lines(world.events), **plan.files(), **stories.files(world.events, plan.WAYS)}
 
 
 def main():
     for name, text in files().items():
         (HERE / name).write_text(text)
-    feed.main(sys.argv[1:])
 
 
 if __name__ == "__main__":

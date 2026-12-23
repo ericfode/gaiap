@@ -230,6 +230,10 @@ class Lantern(Case):
                      "unidentified": -total(all_days, "equity:unidentified"), "supplies": total(day, "expense:supplies"), "result": -total(day, "revenue:", "expense:")}
             self.assertEqual({name: str(amount) for name, amount in found.items()}, {name: row[which] for name, row in self.worked["dayThree"].items()}, which)
 
+    def test_what_the_pilots_sold_between_two_public_files(self):
+        days = balances(self.entries, plan.KNOWN, plan.moment("2 04:13"), plan.moment("10 04:13"))
+        self.assertEqual(-total(days, "revenue:goods"), stories.SOLD_IN_EIGHT_DAYS)
+
     def test_every_story_names_events_that_are_there(self):
         for title, _, told, _ in stories.STORIES:
             for name in told:
@@ -281,7 +285,6 @@ class Refusals(Case):
 
     def test_a_policy_names_the_row_and_the_field_it_cannot_read(self):
         full = {**json.loads((LANTERN / "policy.json").read_text()), "prior": POLICY["period"], "limits": {"freshMs": "1", "idleMs": "1", "perHour": "1", "unexplained": "1", "reason": "Why"}}
-        del full["public"]
         wrong = {(".".join(step for step in path if isinstance(step, str)), str(other)): (path, how, other) for path, how, other in bent(full) if isinstance(path[-1], str) and other not in ("-1", "0x1")}
         self.assertGreater(len(wrong), 150)
         for (name, _), (path, how, other) in wrong.items():
