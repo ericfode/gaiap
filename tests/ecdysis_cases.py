@@ -2070,10 +2070,10 @@ had 100000 cr wallet, 1 module hold
 60 spacemolt_ship/switch_ship ship=scout {"active_ship_id":"s2"}
 120 spacemolt_ship/switch_ship {"active_ship_id":"s1"}
 180 spacemolt_ship/switch_ship ship=scout {"active_ship_id":"s2"}
-240 spacemolt_ship/switch_ship ship=scout {"active_ship_id":"s3"}
+240 spacemolt_ship/switch_ship {"active_ship_id":"s3"}
 300 spacemolt_ship/switch_ship ship=barge {"active_ship_id":"s4"}
 = 60 open plant(ship:s2 scout ?)
-= 240 open plant(ship:s3 scout ?)
+= 240 open plant(ship:s3 hauler ?)
 = 300 open plant(ship:s4 barge ?)
 == a ship that was left is found again by its own name
 60 spacemolt_ship/switch_ship {"active_ship_id":"s2","stored_ship_id":"s1"}
@@ -2087,10 +2087,12 @@ had 6 ore hold, 1 module hold
   1 module hold > expense:ship_fitting
 60 spacemolt_ship/switch_ship {"active_ship_id":"s2","class_id":"scout","cargo_to_storage":[{"item_id":"ore","quantity":6}]}
   6 ore hold > expense:ship_fitting
+  1 module expense:ship_fitting > hold
 120 read
   6 ore nobody > locker
 = 30 move goods(module 1 hold:pilot-1) to(ship:pilot-1)
 = 60 open plant(ship:s2 scout ?)
+= 60 move goods(module 1 ship:pilot-1) to(hold:pilot-1)
 = 60 move goods(ore 6 hold:pilot-1) to(locker:aurora:pilot-1)
 == a module that is taken out comes back at its cost, and one that nobody saw go in was there before the books
 had 1 module hold
@@ -2126,11 +2128,11 @@ had 90000 cr wallet
 = 120 buy <vega> plant(ship:s2:postgres:2 scout) by(cash wallet:pilot-1 8000)
 = 180 sell plant(ship:s2:postgres:2) by(cash wallet:pilot-1 10000)
 = 180 open plant(ship:pilot-1:2 barge ?)
-== a ship without a price, and a sale that names no ship
-60 spacemolt_ship/buy_listed_ship {"ship_id":"s2","class_id":"scout"}
+== a ship without a price or a name, and a sale that names no ship
+60 spacemolt_ship/buy_listed_ship {"class_id":"scout"}
 120 spacemolt_ship/sell_ship_to_order ship=scout
   10000 cr revenue:market_sale > wallet
-= 60 open plant(ship:s2 scout ?)
+= 60 open plant(ship:postgres:1 scout ?)
 = 120 open plant(ship:postgres:2 ship ?)
 = 120 sell plant(ship:postgres:2) by(cash wallet:pilot-1 10000)
 == what a scrapped ship gives back, and what goes with it
@@ -2216,12 +2218,14 @@ until 2
 620 observed
   hears player_died {"cause":"combat"}
 4500 ship_lost
+4600 spacemolt_ship/switch_ship {"active_ship_id":"s9"}
 = 600 lose cause(casualty) plant(ship:pilot-1)
 = 600 gain <reserve> plant(ship:pilot-1:2 hauler) how(given)
 = 620 lose cause(combat) plant(ship:pilot-1:2)
 = 620 gain <reserve> plant(ship:pilot-1:3 hauler) how(given)
 = 4500 lose cause(casualty) plant(ship:pilot-1:3)
-= 4500 gain <reserve> plant(ship:pilot-1:4 ship) how(given)
+= 4500 gain <reserve> plant(ship:pilot-1:4 hauler) how(given)
+= 4600 open plant(ship:s9 hauler ?)
 == what left the hold in the moment of a loss does not go down
 had 5 scrap hold, 4 ore hold, 1 scrap locker
 600 ship_lost

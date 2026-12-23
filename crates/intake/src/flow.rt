@@ -52,8 +52,8 @@ pub struct Pairing<'a> {
 pub fn carve(flows: &mut Vec<Flow>, most: i128, wanted: impl Fn(&Flow) -> bool) -> Vec<Flow> {
     let (mut left, mut out) = (most, Vec::new());
     for flow in flows.iter_mut() {
-        if left <= 0 || !wanted(flow) { continue; }
         let part = flow.amount.min(left);
+        if part <= 0 || !wanted(flow) { continue; }
         flow.amount -= part;
         left -= part;
         out.push(Flow { amount: part, ..*flow });

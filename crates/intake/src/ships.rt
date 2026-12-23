@@ -166,7 +166,6 @@ impl Story<'_> {
             if there < flow.amount { short.push((flow.to, flow.unit, flow.amount - there)); }
             flow.amount = flow.amount.min(there);
         }
-        self.flows.retain(|flow| flow.amount != 0);
         if !short.is_empty() { self.older("fitted", short); }
         let (pilot, lot) = (self.now.actor, self.ships.of(self.now.actor));
         let back = self.told.ok("spacemolt_ship/refit_ship") && self.told.proven("modules_returned").map(|count| crate::read::units(&count)).unwrap_or(0) > 0;
@@ -177,7 +176,6 @@ impl Story<'_> {
         let (locker, from) = (self.shelf(pilot), Spot { kind: Kind::Fitted, name: lot });
         for (unit, amount) in self.inside(lot) {
             let amount = listed.as_ref().map(|bag| bag.get(self.text(unit)).copied().unwrap_or(0)).unwrap_or(amount).min(amount);
-            if amount == 0 { continue; }
             self.early(locker, unit, amount);
             self.flows.push(Flow::moved(unit, amount, from, locker));
         }
