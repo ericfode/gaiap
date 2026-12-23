@@ -262,10 +262,8 @@ class Twin:
         return [(pot, label, amount) for pot, labels in self.pots.items() if pot.spot != "end" for label, amount in labels.items() if amount > DUST]
 
     def order(self, rank):
-        turns, at = self.turns(rank), self.entries[rank].at
-        makes = lambda turn: turn.far is not None and (turn.far.spot == "job" or turn.end == "made-into")
-        inputs = [turn for turn in turns if makes(turn)]
-        shops = {turn.move.far.lot or at["lot"] for turn in inputs}
+        turns = self.turns(rank)
+        inputs = [turn for turn in turns if turn.far and (turn.far.spot == "job" or turn.end == "made-into")]
         drawn = {turn.near for turn in inputs}
         while True:
             more = [turn for turn in turns if turn not in inputs and turn.near and turn.near.spot in ("stock", "goods", "plant") and turn.far and turn.far != turn.near and turn.far in drawn]
@@ -275,9 +273,7 @@ class Twin:
             drawn |= {turn.near for turn in more}
         out = [], [], []
         for turn in turns:
-            outside = turn.near is None
-            product = spot(turn.move.near) == "outside" and spot(turn.move.far) in ("goods", "end") and (turn.move.near.lot or at["lot"]) in shops
-            out[1 if turn in inputs else 0 if outside and not product else 2].append(turn)
+            out[1 if turn in inputs else 0 if turn.near is None and code(turn.move.near) != "in:made" else 2].append(turn)
         return out
 
     def run(self, waiting, force):

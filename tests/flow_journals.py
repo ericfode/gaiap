@@ -28,6 +28,11 @@ def move(line):
     return {"unit": unit, "amount": amount, "from": {"account": source, **dims(near)}, "to": {"account": target, **dims(far)}, "basis": basis, "clears": clears}
 
 
+def back(line):
+    unit, amount, rest = line.split(" ", 2)
+    return f"{unit} {amount} {' > '.join(reversed(rest.split(' > ')))}"
+
+
 class Journal:
     def __init__(self):
         self.rows = []

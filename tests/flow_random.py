@@ -3,7 +3,7 @@
 import random
 from collections import Counter
 
-from flow_journals import HOUR, Journal, dims, move, policy, purpose
+from flow_journals import HOUR, Journal, back, dims, move, policy, purpose
 from flow_twin import CHART, Cell, moves
 
 PLACES, ITEMS, KINDS = ("aurora", "borealis", "quarry", "foundry"), ("fuel", "ore", "plates", "water"), ("hauler", "miner")
@@ -121,11 +121,7 @@ class World:
     def spend(self):
         word, lot = self.pick(COSTS), self.pick(("", "", " lot=bill-4", *(f" lot={lot}" for lot in self.works)))
         lines = [f"cr {self.size(200)} {CASH} > expense:{word}{lot if word != 'interest' else ''} purpose={job}" for job in self.r.sample(JOBS, self.pick((1, 1, 1, 2)))]
-        self.say("spend", self.at(self.pick(PLACES)), *(self.back(line) if self.often(.15) else line for line in lines))
-
-    def back(self, line):
-        unit, amount, rest = line.split(" ", 2)
-        return f"{unit} {amount} {' > '.join(reversed(rest.split(' > ')))}"
+        self.say("spend", self.at(self.pick(PLACES)), *(back(line) if self.often(.15) else line for line in lines))
 
     def pay(self):
         self.say("money", self.at(party=self.pick(PARTIES)), f"cr {self.size(500)} {self.pick(PAIRS)}")
@@ -177,7 +173,7 @@ class World:
 
     def fee(self, lot, work):
         line = f"cr {self.size(60)} {self.pick((CASH, 'liability:payable lot=bill-1'))} > {self.pick((work['pot'], 'expense'))}:{self.pick(('fee', 'labor', 'upkeep'))}"
-        self.say("fee", self.on(lot), self.back(line) if self.often(.1) else line)
+        self.say("fee", self.on(lot), back(line) if self.often(.1) else line)
 
     def dig(self, lot, work):
         item, units, account = self.pick(ITEMS), self.size(50), self.pick((f"{work['hold']} place=-", "held:free lot=-"))
@@ -249,7 +245,7 @@ class World:
             (f"cr {cost} asset:stock item={item} lot=- > equity:unidentified item={item}", f"item:{item} {units} held:free lot=- > out:missing"), (f"item:{item} {units} held:free lot=- > out:missing",),
             (f"cr {self.size(90)} equity:unidentified item={item} > asset:stock item={item} lot=-", f"item:{item} {units} in:found > held:free lot=-"), (f"cr {self.size(50)} asset:wip:fuel > equity:unidentified",),
             (f"cr {self.size(50)} equity:unidentified > asset:receivable lot=bill-1",), (f"item:{item} {units} in:found > held:free lot=-", f"unpriced:{item} {units} in:found > held:free lot=-")))
-        self.doubt(self.say("gap", self.at(place, lot=lot), *lines, *(self.pick((str, self.back))(line) for line in lines[-1:] if self.often(.2))))
+        self.doubt(self.say("gap", self.at(place, lot=lot), *lines, *(self.pick((str, back))(line) for line in lines[-1:] if self.often(.2))))
 
     def doubt(self, row):
         for index, one in enumerate(row["moves"] if row else ()):
@@ -308,7 +304,7 @@ class World:
         name = name if self.often(.7) else f"fix-{len(self.book.rows)}"
         self.net[name] = grown
         if lines:
-            self.doubt(self.note(self.book.add(name, when, at, *(self.back(line) for line in lines), *grown, kind=old["kind"], corrects=old["id"], known=self.hour)))
+            self.doubt(self.note(self.book.add(name, when, at, *(back(line) for line in lines), *grown, kind=old["kind"], corrects=old["id"], known=self.hour)))
 
     def live(self, steps):
         deeds = ((self.buy, 9), (self.sell, 7), (self.work, 28), (self.use, 4), (self.spend, 4), (self.pay, 4), (self.gain, 3), (self.carry, 5), (self.unbuy, 1), (self.unsell, 1), (self.ship, 4), (self.aside, 4),

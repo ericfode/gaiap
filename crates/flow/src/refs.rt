@@ -15,7 +15,7 @@ pub struct Sum {
     pub refs: Refs,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Seen {
     pub count: u64,
     pub entries: Vec<String>,

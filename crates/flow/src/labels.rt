@@ -44,7 +44,7 @@ pub struct Way<'a> {
     pub job: Sym,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Part {
     pub units: i128,
     pub unpriced: i128,

@@ -120,9 +120,7 @@ fn apply<'a>(scope: &Scope<'a>, tanks: &Tanks<'a>, labels: &mut Labels<'a, '_>, 
 
 fn phases(scope: &Scope, entry: &Entry, steps: &[Step]) -> Vec<usize> {
     let rows = || entry.moves.iter().zip(steps);
-    let lots = |cell: u32| scope.cell(cell).at.lot.or(entry.at.lot);
     let mut feeding: Vec<bool> = entry.moves.iter().map(|m| feeds(scope, m.to)).collect();
-    let shops: BTreeSet<Sym> = entry.moves.iter().filter(|m| feeds(scope, m.to)).map(|m| lots(m.to)).collect();
     let mut wanted: BTreeSet<u32> = rows().filter(|row| feeds(scope, row.0.to)).map(|row| row.1.from).collect();
     let mut more = !wanted.is_empty();
     while more {
@@ -134,10 +132,7 @@ fn phases(scope: &Scope, entry: &Entry, steps: &[Step]) -> Vec<usize> {
             more |= wanted.insert(step.from);
         }
     }
-    rows().zip(&feeding).map(|((m, step), feeds)| {
-        let made = scope.spot(m.from) == Spot::Outside && matches!(scope.spot(m.to), Spot::Goods | Spot::End) && shops.contains(&lots(m.from));
-        if *feeds { 1 } else if step.from == NO && !made { 0 } else { 2 }
-    }).collect()
+    rows().zip(&feeding).map(|((m, step), feeds)| if *feeds { 1 } else if step.from == NO && scope.class(m.from).code != "in:made" { 0 } else { 2 }).collect()
 }
 
 fn feeds(scope: &Scope, cell: u32) -> bool {

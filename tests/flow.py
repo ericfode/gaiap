@@ -16,7 +16,7 @@ from jsonschema import Draft202012Validator
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 
-from flow_journals import HOUR, Journal, policy, purpose
+from flow_journals import HOUR, Journal, back, policy, purpose
 from flow_judge import against, trails
 from flow_random import world
 from flow_twin import Twin
@@ -278,6 +278,13 @@ class Rules(Case):
         page = self.flows(books((1, "purpose=a place=aurora", *bought("ore", 10, 100)), (2, "purpose=b place=aurora", *used("ore", 4, 40), *bought("ore", 10, 100))), policy("a", "b"))
         self.assertEqual((self.handed(page), int(self.job(page, "a")["stock"]), int(self.job(page, "b")["stock"])), ({}, 100, 60))
 
+    def test_goods_that_arrive_beside_a_craft_are_there_for_it(self):
+        for how, payer in ("bought", CASH), ("mined", "asset:wip"), ("found", "equity:unidentified"):
+            page = self.flows(books((1, "purpose=mine place=foundry", *bought("ore", 10, 100)), (2, "purpose=smelt lot=job-1 place=foundry", *begun("job-1", "job"), f"cr 300 {CASH} > asset:wip"),
+                (3, "purpose=smelt lot=job-1 place=foundry", f"cr 300 {payer} > asset:stock item=ore lot=-", f"item:ore 10 in:{how} > held:free lot=-", "cr 200 asset:stock item=ore lot=- > asset:wip", "item:ore 10 held:free lot=- > out:spent",
+                    "item:plates 5 in:made > held:free lot=-", "cr 500 asset:wip > asset:stock item=plates lot=-")), policy("mine", "smelt"))
+            self.assertEqual(self.handed(page), {}, how)
+
     def test_lines_of_one_entry_go_in_their_order_when_there_is_just_enough(self):
         shelves = (1, "purpose=a place=aurora", "item:ore 5 in:mined > held:free"), (1, "purpose=b place=borealis", "item:ore 6 in:mined > held:free")
         gone, moved = "item:ore 5 held:free place=aurora > out:used purpose=c", "item:ore 5 held:free place=borealis > held:free place=aurora purpose=b"
@@ -459,6 +466,15 @@ class Rules(Case):
             (3, "purpose=b place=aurora", f"cr 40 {CASH} > asset:plant lot=ship:1 item=hauler"), (400, "", paid(1, "fee purpose=a"))), policy("a", "b"))
         self.assertEqual([[row[name] for name in ("id", "kind", "units", "cost", "job", "last")] for row in late["assets"]["rows"]], [["ship:1", "hauler", "0", "40", "b", "e3"]])
         self.assertNotIn("idle-ship", [row["kind"] for row in late["findings"]["rows"]])
+
+    def test_a_ship_is_what_the_books_call_it_first(self):
+        fitted = "item:laser 1 in:bought > held:service lot=ship:1"
+        made = books((2, "purpose=a place=aurora", *ship("ship:1", 100, "miner")), (3, "purpose=a place=aurora", fitted), (9, "purpose=a place=aurora", *ship("ship:1", 7, "barge")))
+        made.add("e1/r2", 2, "purpose=a place=aurora", *map(back, ship("ship:1", 100, "miner")), *ship("ship:1", 100, "hauler"), corrects="e1", known=4)
+        for order in permutations(made.rows):
+            made.rows = list(order)
+            page = self.flows(made, policy("a", stop=5))
+            self.assertEqual([(row["id"], row["kind"], row["place"], row["units"], row["cost"]) for row in page["assets"]["rows"]], [("ship:1", "hauler", "aurora", "1", "100")], [row["id"] for row in order])
 
     def test_equipment_without_a_name_is_counted_by_kind_and_place(self):
         put = lambda hour, job, place, item, units, cost: (hour, f"purpose={job} place={place}", f"cr {cost} {CASH} > asset:plant item={item}", f"item:{item} {units} in:bought > held:service")
