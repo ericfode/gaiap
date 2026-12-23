@@ -20,7 +20,7 @@ BOOK, LANTERN = ROOT / "examples/book", ROOT / "examples/lantern"
 sys.path[:0] = [str(BOOK), str(LANTERN)]
 
 from book_events import US, World, rows_of
-from book_refused import AURORA, CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, HUGE, POLICIES, START, TRIP, asset, begin, cash, contributed, good, into, ore, quote, spend, till
+from book_refused import AURORA, CHAINS, EVENTS, FEE, FIELDS, FOUNDRY, HUGE, POLICIES, START, TRIP, VEGA, asset, begin, cash, contributed, good, into, ore, quote, spend, till
 from book_replay import COST, DIMS, INCOME, LOTS, MONEY, RANKS, TAKES, code, journal, replay
 import make
 import plan
@@ -451,7 +451,7 @@ def judged(seed):
 
 SHIP, ORDER, QUARRY, NOON, LATER = {"lot": "hauler-1"}, {"lot": "order-1", **FOUNDRY}, {"place": "quarry"}, {"t": 50_000}, {"known": 90_000}
 SEEN = [("count", {"goods": ore(5)}, QUARRY, NOON), ("move", {"goods": ore(2), "from": SHIP, "to": QUARRY}, {}, NOON)]
-LATE = {
+SELDOM = {
     "a write-down before the count never happened": [
         ("impair", {"plant": [asset("hauler-1", 45)]}, {}, {**NOON, "id": "second"}), ("count", {"goods": [good("hauler", 1, **SHIP)]}, QUARRY, {**NOON, "id": "first"}),
         ("void", {}, {}, {"corrects": "second", "revision": 2, **LATER})],
@@ -462,7 +462,7 @@ LATE = {
     "old goods without a price turn out to be free": [
         ("open", {"goods": ore(10, amount=None)}, AURORA, {"id": "old"}), *SEEN, ("open", {"goods": ore(10, amount=0)}, AURORA, {"corrects": "old", "revision": 2, **LATER})],
     "goods from elsewhere had joined a command without an answer": [
-        ("open", {"goods": ore(10, amount=30_00)}, QUARRY), begin("order-1", "unresolved", cash=[till(5)]), ("count", {"goods": ore(12)}, FOUNDRY, NOON), ("move", {"goods": ore(3), "from": QUARRY, "to": ORDER}, {}, {"t": 40_000, **LATER})],
+        ("open", {"goods": ore(10, amount=30_00)}, QUARRY), begin("order-1", "unresolved", cash=[till(5)]), ("count", {"goods": ore(10)}, FOUNDRY, NOON), ("move", {"goods": ore(3), "from": QUARRY, "to": ORDER}, {}, {"t": 40_000, **LATER})],
     "what was set aside was a command without an answer": [
         ("open", {"goods": ore(10, amount=30_00)}, QUARRY), (*begin("order-1", "reserve", cash=[till(5)]), {"id": "order"}), ("move", {"goods": ore(3), "from": QUARRY, "to": ORDER}),
         ("count", {"goods": ore(12)}, FOUNDRY), (*begin("order-1", "unresolved", cash=[till(5)]), {"corrects": "order", "revision": 2, **LATER})],
@@ -471,15 +471,38 @@ LATE = {
     "a gap before the loss that is still open never was": [
         ("gap", {"how": "missing", "goods": ore(2)}, FOUNDRY, {"id": "seen"}), ("gap", {"how": "given-up", "goods": ore(None)}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(5)}, FOUNDRY),
         ("void", {}, {}, {"corrects": "seen", "revision": 2, **LATER})],
+    "somebody counts the goods of others": [
+        ("begin", {"as": "custody", "goods": [good("medicine", 3), good("tea", 4)]}, {**AURORA, "lot": "crates-1", "party": "empire"}),
+        *[("count", {"goods": [good(item, units, lot="crates-1")]}) for item, units in (("medicine", 5), ("tea", 1), ("medicine", None))]],
+    "a count of a lot settles no command, and a count of the shelf the oldest first": [
+        begin("job-1", "job", goods=ore(4)), (*begin("order-2", "unresolved", goods=ore(2), cash=[till(5), till(7, "wallet:pilot-1")]), {"t": 30_000}), (*begin("order-1", "unresolved", goods=ore(3)), {"t": 20_000}),
+        ("begin", {"as": "reserve", "cash": [till(9)]}, {"lot": "reserve-1"}, {"t": 30_000}),
+        ("count", {"goods": ore(5, lot="job-1"), "cash": [{"lot": "reserve-1", "amount": "8"}]}, FOUNDRY, {"t": 40_000}), ("count", {"goods": ore(2, lot="order-1")}, FOUNDRY),
+        ("count", {"goods": ore(None)}, FOUNDRY), ("count", {"goods": ore(4), "cash": [till(99_98)]}, FOUNDRY), ("count", {"cash": [{"lot": "reserve-1", "amount": "8"}]}),
+        ("close", {"cash": [till()]}, {"lot": "reserve-1"}), ("count", {"cash": [{"lot": "reserve-1", "amount": "0"}]})],
+    "a command that never happened gives everything back": [
+        begin("order-1", "unresolved", goods=ore(2), cash=[till(5)]), ("close", {}, {"lot": "order-1"})],
+    "each way to tell a gap": [
+        ("gap", {"how": "found", "goods": ore(2), "plant": [asset("hauler-2", item="hauler")], "cash": [till(5)]}, FOUNDRY), ("gap", {"how": "missing", "goods": ore(12), "cash": [till(100_05)]}, FOUNDRY),
+        *[("gap", {"how": how, "plant": [asset("hauler-1")]}) for how in ("missing", "missing", "found", "missing")],
+        ("gap", {"how": "given-up", "goods": ore(None), "cash": [till(None)]}, FOUNDRY), ("gap", {"how": "given-up", "plant": [asset("hauler-1")]})],
+    "what an order misses is given up, first the goods and then the credits": [
+        begin("order-1", "reserve", goods=[*ore(4), good("plate", 1)], cash=[till(7)]), ("gap", {"how": "missing", "goods": [*ore(3, **ORDER), good("plate", 1, **ORDER)], "cash": [{**ORDER, "amount": "2"}]}),
+        ("gap", {"how": "given-up", "goods": ore(None, **ORDER)}), ("gap", {"how": "given-up", "cash": [{**ORDER, "amount": None}]})],
+    "a module of a missing ship is given up before the ship comes back": [
+        ("move", {"goods": ore(4), "from": FOUNDRY, "to": SHIP}), ("gap", {"how": "missing", "plant": [asset("hauler-1")]}),
+        ("gap", {"how": "given-up", "goods": ore(None, **SHIP)}), ("gap", {"how": "found", "plant": [asset("hauler-1")]})],
     "ten receipts arrive after the count": [("count", {"cash": [till(99_00)]}, {}, NOON), *[(*spend(5, *FEE), {"t": 20_000 + number, **LATER}) for number in range(10)]],
+    "a trip ends in the moment in which the last of its cargo is sold": [
+        begin("trip-1", "run", goods=ore(3)), ("yield", {"goods": ore(2), "to": AURORA, "final": True}, {"lot": "trip-1"}, NOON), ("sell", {"goods": ore(3, amount=9_00, lot="trip-1"), "by": [cash()]}, VEGA, NOON)],
     "an unanswered command keeps goods without a price": [
         ("open", {"goods": [good("plate", 6)]}, FOUNDRY), begin("order-1", "unresolved", goods=[good("plate", 4)]), ("count", {"goods": [good("plate", 5)]}, FOUNDRY)],
 }
 
 
 class Worlds(Case):
-    def test_a_late_event_reaches_all_that_looked_before(self):
-        for name, events in LATE.items():
+    def test_small_worlds_that_random_ones_seldom_meet(self):
+        for name, events in SELDOM.items():
             with self.subTest(name):
                 twice(name, make.written([START, *events]))
 

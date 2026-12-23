@@ -28,7 +28,7 @@ pub fn open(b: &mut Books, e: &Event) -> R<()> {
 
 pub fn come(b: &mut Books, g: &Thing, to: Option<Hold>) -> R<Pool> {
     if g.asset { return install(b, g, to); }
-    b.shelf(b.held(g.own, to), g.item)
+    b.pool(b.held(g.own, to), g.item)
 }
 
 pub fn lift(b: &mut Books, g: &Thing, from: Option<Hold>) -> R<Vec<(Pool, Load)>> {
@@ -37,7 +37,7 @@ pub fn lift(b: &mut Books, g: &Thing, from: Option<Hold>) -> R<Vec<(Pool, Load)>
     let stores = b.lot(b.at.lot).is_some_and(|lot| lot.open && lot.shell < CUSTODY);
     let vague = stores && from.is_none() && hold.lot.is_none() && g.own.place.is_none() && !b.inside(b.at.lot)?.is_empty();
     require(!vague, "").map_err(|_| format!("Say in from whether the {} comes out of {}", b.text(g.item), b.text(b.at.lot)))?;
-    let pool = b.shelf(hold, g.item)?;
+    let pool = b.pool(hold, g.item)?;
     let load = b.take(&pool, g.units.unwrap_or(0))?;
     Ok(vec![(pool, load)])
 }
@@ -160,8 +160,11 @@ pub fn shift(b: &mut Books, e: &Event) -> R<()> {
             require(!place.is_none(), "").map_err(|_| format!("Say in to where {} goes", b.text(g.own.lot)))?;
             berth(b, b.fill(g.own).lot, place)?;
         } else {
-            for side in [b.held(g.own, d.from), d.to.unwrap_or(Hold { place: b.at.place, lot: NONE })] { if !b.guest(side) { b.shelf(side, g.item)?; } }
-            carry(b, g, d.from, d.to)?;
+            let (from, to, mut ours) = (b.held(g.own, d.from), d.to.unwrap_or(Hold { place: b.at.place, lot: NONE }), Vec::new());
+            for (side, comes) in [(from, false), (to, true)] {
+                if b.guest(side) { entrust(b, g, side.lot, comes)?; } else { ours.push(b.pool(side, g.item)?); }
+            }
+            if let [from, to] = ours.as_slice() { b.carry(from, to, g.units.unwrap_or(0))?; }
         }
     }
     for line in &d.cash {
@@ -170,17 +173,6 @@ pub fn shift(b: &mut Books, e: &Event) -> R<()> {
         b.step(line.amount.unwrap_or(0), from, to, b.basis);
     }
     Ok(())
-}
-
-pub fn carry(b: &mut Books, g: &Thing, from: Option<Hold>, to: Option<Hold>) -> R<()> {
-    let (from, to, units) = (b.held(g.own, from), to.unwrap_or(Hold { place: b.at.place, lot: NONE }), g.units.unwrap_or(0));
-    if b.guest(from) || b.guest(to) {
-        if b.guest(from) { entrust(b, g, from.lot, false)?; }
-        if b.guest(to) { entrust(b, g, to.lot, true)?; }
-        return Ok(());
-    }
-    let (from, to) = (b.pool(from, g.item)?, b.pool(to, g.item)?);
-    b.carry(&from, &to, units)
 }
 
 pub fn entrust(b: &mut Books, g: &Thing, id: Sym, comes: bool) -> R<()> {

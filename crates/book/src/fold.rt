@@ -92,8 +92,7 @@ impl<'a> Fold<'a> {
                 }
             }
         }
-        let mut late: Vec<(u64, Sym)> = new.iter().map(|i| (events[*i].effective, events[*i].id)).collect();
-        late.sort_by_key(|(time, id)| (*time, self.books.text(*id).to_string()));
+        let late: Vec<(u64, Sym)> = new.iter().map(|i| (events[*i].effective, events[*i].id)).collect();
         for (chain, steps) in news.moved.into_iter().chain(news.gone.into_iter().map(|chain| (chain, Vec::new()))) {
             let e = self.event(chain);
             self.chains[chain].issue(&mut self.books.j, &mut self.gaps, e, steps, events[new[0]].admitted, &late)?;

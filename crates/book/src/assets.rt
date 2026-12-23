@@ -13,7 +13,7 @@ pub fn install(b: &mut Books, g: &Thing, to: Option<Hold>) -> R<Pool> {
     require(!g.item.is_none(), "").map_err(|_| format!("Say in item what {} is", b.text(id)))?;
     let at = Dims { place, item: g.item, ..NOWHERE };
     b.put(id, Lot { shell: PLANT, open: true, missing: false, at, with: NONE, recipe: NONE, doubt: (0, 1), since: b.now, due: None });
-    b.pool(Hold { place, lot: id }, g.item)
+    b.store(Hold { place, lot: id }, g.item)
 }
 
 pub fn strip(b: &mut Books, id: Sym) -> R<Vec<(Pool, Load)>> {
@@ -39,7 +39,7 @@ pub fn berth(b: &mut Books, id: Sym, place: Sym) -> R<()> {
     let pools = b.inside(id)?;
     b.put(id, Lot { at: Dims { place, ..lot.at }, ..lot });
     for from in pools {
-        let to = b.pool(Hold { place, lot: id }, from.item)?;
+        let to = b.store(Hold { place, lot: id }, from.item)?;
         b.carry(&from, &to, b.has(from.units))?;
     }
     Ok(())
