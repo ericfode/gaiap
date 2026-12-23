@@ -1,0 +1,58 @@
+namespace gaiap.wheel
+
+pub fn Past.spared(own: Past, p: gaiap.policy.Policy, before: Flow, now: Flow) -> i64 fails { gaiap.Refused } {
+    let broken: Vec<str> = []
+    for purpose in p.purposes {
+        for goal in purpose.goals {
+            let after = own.reached(p, now, purpose.id, goal.metric)
+            if after < own.reached(p, before, purpose.id, goal.metric) && after < scaled(p, now, goal.amount)? && !gaiap.wire.among(broken, purpose.id) { broken.push(purpose.id.clone()) }
+        }
+    }
+    let all: i64 = 0
+    for id in broken {
+        if broken.any({ top => top != id && is_below(p, id, top) }) { continue }
+        all += std.num.max(own.result(p, now, id) - own.result(p, before, id), 0)
+    }
+    all
+}
+
+pub fn Past.planned(own: Past, p: gaiap.policy.Policy, flow: Flow, ready: [Ready]) -> Option<i64> fails { gaiap.Refused } {
+    let named: Set<gaiap.ledger.Sym> = Set.new()
+    for row in ready { if own.aims.lookup(row.lot) is .Some(purpose) { let _ = named.insert(purpose) } }
+    let more: Option<i64> = .None
+    for purpose in p.purposes {
+        if !named.contains(own.find(purpose.id)) { continue }
+        for plan in purpose.plan {
+            if plan.measure == "result" { more = .Some((more ?? 0) + scaled(p, flow, plan.amount)? - own.result(p, flow, purpose.id)) }
+        }
+    }
+    more
+}
+
+priv fn Past.reached(own: Past, p: gaiap.policy.Policy, flow: Flow, top: str, metric: str) -> i64 {
+    let all: i64 = 0
+    for (reach, units) in flow.reached.entries() { if own.text(reach.metric) == metric && is_below(p, own.text(reach.purpose), top) { all += units } }
+    all
+}
+
+priv fn Past.result(own: Past, p: gaiap.policy.Policy, flow: Flow, top: str) -> i64 {
+    let all: i64 = 0
+    for (purpose, amount) in flow.results.entries() { if is_below(p, own.text(purpose), top) { all += amount } }
+    all
+}
+
+priv fn scaled(p: gaiap.policy.Policy, flow: Flow, amount: i64) -> i64 fails { gaiap.Refused } {
+    let (span, whole) = ((flow.to - flow.from).to_i64(), std.num.max(p.period.to - p.period.from, 1).to_i64())
+    if amount < 0 { -rated(-amount, span, whole)? } else { rated(amount, span, whole)? }
+}
+
+priv fn is_below(p: gaiap.policy.Policy, id: view str, top: str) -> bool {
+    let at = id.to_owned()
+    while true {
+        if at == top { return true }
+        let .Some(purpose) = p.purpose(at) else { return false }
+        let .Some(parent) = purpose.parent.clone() else { return false }
+        at = parent
+    }
+    false
+}

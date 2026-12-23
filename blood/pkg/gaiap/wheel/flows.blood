@@ -1,0 +1,190 @@
+namespace gaiap.wheel
+
+pub const NONE: gaiap.ledger.Sym = gaiap.ledger.NONE
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Spot { pub item: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Line { pub name: gaiap.ledger.Sym, pub item: gaiap.ledger.Sym, pub place: gaiap.ledger.Sym }
+
+@derive(Copy, Eq)
+pub struct Deal { pub units: i64 = 0, pub amount: i64 = 0 }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Offer { pub bid: bool, pub spot: Spot }
+
+@derive(Copy)
+pub struct Traded { pub id: gaiap.ledger.Sym, pub deal: Deal }
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Change { Stock, Raised, Fitted, Built, Lost, Found, Missing, Given, Apart, Shared }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Thing { pub kind: Change, pub lot: gaiap.ledger.Sym, pub spot: Spot }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Fit { pub item: gaiap.ledger.Sym, pub lot: gaiap.ledger.Sym }
+
+@derive(Copy)
+pub struct Added { pub amount: i64, pub at: u64 }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Reach { pub purpose: gaiap.ledger.Sym, pub metric: gaiap.ledger.Sym }
+
+pub struct Flow {
+    pub from: u64,
+    pub to: u64,
+    pub received: Map<Line, Deal>,
+    pub paid: Map<Line, Deal>,
+    pub once: Map<Line, Deal>,
+    pub outside: Map<Line, Deal>,
+    pub deals: Map<Offer, Vec<Traded>>,
+    pub out: i64 = 0,
+    pub purse: i64 = 0,
+    pub claims: i64 = 0,
+    pub debts: i64 = 0,
+    pub things: Map<Thing, i64>,
+    pub added: Map<Fit, Added>,
+    pub unfinished: i64 = 0,
+    pub wasted: Map<gaiap.ledger.Sym, i64>,
+    pub hours: Map<gaiap.ledger.Sym, i64>,
+    pub busy: Set<gaiap.ledger.Sym>,
+    pub made: Map<gaiap.ledger.Sym, i64>,
+    pub used: Map<gaiap.ledger.Sym, i64>,
+    pub came: Map<Spot, i64>,
+    pub uses: Map<Spot, Map<gaiap.ledger.Sym, i64>>,
+    pub done: Map<gaiap.ledger.Sym, bool>,
+    pub pools: Map<Spot, Deal>,
+    pub shelf: Map<Spot, i64>,
+    pub aside: i64 = 0,
+    pub results: Map<gaiap.ledger.Sym, i64>,
+    pub reached: Map<Reach, i64>,
+    pub gaps: i64 = 0,
+    pub turnover: i64 = 0,
+}
+
+pub fn Flow.new(from: u64, to: u64) -> Flow {
+    Flow {
+        from,
+        to,
+        received: Map.new(),
+        paid: Map.new(),
+        once: Map.new(),
+        outside: Map.new(),
+        deals: Map.new(),
+        things: Map.new(),
+        added: Map.new(),
+        wasted: Map.new(),
+        hours: Map.new(),
+        busy: Set.new(),
+        made: Map.new(),
+        used: Map.new(),
+        came: Map.new(),
+        uses: Map.new(),
+        done: Map.new(),
+        pools: Map.new(),
+        shelf: Map.new(),
+        results: Map.new(),
+        reached: Map.new(),
+    }
+}
+
+pub fn Deal.is_real(own: Deal) -> bool { own.units > 0 && own.amount > 0 }
+
+pub fn Deal.plus(own: Deal, units: i64, amount: i64) -> Deal { Deal { units: own.units + units, amount: own.amount + amount } }
+
+pub fn Flow.traded(own: Flow, offer: Offer) -> Vec<Deal> {
+    let rows = own.deals.lookup(offer) ?? []
+    let all = Deal {}
+    let real = true
+    for row in rows {
+        all = all.plus(row.deal.units, row.deal.amount)
+        real = real && row.deal.is_real()
+    }
+    if !all.is_real() { return [] }
+    if !real { return [all] }
+    rows.sort_by_key({ row => row.id })
+    rows.sort_by({ one, other => dearer(one.deal, other.deal) })
+    if offer.bid { rows.reverse() }
+    [row.deal for row in rows]
+}
+
+pub fn Flow.is_serving(own: Flow, service: gaiap.ledger.Sym, place: gaiap.ledger.Sym) -> bool {
+    if place.is_none() { return false }
+    for (line, deal) in own.received.entries() { if line.name == service && line.place == place && deal.amount > 0 { return true } }
+    false
+}
+
+fn Flow.deal(mut own: Flow, goods: gaiap.ledger.Sym, bid: bool, line: Line, id: gaiap.ledger.Sym, units: i64, amount: i64) {
+    if bid { dealt(mut own.received, line, units, amount) } else { dealt(mut own.paid, line, units, amount) }
+    if line.name != goods { return }
+    let at = own.deals.ensure(Offer { bid, spot: Spot { item: line.item, place: line.place } }, [])
+    let rows = own.deals.values_view_mut()
+    let last = rows[at].len()
+    if last > 0 && rows[at][last - 1].id == id {
+        rows[at][last - 1].deal = rows[at][last - 1].deal.plus(units, amount)
+    } else {
+        rows[at].push(Traded { id, deal: Deal { units, amount } })
+    }
+}
+
+fn Flow.thing(mut own: Flow, kind: Change, lot: gaiap.ledger.Sym, spot: Spot, units: i64) { counted(mut own.things, Thing { kind, lot, spot }, units) }
+
+fn Flow.add(mut own: Flow, item: gaiap.ledger.Sym, lot: gaiap.ledger.Sym, at: u64) -> u64 { own.added.ensure(Fit { item, lot }, Added { amount: 0, at }) }
+
+fn Flow.raise(mut own: Flow, at: u64, amount: i64) {
+    let rows = own.added.values_view_mut()
+    rows[at].amount += amount
+}
+
+fn Flow.takes(mut own: Flow, spot: Spot, lot: gaiap.ledger.Sym, units: i64) {
+    let at = own.uses.ensure(spot, Map.new())
+    let rows = own.uses.values_view_mut()
+    counted(mut rows[at], lot, units)
+}
+
+fn Flow.settle(mut own: Flow) {
+    own.received = sorted(std.mem.take(mut own.received))
+    own.paid = sorted(std.mem.take(mut own.paid))
+    own.once = sorted(std.mem.take(mut own.once))
+    own.outside = sorted(std.mem.take(mut own.outside))
+    own.things = sorted(std.mem.take(mut own.things))
+    own.added = sorted(std.mem.take(mut own.added))
+    own.made = sorted(std.mem.take(mut own.made))
+    own.done = sorted(std.mem.take(mut own.done))
+    own.wasted = sorted(std.mem.take(mut own.wasted))
+    let uses = std.mem.take(mut own.uses).into_entries()
+    for (spot, lots) in move uses { own.uses.insert(spot, sorted(lots)) }
+}
+
+pub fn total(lines: Map<Line, Deal>) -> i64 {
+    let all: i64 = 0
+    for deal in lines.values() { all += deal.amount }
+    all
+}
+
+fn counted<K: std.Eq + std.Hash>(mut own: Map<K, i64>, move key: K, amount: i64) {
+    let at = own.ensure(key, 0)
+    let sums = own.values_view_mut()
+    sums[at] += amount
+}
+
+fn dealt<K: std.Eq + std.Hash>(mut own: Map<K, Deal>, move key: K, units: i64, amount: i64) {
+    let at = own.ensure(key, Deal {})
+    let deals = own.values_view_mut()
+    deals[at] = deals[at].plus(units, amount)
+}
+
+fn sorted<K: std.Eq + std.Hash + std.Ord, V>(move own: Map<K, V>) -> Map<K, V> {
+    let rows = own.into_entries()
+    rows.sort_by({ one, other => one.0.cmp(other.0) })
+    let out: Map<K, V> = Map.with_capacity(rows.len())
+    for (key, value) in move rows { out.insert(key, value) }
+    out
+}
+
+fn dearer(one: Deal, other: Deal) -> std.Ordering {
+    let first = gaiap.value.wide(one.amount.to_u64()).grown(other.units.to_u64())
+    first.cmp(gaiap.value.wide(other.amount.to_u64()).grown(one.units.to_u64()))
+}

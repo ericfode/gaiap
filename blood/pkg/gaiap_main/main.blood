@@ -47,6 +47,8 @@ priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { g
             let asks = gaiap.flow.asks(args[1..])?
             lines(gaiap.flow.answer(file(asks.files[0])?, file(asks.files[1])?, asks)?)
         }
+        ("wheel", 3) => lines(gaiap.wheel.answer(file(args[1])?, file(args[2])?)?),
+        ("wheel", _) => fail gaiap.refuse(gaiap.wheel.USAGE),
         ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
         _ => fail gaiap.refuse(USAGE),
     }

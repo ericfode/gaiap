@@ -1,0 +1,139 @@
+namespace gaiap.wheel
+
+pub struct Hold {
+    pub by: str,
+    pub side: str = "",
+    pub item: str = "",
+    pub place: str = "",
+    pub units: i64 = 0,
+    pub each: Option<i64> = .None,
+    pub gets: Option<i64> = .None,
+    pub way: Option<str> = .None,
+    pub ship: Option<str> = .None,
+    pub idle: Option<i64> = .None,
+}
+
+struct Best { adds: i64, hold: Hold, one: gaiap.value.Sum }
+
+pub fn Past.holds(own: Past, p: gaiap.policy.Policy, look: Outlook, at: u64, credits: i64) -> Option<Hold> fails { gaiap.Refused } {
+    let flow = own.flows[at]
+    if !p.quotes.any({ quote => is_fresh(p, quote, flow.to) }) { return .None }
+    let (best, served) = own.selling(p, look, flow)?
+    if best is .Some(found) {
+        let hold = found.hold
+        own.needs(p, flow, found.one, mut hold)
+        if hold.gets.is_none() { return .Some(hold) }
+        let run: i64 = 1
+        for way in p.ways { if hold.way == .Some(way.id.clone()) { run = way.gives.units } }
+        let first = look.prices.gets(hold.item, hold.place, run)?.amount
+        let way = own.full(p, look, flow, hold, found.one)?
+        hold.by = if credits - p.reserve < first { "credits" } else if way.is_some() { "places" } else if hold.ship.is_some() { "ships" } else { "goods" }
+        if way.is_some() { hold.way = way }
+        return .Some(hold)
+    }
+    if own.buying(p, look, flow)? is .Some(found) {
+        let hold = found.hold
+        own.needs(p, flow, found.one, mut hold)
+        return .Some(hold)
+    }
+    let top: Option<(Line, Deal)> = .None
+    for (line, deal) in flow.received.entries() {
+        if line.name != own.words.goods || !deal.is_real() { continue }
+        let more = if top is .Some((_, most)) { deal.amount >= most.amount } else { true }
+        if more { top = .Some((line, deal)) }
+    }
+    let .Some((line, deal)) = top else { return .Some(served) }
+    .Some(Hold { by: "buyers", side: "sold", item: own.text(line.item).to_owned(), place: own.text(line.place).to_owned(), units: deal.units, each: .Some(deal.amount / deal.units) })
+}
+
+priv fn Past.selling(own: Past, p: gaiap.policy.Policy, look: Outlook, flow: Flow) -> (Option<Best>, Hold) fails { gaiap.Refused } {
+    let shelf = flow.shelf.clone()
+    for goods in p.keep { counted(mut shelf, own.spot(goods.item, goods.place), -goods.units) }
+    let served = Hold { by: "buyers" }
+    let best: Option<Best> = .None
+    let most = p.materiality
+    let bids = gaiap.value.offers(look.book, "bid")
+    bids.sort_by_key({ bid => -bid.price })
+    for bid in bids {
+        if !p.quotes.any({ row => row.side == "bid" && row.item == bid.item && row.place == bid.place && is_fresh(p, row, flow.to) }) { continue }
+        let spot = own.spot(bid.item, bid.place)
+        let one = look.prices.gets(bid.item, bid.place, 1)?
+        let depth = bid.depth ?? 1
+        let taken = std.num.min(std.num.max(shelf.lookup(spot) ?? 0, 0), depth)
+        counted(mut shelf, spot, -taken)
+        if taken > 0 && served.item.is_empty() { served = Hold { by: "buyers", side: "bid", item: bid.item.clone(), place: bid.place.clone(), each: .Some(bid.price) } }
+        let gets: Option<i64> = if one.short == 0 { .Some(one.amount) } else { .None }
+        let ours = flow.made.contains(spot.item) || flow.received.contains(Line { name: own.words.goods, item: spot.item, place: spot.place })
+        let adds = product(bid.price - (gets ?? 0), depth - taken)
+        if gets.is_none() && !ours || adds <= most { continue }
+        most = adds
+        best = .Some(Best { adds, hold: Hold { by: "goods", side: "bid", item: bid.item.clone(), place: bid.place.clone(), units: depth - taken, each: .Some(bid.price), gets }, one })
+    }
+    (best, served)
+}
+
+priv fn Past.buying(own: Past, p: gaiap.policy.Policy, look: Outlook, flow: Flow) -> Option<Best> fails { gaiap.Refused } {
+    let best: Option<Best> = .None
+    let most = p.materiality
+    for (line, deal) in flow.paid.entries() {
+        if line.name != own.words.goods || !deal.is_real() { continue }
+        let one = look.prices.gets(own.text(line.item), own.text(line.place), 1)?
+        let saves = deal.amount - std.num.min(product(one.amount, deal.units), std.i64.MAX / 2)
+        if !one.steps.any({ step => step.source != "ask" }) || saves <= most { continue }
+        most = saves
+        let hold = Hold { by: "goods", side: "ask", item: own.text(line.item).to_owned(), place: own.text(line.place).to_owned(), units: deal.units, each: .Some(deal.amount / deal.units), gets: .Some(one.amount) }
+        best = .Some(Best { adds: saves, hold, one })
+    }
+    best
+}
+
+priv fn product(one: i64, times: i64) -> i64 { std.i64.saturating_mul(one, times) }
+
+priv fn Past.needs(own: Past, p: gaiap.policy.Policy, flow: Flow, one: gaiap.value.Sum, mut hold: Hold) {
+    for step in one.steps { if hold.way.is_none() && step.source != "ask" { hold.way = .Some(step.source.clone()) } }
+    let kinds: Map<str, i64> = Map.new()
+    for step in one.chain { if step.ship is .Some(ship) { counted(mut kinds, ship.clone(), step.hours) } }
+    let best: Option<(i64, i64, str)> = .None
+    for (kind, hours) in kinds.entries() {
+        let found = (own.idle(p, flow, own.find(kind)), -hours, kind.clone())
+        let less = if best is .Some(row) { found < row } else { true }
+        if less { best = .Some(found) }
+    }
+    if best is .Some((idle, _, kind)) {
+        hold.ship = .Some(kind.clone())
+        hold.idle = .Some(idle)
+    }
+}
+
+priv fn Past.idle(own: Past, p: gaiap.policy.Policy, flow: Flow, kind: gaiap.ledger.Sym) -> i64 {
+    let count: i64 = 0
+    for (lot, item) in own.gear.entries() { if item == kind && own.works(p, lot, flow) == .Some(false) { count += 1 } }
+    count
+}
+
+priv fn Past.full(own: Past, p: gaiap.policy.Policy, look: Outlook, flow: Flow, hold: Hold, one: gaiap.value.Sum) -> Option<str> fails { gaiap.Refused } {
+    let left: Vec<gaiap.policy.Way> = []
+    let used: Option<str> = .None
+    for way in p.ways {
+        let most = room(p, way.gives)
+        if (flow.came.lookup(own.spot(way.gives.item, way.gives.place)) ?? 0) < (most ?? std.i64.MAX) {
+            left.push(way.clone())
+        } else if used.is_none() && one.chain.any({ step => step.item == way.gives.item && step.place == way.gives.place }) {
+            used = .Some(way.id.clone())
+        }
+    }
+    if used.is_none() { return .None }
+    let rest = dated(p, flow.from, flow.to, look.book.quotes.clone(), left)
+    let other = gaiap.value.prices(own.j, rest)?.gets(hold.item, hold.place, 1)?
+    if other.short > 0 || (hold.each ?? std.i64.MAX) <= other.amount { used } else { .None }
+}
+
+priv fn room(p: gaiap.policy.Policy, goods: gaiap.policy.Goods) -> Option<i64> {
+    let all: i64 = 0
+    for way in p.ways {
+        if way.gives.item != goods.item || way.gives.place != goods.place { continue }
+        let .Some(most) = way.most else { return .None }
+        all = std.i64.saturating_add(all, most)
+    }
+    .Some(all)
+}
