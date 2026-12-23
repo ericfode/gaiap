@@ -1,0 +1,108 @@
+namespace gaiap.intake
+
+const COFFER: str = "asset:faction_treasury"
+
+@derive(Copy)
+struct Seen { slot: Slot, amount: i64 }
+
+struct Look { at: i64, id: gaiap.ledger.Sym, actor: gaiap.ledger.Sym, seen: Vec<Seen>, places: Vec<Spot> }
+
+priv fn Story.stock_seen(mut own: Story, spot: Spot, held: gaiap.wire.J, mut seen: Vec<Seen>) {
+    let .Obj(fields) = held else { return }
+    for (item, amount) in fields { seen.push(Seen { slot: Slot { spot, unit: own.desk.intern("item:$item") }, amount: units_in(amount) }) }
+}
+
+pub fn Story.looks(mut own: Story, rows: Rows, tale: Tale, treasury: i64, end: i64) -> Vec<Look> fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    let looks: Vec<Look> = []
+    for number in 0..rows.count("sights") {
+        let line = rows.line("sights", number)
+        sheet.read(line)?
+        let row = sheet.top(line)
+        let pilot = plain(word(row, "pilot_id"))
+        let id = own.desk.intern(word(row, "event_id"))
+        let actor = own.desk.intern(pilot)
+        let purse = own.desk.spot(.Cash, "wallet:$pilot")
+        let tank = own.desk.spot(.Goods, "tank:$pilot")
+        let hold = own.desk.spot(.Goods, "hold:$pilot")
+        let seen: Vec<Seen> = [Seen { slot: Slot { spot: purse, unit: own.desk.cr }, amount: whole(row, "credits_centi") }, Seen { slot: Slot { spot: tank, unit: own.desk.fuel }, amount: whole(row, "fuel") }]
+        own.stock_seen(hold, tree(row, "cargo_json"), mut seen)
+        looks.push(Look { at: whole(row, "at_ms"), id, actor, seen, places: [tank, hold] })
+    }
+    for number in 0..rows.count("storage_observation_latest") {
+        let line = rows.line("storage_observation_latest", number)
+        sheet.read(line)?
+        let row = sheet.top(line)
+        let base = word(row, "base_id")
+        let owner = plain(word(row, "owner_id"))
+        if owner == "station" || owner.starts_with("faction:") { continue }
+        let name = match word(row, "custody") {
+            "personal_storage" => "locker:$base:$owner",
+            "bunker" => "bunker:$base",
+            _ => base.to_owned(),
+        }
+        let place = own.desk.spot(.Goods, name)
+        let id = own.desk.intern(word(row, "source_fact_id"))
+        let seen: Vec<Seen> = []
+        own.stock_seen(place, tree(row, "quantities_json"), mut seen)
+        looks.push(Look { at: whole(row, "observed_at_ms"), id, actor: NONE, seen, places: [place] })
+    }
+    looks.push(own.till(tale, treasury))
+    let since = own.now.at
+    looks.retain({ look => look.at > since && look.at <= end })
+    looks
+}
+
+priv fn Story.till(mut own: Story, tale: Tale, treasury: i64) -> Look {
+    let held: i64 = 0
+    for (stock, amount) in own.closing.entries_cloned() { if own.text(stock.name) == COFFER { held += amount } }
+    for fact in tale.facts.all {
+        if fact.at <= treasury { continue }
+        for leg in fact.legs { if own.text(leg.account) == COFFER { held -= leg.amount } }
+    }
+    let id = own.desk.intern("treasury:$treasury")
+    Look { at: treasury, id, actor: NONE, seen: [Seen { slot: Slot { spot: Spot { kind: .Cash, name: own.desk.treasury }, unit: own.desk.cr }, amount: held }], places: [] }
+}
+
+pub fn Story.look(mut own: Story, look: Look, tale: Tale) {
+    own.now = Now { id: look.id, at: look.at, seen: look.at, actor: look.actor, proof: own.shows([look.id]) }
+    let seen: std.BTreeMap<Slot, i64> = std.BTreeMap.new()
+    for one in look.seen { seen.insert(one.slot, one.amount) }
+    for spot in look.places {
+        for (unit, _) in own.inside(spot.name) {
+            let slot = Slot { spot, unit }
+            if !seen.contains(slot) { seen.insert(slot, 0) }
+        }
+    }
+    for one in tale.passing { if look.at >= one.from && look.at < one.to { let _ = seen.remove(Slot { spot: one.spot, unit: one.unit }) } }
+    own.sighted(mut seen)
+    let goods: Vec<gaiap.wire.J> = []
+    let cash: Vec<gaiap.wire.J> = []
+    for (slot, amount) in seen.entries_cloned() {
+        let ours = std.num.max(amount - own.lodged(slot.spot.name, slot.unit), 0)
+        let stock = Stock { name: slot.spot.name, unit: slot.unit }
+        own.held.insert(stock, ours)
+        let _ = own.ahead.remove(stock)
+        let _ = own.places.insert(stock.name)
+        let line = gaiap.wire.Row {}
+        if slot.unit == own.desk.cr {
+            line.sum("amount", ours)
+        } else {
+            line.word("item", own.bare(slot.unit))
+            line.sum("units", ours)
+        }
+        line.word("place", own.text(stock.name))
+        if slot.unit == own.desk.cr { cash.push(line.done()) } else { goods.push(line.done()) }
+    }
+    if goods.is_empty() && cash.is_empty() { return }
+    let data = gaiap.wire.Row {}
+    listed(mut data, "goods", goods)
+    listed(mut data, "cash", cash)
+    own.put("count", "count", NONE, NONE, data)
+}
+
+pub fn Story.lodged(own: Story, hold: gaiap.ledger.Sym, unit: gaiap.ledger.Sym) -> i64 {
+    let sum: i64 = 0
+    for lot in own.guests.lookup(hold) ?? [] { sum += own.has(lot, unit) }
+    sum
+}

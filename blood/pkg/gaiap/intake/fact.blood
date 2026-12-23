@@ -1,0 +1,134 @@
+namespace gaiap.intake
+
+@derive(Copy)
+pub struct Leg {
+    pub again: bool,
+    pub account: gaiap.ledger.Sym,
+    pub unit: gaiap.ledger.Sym,
+    pub amount: i64,
+    pub base: gaiap.ledger.Sym,
+    pub pilot: gaiap.ledger.Sym,
+    pub settles: bool,
+    pub number: i64,
+    pub job: gaiap.ledger.Sym,
+}
+
+pub struct Fact {
+    pub id: gaiap.ledger.Sym,
+    pub seq: i64,
+    pub at: i64,
+    pub witness: gaiap.ledger.Sym,
+    pub also: gaiap.ledger.Sym = NONE,
+    pub kind: gaiap.ledger.Sym = NONE,
+    pub pilot: gaiap.ledger.Sym = NONE,
+    pub order: gaiap.ledger.Sym = NONE,
+    pub base: gaiap.ledger.Sym = NONE,
+    pub class: gaiap.ledger.Sym = NONE,
+    pub line: Option<u64> = .None,
+    pub legs: Vec<Leg> = [],
+}
+
+pub struct Facts { pub all: Vec<Fact>, priv number: Map<gaiap.ledger.Sym, u64>, pub systems: Map<gaiap.ledger.Sym, gaiap.ledger.Sym> }
+
+@derive(Copy)
+struct Settled { line: u64, number: i64 }
+
+const NO_BOOKS: [str; 6] = ["nrv_mark", "v1_shadow_tap", "v1_shadow_tap_inferred", "rw_cash_accrual", "rw_shadow_meter", "test_balanced"]
+const SETTLED: str = "bounty_prior_settle:"
+const CORRECTS: [str; 2] = ["prior_cash_release:", "foreign_storage_count:"]
+const JOB: str = "#job:"
+const WITNESS: str = "postgres:"
+
+pub fn is_booked(row: gaiap.wire.View) -> bool { !gaiap.wire.among(NO_BOOKS, word(row, "basis")) }
+
+pub fn Facts.read(rows: Rows, mut d: Desk) -> Facts fails { gaiap.Refused } {
+    let facts = Facts { all: [], number: Map.new(), systems: Map.new() }
+    let sheet = gaiap.wire.Sheet.new()
+    for at in 0..rows.count("events") {
+        let line = rows.line("events", at)
+        sheet.read(line)?
+        facts.happened(sheet.top(line), mut d, at)
+    }
+    let settled: Vec<Settled> = []
+    for at in 0..rows.count("postings") {
+        let line = rows.line("postings", at)
+        sheet.read(line)?
+        let row = sheet.top(line)
+        let group = word(row, "group_id")
+        if group.starts_with(SETTLED) { settled.push(Settled { line: at, number: seq(group) }) } else { facts.post(row, mut d, NONE) }
+    }
+    let homes: Map<i64, gaiap.ledger.Sym> = Map.new()
+    if !settled.is_empty() { for fact in facts.all { for leg in fact.legs { homes.insert(leg.number, fact.id) } } }
+    for one in settled {
+        let line = rows.line("postings", one.line)
+        sheet.read(line)?
+        facts.post(sheet.top(line), mut d, homes.lookup(one.number) ?? NONE)
+    }
+    for at in 0..facts.all.len() {
+        let seen = facts.all[at].at
+        if facts.number.lookup(facts.all[at].also) is .Some(own) { facts.all[own].at = std.num.min(facts.all[own].at, seen - 1) }
+    }
+    facts.all.sort_by_key({ fact => (fact.at, fact.seq, fact.id) })
+    facts
+}
+
+priv fn seq(id: str) -> i64 {
+    let from = id.len()
+    while from > 0 && std.text.is_ascii_digit(id.byte(from - 1)) { from -= 1 }
+    number(id[from..])
+}
+
+priv fn Facts.happened(mut own: Facts, row: gaiap.wire.View, mut d: Desk, line: u64) {
+    let id = d.intern(word(row, "event_id"))
+    let at = own.open(d, id, id, whole(row, "at_ms"))
+    let kind = d.intern(word(row, "kind"))
+    let pilot = d.sym(row, "pilot_id")
+    let order = d.sym(row, "order_id")
+    let base = d.sym(row, "base_id")
+    let class = d.intern(word(row, "ship_class"))
+    let system = d.sym(row, "system_id")
+    if !system.is_none() { own.systems.insert(base, system) }
+    own.all[at].line = .Some(line)
+    own.all[at].kind = kind
+    own.all[at].pilot = pilot
+    own.all[at].order = order
+    own.all[at].base = base
+    own.all[at].class = class
+}
+
+priv fn Facts.post(mut own: Facts, row: gaiap.wire.View, mut d: Desk, home: gaiap.ledger.Sym) {
+    if !is_booked(row) { return }
+    let (full, tail) = halves(word(row, "group_id"), "|")
+    let (head, job) = halves(full, JOB)
+    for one in CORRECTS { if head.starts_with(one) { head = head[one.len()..].clone() } }
+    let id = if home.is_none() { d.intern(head) } else { home }
+    let witness = NONE
+    if (try head.rfind(WITNESS)).ok() is .Some(at) { witness = d.intern(head[at..]) }
+    let at = own.open(d, id, witness, whole(row, "at_ms"))
+    let account = d.intern(word(row, "account_id"))
+    let unit = d.intern(word(row, "unit"))
+    let order = d.sym(row, "order_id")
+    let base = d.sym(row, "base_id")
+    let pilot = d.sym(row, "pilot_id")
+    let made = NONE
+    if (try job.find(":")).ok() is .Some(cut) { made = d.intern("job:${job[cut + 1..]}") }
+    let leg = Leg { again: tail.starts_with("v"), account, unit, amount: whole(row, "delta_scaled"), base, pilot, settles: !word(row, "suspense_root_id").is_empty(), number: whole(row, "posting_id"), job: made }
+    if tail.starts_with(WITNESS) { own.all[at].also = d.intern(tail) }
+    own.all[at].order = own.all[at].order.or(order)
+    own.all[at].base = own.all[at].base.or(base)
+    own.all[at].pilot = own.all[at].pilot.or(pilot)
+    own.all[at].legs.push(leg)
+}
+
+priv fn halves(text: view str, mark: str) -> (str, str) {
+    let at = text.find(mark) catch { NotFound => return (text.to_owned(), "") }
+    (text[0..at].clone(), text[at + mark.len()..].clone())
+}
+
+priv fn Facts.open(mut own: Facts, d: Desk, id: gaiap.ledger.Sym, witness: gaiap.ledger.Sym, at: i64) -> u64 {
+    if own.number.lookup(id) is .Some(old) { return old }
+    let number = own.all.len()
+    own.all.push(Fact { id, seq: seq(d.text(id)), at, witness })
+    own.number.insert(id, number)
+    number
+}

@@ -29,6 +29,15 @@ pub fn J.get(own: J, name: str) -> Option<view J> {
     .None
 }
 
+pub fn J.rows(own: J, name: str) -> [J] fails { NotFound } {
+    let .Obj(fields) = own else { fail NotFound {} }
+    for i in 0..fields.len() {
+        if fields[i].0 != name { continue }
+        if fields[i].1 is .Arr(rows) { return rows }
+    }
+    fail NotFound {}
+}
+
 pub fn J.at(own: J, name: str) -> view J fails { gaiap.Refused } {
     let .Some(found) = own.get(name) else { fail gaiap.refuse("Missing field $name") }
     found

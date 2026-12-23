@@ -1,0 +1,160 @@
+namespace gaiap.intake
+
+const OPENS: str = "{\"table\":\""
+const ROW: str = "\",\"row\":"
+const FORMAT: str = "gaiap-ecdysis/1"
+
+@derive(Copy)
+struct Span { spare: bool, from: u64, to: u64 }
+
+pub struct Rows { priv text: str, priv spare: str, priv tables: Map<str, Vec<Span>> }
+
+pub fn Rows.new(move text: str) -> Rows fails { gaiap.Refused } {
+    let rows = Rows { text, spare: "", tables: Map.new() }
+    let from: u64 = 0
+    let number: u64 = 0
+    let last = ""
+    while from < rows.text.len() {
+        let to = std.text.find_byte_in(rows.text, from, rows.text.len(), '\n')
+        number += 1
+        last = rows.keep(from, to) catch { gaiap.Refused { why } => fail gaiap.refuse("line $number: $why") }
+        if number == 1 && last != "export" { fail gaiap.refuse("the file does not start with its export line") }
+        from = to + 1
+    }
+    if last != "end" { fail gaiap.refuse("the file has no end line, so it is cut short. Export it again") }
+    rows.complete()?
+    rows
+}
+
+pub fn Rows.count(own: Rows, table: str) -> u64 { if own.tables.get_view_str(table) is .Some(spans) { spans.len() } else { 0 } }
+
+pub fn Rows.line(own: Rows, table: str, at: u64) -> view str {
+    let .Some(spans) = own.tables.get_view_str(table) else { return own.text[0..0] }
+    let span = spans[at]
+    if span.spare { own.spare[span.from..span.to] } else { own.text[span.from..span.to] }
+}
+
+priv fn Rows.keep(mut own: Rows, from: u64, to: u64) -> str fails { gaiap.Refused } {
+    let line = own.text[from..to]
+    let head = OPENS.len()
+    let shut: Option<u64> = if line.len() > head && line.starts_with(OPENS) && line.ends_with("}") { (try std.text.find_from(line, ROW, head)).ok() } else { .None }
+    let .Some(end) = shut else { fail gaiap.refuse("not a line of rows.sql") }
+    let table = line[head..end].clone()
+    let start = from + end + ROW.len()
+    let span = Span { spare: false, from: start, to: to - 1 }
+    if quoted(own.text[start..to - 1]) is .Some(text) {
+        let at = own.spare.len()
+        own.spare.push(text)
+        span = Span { spare: true, from: at, to: own.spare.len() }
+    }
+    own.tables.push_entry(table.clone(), span)
+    table
+}
+
+priv fn Rows.complete(own: Rows) fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    let first = own.line("export", 0)
+    sheet.read(first)?
+    if word(sheet.top(first), "format") != FORMAT { fail gaiap.refuse("the file is no $FORMAT") }
+    let .Obj(counts) = gaiap.wire.parse(own.line("end", 0))? else { return }
+    for (table, count) in counts {
+        let told = count.int()?
+        let held = own.count(table).to_i64()
+        if told != held { fail gaiap.refuse("$table: $held rows, but the end line says $told. Export the file again") }
+    }
+}
+
+priv fn quoted(line: str) -> Option<str> {
+    let out = std.bytes.Bytes.new()
+    let clean: u64 = 0
+    let at: u64 = 0
+    let inside = false
+    while at < line.len() {
+        let c = line.byte(at)
+        if inside {
+            at += if c == '\\' { 2 } else { 1 }
+            if c == '"' { inside = false }
+        } else if c == '"' {
+            inside = true
+            at += 1
+        } else if is_digit(c) || c == '-' {
+            let from = at
+            let broken = false
+            at += 1
+            while at < line.len() && (is_digit(line.byte(at)) || line.byte(at) == '.') {
+                if line.byte(at) == '.' { broken = true }
+                at += 1
+            }
+            if broken {
+                out.push_str(line[clean..from])
+                gaiap.wire.quote(mut out, line[from..at])
+                clean = at
+            }
+        } else {
+            at += 1
+        }
+    }
+    if clean == 0 { return .None }
+    out.push_str(line[clean..])
+    .Some(out.to_str() ?? "")
+}
+
+priv fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+pub fn word(row: gaiap.wire.View, key: str) -> view str {
+    if row.get(key) is .Some(value) { value.text() ?? "" } else { "" }
+}
+
+pub fn whole(row: gaiap.wire.View, key: str) -> i64 {
+    if row.get(key) is .Some(value) { value.int() ?? number(word(row, key)) } else { 0 }
+}
+
+pub fn is_filled(row: gaiap.wire.View, key: str) -> bool { if row.get(key) is .Some(value) { !value.is_null() } else { false } }
+
+pub fn tree(row: gaiap.wire.View, key: str) -> gaiap.wire.J { if row.get(key) is .Some(value) { value.tree() } else { .Null } }
+
+pub fn number(text: str) -> i64 { text.parse_i64() catch { std.Malformed { .. } => 0, std.Overflow => 0 } }
+
+pub fn plain(name: view str) -> str {
+    if gaiap.ledger.valid(name) { return name.to_owned() }
+    let out = std.bytes.Bytes.new()
+    for at in 0..name.len() {
+        let c = name.byte(at)
+        if std.text.is_ascii_alnum(c) || c == ':' || c == '_' || c == '/' || c == '-' {
+            out.push_byte(c)
+        } else {
+            out.push_byte('.')
+            out.push_hex(c.to_u64(), 2, .Upper)
+        }
+    }
+    out.to_str() ?? ""
+}
+
+pub fn units_in(value: gaiap.wire.J) -> i64 {
+    match value {
+        .Num(n) => n,
+        .Str(text) => number(text[0..std.text.find_byte_in(text, 0, text.len(), '.')]),
+        _ => 0,
+    }
+}
+
+pub fn centi_in(value: gaiap.wire.J) -> i64 {
+    match value {
+        .Num(n) => n * 100,
+        .Str(text) => decimal(text),
+        _ => 0,
+    }
+}
+
+priv fn decimal(text: str) -> i64 {
+    let below = text.starts_with("-")
+    let from: u64 = if below { 1 } else { 0 }
+    let dot = std.text.find_byte_in(text, from, text.len(), '.')
+    let value = number(text[from..dot]) * 100 + digit(text, dot + 1) * 10 + digit(text, dot + 2)
+    if digit(text, dot + 3) >= 5 { value += 1 }
+    if below { -value } else { value }
+}
+
+priv fn digit(text: str, at: u64) -> i64 {
+    if at < text.len() && is_digit(text.byte(at)) { std.num.digit_value(text.byte(at)).to_i64() } else { 0 }
+}

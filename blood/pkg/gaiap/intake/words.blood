@@ -1,0 +1,156 @@
+namespace gaiap.intake
+
+@derive(Copy, Eq, Ord, Hash)
+pub enum Word {
+    Nothing,
+    Buy,
+    CollectGrant,
+    CollectRecoveryCitizenship,
+    CollectRecoveryInsurance,
+    CollectRecoveryJob,
+    CollectSupport,
+    Cover,
+    EarnArena,
+    EarnBounty,
+    EarnExploration,
+    EarnFare,
+    EarnFreight,
+    EarnMission,
+    EarnRescue,
+    EarnSalvage,
+    Found,
+    GainGiven,
+    GainLooted,
+    GainMined,
+    GainSalvaged,
+    Guessed,
+    Handed,
+    Job,
+    Lent,
+    Levy,
+    LoseCasualty,
+    LoseForfeit,
+    LoseJettison,
+    Missing,
+    Open,
+    Sell,
+    Set,
+    Ship,
+    SpendFee,
+    SpendFeeCitizenship,
+    SpendFeeFitting,
+    SpendFeeFounding,
+    SpendFeeLicense,
+    SpendFeeListing,
+    SpendFeeMarket,
+    SpendFuel,
+    SpendLaborCrew,
+    SpendOtherCombat,
+    SpendOtherEspionage,
+    SpendOtherQuarters,
+    SpendPenaltyBounty,
+    SpendPenaltyFreight,
+    SpendPenaltyMission,
+    SpendPenaltyPassengers,
+    SpendUpkeepCrew,
+    SpendUpkeepRepair,
+    Unset,
+    UseAid,
+    UseFuel,
+    UseGoods,
+    UseSupplies,
+    UseSuppliesAmmo,
+    UseUpkeepPrize,
+    UseUpkeepRepair,
+    UseUpkeepStation,
+    UseWaste,
+}
+
+const WORDS: [(Word, str); 61] = [
+    (.Buy, "buy"),
+    (.CollectGrant, "collect:grant"),
+    (.CollectRecoveryCitizenship, "collect:recovery:citizenship"),
+    (.CollectRecoveryInsurance, "collect:recovery:insurance"),
+    (.CollectRecoveryJob, "collect:recovery:job"),
+    (.CollectSupport, "collect:support"),
+    (.Cover, "cover"),
+    (.EarnArena, "earn:arena"),
+    (.EarnBounty, "earn:bounty"),
+    (.EarnExploration, "earn:exploration"),
+    (.EarnFare, "earn:fare"),
+    (.EarnFreight, "earn:freight"),
+    (.EarnMission, "earn:mission"),
+    (.EarnRescue, "earn:rescue"),
+    (.EarnSalvage, "earn:salvage"),
+    (.Found, "found"),
+    (.GainGiven, "gain:given"),
+    (.GainLooted, "gain:looted"),
+    (.GainMined, "gain:mined"),
+    (.GainSalvaged, "gain:salvaged"),
+    (.Guessed, "guessed"),
+    (.Handed, "handed"),
+    (.Job, "job"),
+    (.Lent, "lent"),
+    (.Levy, "levy"),
+    (.LoseCasualty, "lose:casualty"),
+    (.LoseForfeit, "lose:forfeit"),
+    (.LoseJettison, "lose:jettison"),
+    (.Missing, "missing"),
+    (.Open, "open"),
+    (.Sell, "sell"),
+    (.Set, "set"),
+    (.Ship, "ship"),
+    (.SpendFee, "spend:fee"),
+    (.SpendFeeCitizenship, "spend:fee:citizenship"),
+    (.SpendFeeFitting, "spend:fee:fitting"),
+    (.SpendFeeFounding, "spend:fee:founding"),
+    (.SpendFeeLicense, "spend:fee:license"),
+    (.SpendFeeListing, "spend:fee:listing"),
+    (.SpendFeeMarket, "spend:fee:market"),
+    (.SpendFuel, "spend:fuel"),
+    (.SpendLaborCrew, "spend:labor:crew"),
+    (.SpendOtherCombat, "spend:other:combat"),
+    (.SpendOtherEspionage, "spend:other:espionage"),
+    (.SpendOtherQuarters, "spend:other:quarters"),
+    (.SpendPenaltyBounty, "spend:penalty:bounty"),
+    (.SpendPenaltyFreight, "spend:penalty:freight"),
+    (.SpendPenaltyMission, "spend:penalty:mission"),
+    (.SpendPenaltyPassengers, "spend:penalty:passengers"),
+    (.SpendUpkeepCrew, "spend:upkeep:crew"),
+    (.SpendUpkeepRepair, "spend:upkeep:repair"),
+    (.Unset, "unset"),
+    (.UseAid, "use:aid"),
+    (.UseFuel, "use:fuel"),
+    (.UseGoods, "use:goods"),
+    (.UseSupplies, "use:supplies"),
+    (.UseSuppliesAmmo, "use:supplies:ammo"),
+    (.UseUpkeepPrize, "use:upkeep:prize"),
+    (.UseUpkeepRepair, "use:upkeep:repair"),
+    (.UseUpkeepStation, "use:upkeep:station"),
+    (.UseWaste, "use:waste"),
+]
+
+pub fn Word.text(own: Word) -> str {
+    for (word, text) in WORDS { if word == own { return text.clone() } }
+    ""
+}
+
+pub fn Word.tail(own: Word) -> str {
+    let text = own.text()
+    let at = text.find(":") catch { NotFound => return "other" }
+    text[at + 1..].clone()
+}
+
+pub fn Word.is_loose(own: Word) -> bool { own is .Found | .Missing | .Guessed }
+
+pub fn Word.is_told(own: Word) -> bool { own.text().contains(":") }
+
+priv fn worded(text: str) -> Word {
+    for (word, own) in WORDS { if own == text { return word } }
+    .Nothing
+}
+
+pub fn Word.is_spent(own: Word) -> bool {
+    let text = own.text()
+    text.starts_with("use:") || text.starts_with("lose:")
+}

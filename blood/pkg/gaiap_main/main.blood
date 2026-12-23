@@ -23,6 +23,10 @@ priv fn file(path: str) -> str needs { std.sys.Fs } fails { gaiap.Refused } {
 
 priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { gaiap.Refused } {
     match (args.get_cloned(0) ?? "", args.len()) {
+        ("import", _) => {
+            if args.len() == 1 || gaiap.wire.among(args, "--help") { return plain(gaiap.intake.HELP) }
+            plain(imported(gaiap.intake.asks(args[1..])?)?)
+        }
         ("journal", 2) => gaiap.ledger.written(gaiap.ledger.journal(file(args[1])?)?),
         ("book", 3) => gaiap.ledger.written(gaiap.book.book(file(args[1])?, file(args[2])?)?),
         ("book", 5) => {
@@ -60,6 +64,27 @@ priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { g
         ("tally", 2) => lines(gaiap.tally.calls(gaiap.wire.parse(file(args[1])?)?)?),
         _ => fail gaiap.refuse(USAGE),
     }
+}
+
+priv fn imported(asked: gaiap.intake.Asked) -> str needs { std.sys.Fs } fails { gaiap.Refused } {
+    let work = gaiap.intake.Import.new(asked.entity)
+    for path in asked.files {
+        let text = file(path)?
+        work.read(text) catch { gaiap.Refused { why } => fail gaiap.refuse("$path: $why") }
+    }
+    let given: gaiap.wire.J = .Obj([])
+    if !asked.policy.is_empty() { given = gaiap.wire.parse(file(asked.policy)?)? }
+    if !(given is .Obj(_)) { fail gaiap.refuse("${asked.policy}: a policy is one object") }
+    let made = work.finish(given, asked.out)?
+    let _ = try std.sys.Fs.create_dir_mode(asked.out, 0o755)
+    save("${asked.out}/events.ndjson", made.events)?
+    save("${asked.out}/policy.json", plain(made.policy))?
+    save("${asked.out}/questions.json", plain(made.questions))?
+    made.said
+}
+
+priv fn save(path: str, move text: std.bytes.Bytes) needs { std.sys.Fs } fails { gaiap.Refused } {
+    std.sys.Fs.write(path, text.into_vec()) catch { _ => fail gaiap.refuse("Cannot write $path") }
 }
 
 priv fn plain(text: str) -> std.bytes.Bytes {

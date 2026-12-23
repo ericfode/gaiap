@@ -1,0 +1,284 @@
+namespace gaiap.intake
+
+const RENT: str = "rent that ecdysis reckons here, and no record says who paid it"
+const GUESTS: str = "credits of guests that ecdysis reckons here, and no record says where they went"
+const OWED: str = "the game says that we owe rent here"
+const TIMES: str = "rollup_revision_pilot_hourly"
+
+@derive(Copy)
+pub struct Hours { pub active: i64 = 0, pub offline: i64 = 0, pub tokens: i64 = 0, pub micro: i64 = 0 }
+
+@derive(Copy)
+pub struct Toll { pub rent: i64 = 0, pub guests: i64 = 0 }
+
+@derive(Copy, Eq, Ord)
+enum Rank { Happens, Works, Repeats, Fights, Looks }
+
+@derive(Copy, Eq, Ord)
+struct Entry { at: i64, rank: Rank, number: u64 }
+
+@derive(Copy)
+struct Stint { ship: gaiap.ledger.Sym, last: i64, long: i64 }
+
+pub fn Story.file(mut own: Story, rows: Rows) fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    let line = rows.line("export", 0)
+    sheet.read(line)?
+    let head = sheet.top(line)
+    let from = whole(head, "from_ms")
+    let snapshot = whole(head, "snapshot_ms")
+    let treasury = whole(head, "treasury_seen_ms")
+    let start = from - 1
+    let end = std.num.min(whole(head, "until_ms") - 1, snapshot)
+    if own.periods.is_empty() {
+        own.epoch = epoch(rows, from)?
+    } else {
+        let last = own.periods[own.periods.len() - 1]
+        if last.end != start { fail gaiap.refuse("One file ends at ${last.end}, the next begins at $start. Export the time between them") }
+        if last.known >= snapshot { fail gaiap.refuse("The files are not in the order in which they were taken") }
+    }
+    own.desk.enlist(rows, own.entity)?
+    let facts = Facts.read(rows, mut own.desk)?
+    for fact in facts.all { let _ = own.bases.insert(fact.base) }
+    for (base, system) in facts.systems.entries() { own.systems.insert(base, system) }
+    own.berths = Map.new()
+    let tale = Tale.read(rows, facts, mut own.desk)?
+    let faction = own.desk.intern(own.entity)
+    cross(mut tale, own.desk, faction)
+    own.admitted = if tale.facts.all.is_empty() { snapshot } else { std.num.max(snapshot, tale.facts.all[tale.facts.all.len() - 1].at) }
+    own.deals = tale.deals.clone()
+    own.books(rows)?
+    own.sales(tale)
+    let looks = own.opening(rows, mut tale, start, treasury, end)?
+    let last = start
+    for entry in agenda(rows, tale, looks, from, end)? {
+        if entry.at != last || entry.rank == .Looks { own.flush() }
+        last = entry.at
+        match entry.rank {
+            .Happens => own.happens(rows, mut tale, entry.number)?,
+            .Works => own.works(rows, entry, start)?,
+            .Repeats => own.repeats(rows, entry)?,
+            .Fights => own.fights(rows, entry)?,
+            .Looks => own.look(looks[entry.number], tale),
+        }
+    }
+    own.flush()
+    for doubt in tale.doubts {
+        let fact = tale.facts.all[doubt.fact]
+        own.now = Now { id: fact.id, at: fact.at, seen: fact.at, place: fact.base, purpose: fact.order, actor: fact.pilot }
+        own.ask(doubt.what, doubt.spot.name, doubt.unit, doubt.amount)
+    }
+    own.notes(rows, start)?
+    own.uncover(NONE, end)
+    own.periods.push(Period { start, end, known: own.admitted })
+}
+
+priv fn epoch(rows: Rows, from: i64) -> str fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    let last = ""
+    for at in 0..rows.count("game_epochs") {
+        let line = rows.line("game_epochs", at)
+        sheet.read(line)?
+        let row = sheet.top(line)
+        if whole(row, "started_at_ms") <= from { last = word(row, "epoch_id").to_owned() }
+    }
+    if last.is_empty() { fail gaiap.refuse("No epoch covers the moment this file begins") }
+    last
+}
+
+priv fn agenda(rows: Rows, tale: Tale, looks: [Look], from: i64, end: i64) -> Vec<Entry> fails { gaiap.Refused } {
+    let all: Vec<Entry> = []
+    for number in 0..tale.facts.all.len() { all.push(Entry { at: tale.facts.all[number].at, rank: .Happens, number }) }
+    timed(mut all, rows, TIMES, "bucket_start_ms", .Works, from, end)?
+    timed(mut all, rows, "order_cycles", "ended_at_ms", .Repeats, from, end)?
+    timed(mut all, rows, "combat_conflicts", "last_event_at_ms", .Fights, from, end)?
+    for number in 0..looks.len() { all.push(Entry { at: looks[number].at, rank: .Looks, number }) }
+    all.sort()
+    all
+}
+
+priv fn timed(mut all: Vec<Entry>, rows: Rows, table: str, key: str, rank: Rank, from: i64, end: i64) fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    for number in 0..rows.count(table) {
+        let line = rows.line(table, number)
+        sheet.read(line)?
+        let at = whole(sheet.top(line), key)
+        if rank == .Works { at += HOUR - 1 }
+        all.push(Entry { at: std.num.max(std.num.min(at, end), from), rank, number })
+    }
+}
+
+priv fn Story.notes(mut own: Story, rows: Rows, start: i64) fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    for at in 0..rows.count("rollup_base_hourly") {
+        let line = rows.line("rollup_base_hourly", at)
+        sheet.read(line)?
+        let row = sheet.top(line)
+        let from = whole(row, "bucket_start_ms")
+        let base = own.desk.sym(row, "base_id")
+        let key = own.desk.intern("hour:$from:${word(row, "base_id")}")
+        let new = Toll { rent: whole(row, "rent_centi"), guests: whole(row, "tourism_delta_centi") }
+        let old = own.tolls.replace(key, new) ?? Toll {}
+        if from < start && own.periods.is_empty() { continue }
+        own.now = Now { at: from, place: base }
+        if new.rent != old.rent { own.ask(RENT, base, own.desk.cr, new.rent - old.rent) }
+        if new.guests != old.guests { own.ask(GUESTS, base, own.desk.cr, new.guests - old.guests) }
+    }
+}
+
+priv fn Story.owed(mut own: Story, told: Told) {
+    for message in told.heard {
+        if message.name != "facility_rent_warning" { continue }
+        let base = own.desk.intern(said(message.detail, "baseId"))
+        let _ = own.questions.remove(Topic { what: OWED, place: base, unit: own.desk.cr })
+        own.ask(OWED, base, own.desk.cr, centi(message.detail, "creditsOwed"))
+    }
+}
+
+priv fn Story.happens(mut own: Story, rows: Rows, mut tale: Tale, at: u64) fails { gaiap.Refused } {
+    let fact = tale.facts.all[at]
+    let told = told_by(rows, fact)?
+    own.now = Now { id: fact.id, at: fact.at, seen: fact.at, place: fact.base, purpose: fact.order, actor: fact.pilot }
+    own.kind = own.text(fact.kind).to_owned()
+    own.named = tale.named[at]
+    own.flows = tale.flows[at].clone()
+    own.ships.before = tale.class(fact.pilot, at)
+    own.ships.after = tale.class(fact.pilot, at + 1)
+    let ids: std.BTreeSet<str> = std.BTreeSet.new()
+    let seen = fact.at
+    for one in tale.rests[at] { seen = std.num.max(seen, own.witnessed(tale.facts.all[one], mut ids)) }
+    let _ = own.witnessed(fact, mut ids)
+    let proof: Vec<gaiap.ledger.Sym> = []
+    for id in ids.to_vec_cloned() { proof.push(own.desk.intern(id)) }
+    own.now.seen = seen
+    own.now.proof = own.shows(proof)
+    own.act(told)
+    if tale.lost[at] { own.asked.insert(own.now.actor, own.now.id) } else if !told.did.is_empty() { let _ = own.asked.remove(own.now.actor) }
+}
+
+priv fn Story.witnessed(own: Story, fact: Fact, mut ids: std.BTreeSet<str>) -> i64 {
+    for id in [fact.witness, fact.also] { if !id.is_none() { let _ = ids.insert(own.text(id).to_owned()) } }
+    fact.at
+}
+
+priv fn Story.act(mut own: Story, told: Told) {
+    own.owed(told)
+    own.turn()
+    own.board(told)
+    own.absorb()
+    own.offers()
+    own.redirect()
+    own.land()
+    own.jobs(told)
+    own.custody(told)
+    own.losses(told)
+    own.trades(told)
+    own.gifts()
+    own.passes(told)
+    own.plain()
+    own.rest()
+    own.returns()
+}
+
+priv fn Story.works(mut own: Story, rows: Rows, entry: Entry, start: i64) fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    let line = rows.line(TIMES, entry.number)
+    sheet.read(line)?
+    let row = sheet.top(line)
+    let from = whole(row, "bucket_start_ms")
+    let pilot = own.desk.sym(row, "pilot_id")
+    let order = own.desk.sym(row, "order_id")
+    let id = "hour:$from:${word(row, "order_revision_id")}:${word(row, "pilot_id")}"
+    let key = own.desk.intern(id)
+    let active = whole(row, "active_socket_ms")
+    let all = Hours { active, offline: std.num.max(whole(row, "assigned_berth_ms") - active, 0), tokens: whole(row, "tokens_total"), micro: whole(row, "direct_cash_usd_micro") }
+    let old = own.hourly.replace(key, all) ?? Hours {}
+    if from < start && own.periods.is_empty() { return }
+    let new = Hours { active: std.num.max(all.active - old.active, 0), offline: std.num.max(all.offline - old.offline, 0), tokens: std.num.max(all.tokens - old.tokens, 0), micro: std.num.max(all.micro - old.micro, 0) }
+    if from > start { own.berths.insert(order, (own.berths.lookup(order) ?? 0) + new.active + new.offline) }
+    let spent: Vec<gaiap.wire.J> = []
+    for (unit, amount) in [("tokens", new.tokens), ("micro_usd", new.micro)] { if amount > 0 { spent.push(counted("unit", unit, amount)) } }
+    own.beside(id, entry.at, NONE, order, pilot)
+    let parts = own.spans(pilot, order, from)
+    let weights: Vec<i64> = [part.long for part in parts]
+    let none: Vec<i64> = Vec.filled(parts.len(), 0)
+    let on = gaiap.tally.split(new.active, weights) ?? none.clone()
+    let off = gaiap.tally.split(new.offline, weights) ?? none
+    for at in 0..parts.len() {
+        let time: Vec<gaiap.wire.J> = []
+        if on[at] > 0 { time.push(counted("as", "work", on[at])) }
+        if off[at] > 0 { time.push(counted("as", "offline", off[at])) }
+        if time.is_empty() && spent.is_empty() { continue }
+        let data = gaiap.wire.Row {}
+        listed(mut data, "time", time)
+        listed(mut data, "spent", std.mem.take(mut spent))
+        own.now.at = std.num.min(entry.at, parts[at].last)
+        own.put("work", "work", parts[at].ship, NONE, data)
+    }
+}
+
+priv fn Story.spans(own: Story, pilot: gaiap.ledger.Sym, order: gaiap.ledger.Sym, from: i64) -> Vec<Stint> {
+    let log: Vec<Boarding> = [Boarding { at: 0, lot: NONE }]
+    log.append_move(own.ships.flown.lookup(pilot) ?? [])
+    let until = from + HOUR
+    let always = own.trips.served(pilot, order, from, until) == 0
+    let out: Vec<Stint> = []
+    for at in 0..log.len() {
+        let next = if at + 1 < log.len() { log[at + 1].at } else { std.i64.MAX }
+        let begins = std.num.max(log[at].at, from)
+        let ends = std.num.min(next, until)
+        if begins >= ends { continue }
+        let long = if always { ends - begins } else { own.trips.served(pilot, order, begins, ends) }
+        if long > 0 { out.push(Stint { ship: log[at].lot, last: next - 1, long }) }
+    }
+    out
+}
+
+priv fn Story.repeats(mut own: Story, rows: Rows, entry: Entry) fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    let line = rows.line("order_cycles", entry.number)
+    sheet.read(line)?
+    let row = sheet.top(line)
+    let order = own.desk.sym(row, "order_id")
+    let pilot = own.desk.sym(row, "pilot_id")
+    own.beside(word(row, "cycle_id"), entry.at, NONE, order, pilot)
+    let data = gaiap.wire.Row {}
+    data.list("results", [counted("metric", "cycles", 1)])
+    own.put("cycle", "achieve", NONE, NONE, data)
+}
+
+priv fn Story.fights(mut own: Story, rows: Rows, entry: Entry) fails { gaiap.Refused } {
+    let sheet = gaiap.wire.Sheet.new()
+    let line = rows.line("combat_conflicts", entry.number)
+    sheet.read(line)?
+    let row = sheet.top(line)
+    if word(row, "status") != "ended" { return }
+    let id = word(row, "conflict_id").to_owned()
+    let pilot = NONE
+    for part in id.split(":") { if own.desk.names.find(part) is .Some(name) && own.desk.is_ours(name) && pilot.is_none() { pilot = name } }
+    let ended = match word(row, "outcome") {
+        "victory" => "fights-won",
+        "defeat" => "fights-lost",
+        "fled" => "fights-escaped",
+        outcome => "fights-$outcome",
+    }
+    let results: Vec<gaiap.wire.J> = [counted("metric", ended, 1)]
+    for (name, key) in [("ships-destroyed", "enemy_kills"), ("ships-taken", "ships_captured")] { if whole(row, key) > 0 { results.push(counted("metric", name, whole(row, key))) } }
+    let place = own.desk.sym(row, "system_id")
+    own.beside(id, entry.at, place, own.trips.duty(pilot), pilot)
+    let data = gaiap.wire.Row {}
+    data.list("results", results)
+    own.put("fight", "achieve", NONE, NONE, data)
+}
+
+priv fn Story.beside(mut own: Story, name: view str, at: i64, place: gaiap.ledger.Sym, purpose: gaiap.ledger.Sym, actor: gaiap.ledger.Sym) {
+    let id = own.desk.intern(plain(name))
+    own.now = Now { id, at, seen: at, place, purpose, actor, proof: own.shows([id]) }
+}
+
+pub fn counted(key: str, name: str, amount: i64) -> gaiap.wire.J {
+    let line = gaiap.wire.Row {}
+    line.word(key, name)
+    line.sum("amount", amount)
+    line.done()
+}

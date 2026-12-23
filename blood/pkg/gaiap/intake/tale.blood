@@ -1,0 +1,170 @@
+namespace gaiap.intake
+
+const UNSHOWN: str = "a message names a sum that no reading shows"
+
+struct Claim { teller: u64, late: bool, from: i64, until: i64, flows: Vec<Flow> }
+
+pub struct Doubt { pub what: str, pub fact: u64, pub spot: Spot, pub unit: gaiap.ledger.Sym, pub amount: i64 }
+
+@derive(Copy)
+pub struct Passing { pub spot: Spot, pub unit: gaiap.ledger.Sym, pub from: i64, pub to: i64 }
+
+@derive(Copy, Eq, Hash)
+struct Subject { party: gaiap.ledger.Sym, unit: gaiap.ledger.Sym, word: Word }
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Slot { pub spot: Spot, pub unit: gaiap.ledger.Sym }
+
+@derive(Copy, Eq, Ord)
+struct Match { elsewhere: bool, partial: bool, at: u64 }
+
+pub struct Tale {
+    pub facts: Facts,
+    pub flows: Vec<Vec<Flow>>,
+    pub rests: Vec<Vec<u64>>,
+    pub named: Vec<gaiap.ledger.Sym> = [],
+    pub lost: Vec<bool> = [],
+    pub deals: Vec<gaiap.ledger.Sym> = [gaiap.ledger.NONE],
+    pub passing: Vec<Passing> = [],
+    pub doubts: Vec<Doubt> = [],
+    priv numbers: Map<Subject, u64> = Map.new(),
+    priv by: Map<gaiap.ledger.Sym, Vec<u64>> = Map.new(),
+}
+
+pub fn Tale.read(rows: Rows, move facts: Facts, mut d: Desk) -> Tale fails { gaiap.Refused } {
+    let count = facts.all.len()
+    let tale = Tale { facts, flows: [], rests: Vec.filled(count, []) }
+    let ear = Ear { offers: Map.new(), asked: Map.new(), claims: [] }
+    for at in 0..count {
+        let told = told_by(rows, tale.facts.all[at])?
+        tale.flows.push(paired(mut d, tale.facts.all[at], told))
+        tale.by.push_entry(tale.facts.all[at].pilot, at)
+        tale.lost.push(told.lost)
+        ear.hear(mut d, mut tale, at, told)
+    }
+    for claim in ear.claims { tale.hold(d, claim) }
+    tale
+}
+
+pub fn Tale.class(own: Tale, pilot: gaiap.ledger.Sym, from: u64) -> gaiap.ledger.Sym {
+    let .Some(all) = own.by.get_view(pilot) else { return NONE }
+    for at in all.view_of() {
+        if at < from { continue }
+        let class = own.facts.all[at].class
+        if !class.is_none() { return class }
+    }
+    NONE
+}
+
+pub fn Tale.deal(mut own: Tale, party: gaiap.ledger.Sym, unit: gaiap.ledger.Sym, word: Word) -> u64 {
+    own.deals.push(party)
+    let at = own.numbers.ensure(Subject { party, unit, word }, own.deals.len() - 1)
+    own.numbers.values_view()[at]
+}
+
+pub fn Tale.doubt(mut own: Tale, what: str, fact: u64, flow: Flow) { own.doubts.push(Doubt { what: what.clone(), fact, spot: flow.own(), unit: flow.unit, amount: flow.amount }) }
+
+priv fn Tale.hold(mut own: Tale, d: Desk, claim: Claim) {
+    if own.settle(d, claim) { return }
+    for flow in claim.flows {
+        let one = Claim { teller: claim.teller, late: claim.late, from: claim.from, until: claim.until, flows: [flow] }
+        if !own.settle(d, one) { own.doubt(UNSHOWN, claim.teller, flow) }
+    }
+}
+
+priv fn Tale.settle(mut own: Tale, d: Desk, claim: Claim) -> bool {
+    let cells = slots(claim.flows)
+    let settled = claim.flows.any({ flow => flow.settled })
+    let found: Vec<Option<u64>> = []
+    let home = claim.teller
+    for (slot, amount) in cells {
+        let at = own.shown(claim, slot, amount)
+        if at is .Some(at) { home = std.num.min(home, at) } else if !claim.late && d.is_watched(slot.spot) { return false }
+        found.push(at)
+    }
+    let unseen: Set<Slot> = Set.new()
+    for i in 0..cells.len() {
+        let (slot, amount) = cells[i]
+        if found[i] is .Some(at) {
+            let _ = own.take(claim, at, slot, amount)
+            own.brought(slot, home, at)
+        } else if d.is_watched(slot.spot) || settled && slot.spot.kind == .Cash {
+            let left = amount.abs() - own.take(claim, home, slot, amount)
+            own.flows[home].push(if amount > 0 { went(slot.unit, left, slot.spot, .Missing) } else { came(slot.unit, left, slot.spot, .Found) })
+        } else {
+            let _ = unseen.insert(slot)
+        }
+    }
+    if !claim.flows.any({ flow => flow.from.kind != .Cash }) { for flow in mut own.flows[home] { if flow.word == .Found && flow.to.kind == .Goods { flow.word = .Buy } } }
+    own.rests[home].push(claim.teller)
+    for flow in claim.flows {
+        let left_early = !flow.settled && unseen.contains(Slot { spot: flow.from, unit: flow.unit })
+        let came_early = !flow.settled && unseen.contains(Slot { spot: flow.to, unit: flow.unit })
+        own.flows[home].push(Flow { sure: true, left_early, came_early, ..flow })
+    }
+    true
+}
+
+pub fn Tale.brought(mut own: Tale, slot: Slot, home: u64, at: u64) {
+    own.rests[home].push(at)
+    own.passing.push(Passing { spot: slot.spot, unit: slot.unit, from: own.facts.all[home].at, to: own.facts.all[at].at })
+}
+
+priv fn slots(flows: [Flow]) -> Vec<(Slot, i64)> {
+    let all: std.BTreeMap<Slot, i64> = std.BTreeMap.new()
+    for flow in flows {
+        if flow.from.kind.ours() { heap(mut all, Slot { spot: flow.from, unit: flow.unit }, -flow.amount) }
+        if flow.to.kind.ours() { heap(mut all, Slot { spot: flow.to, unit: flow.unit }, flow.amount) }
+    }
+    all.entries_cloned()
+}
+
+priv fn Claim.means(own: Claim, flow: Flow, slot: Slot, amount: i64) -> bool {
+    if !(if amount > 0 { flow.enters(slot.spot, slot.unit) } else { flow.leaves(slot.spot, slot.unit) }) { return false }
+    flow.word.is_loose() || own.flows.any({ one => one.word == flow.word && one.from.kind == flow.from.kind && one.to.kind == flow.to.kind })
+}
+
+priv fn Tale.since(own: Tale, time: i64) -> u64 {
+    let low: u64 = 0
+    let high = own.facts.all.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if own.facts.all[middle].at < time { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+priv fn Tale.shown(own: Tale, claim: Claim, slot: Slot, amount: i64) -> Option<u64> {
+    let best: Option<Match> = .None
+    let pilot = own.facts.all[claim.teller].pilot
+    let size = amount.abs()
+    for at in own.since(claim.from)..own.facts.all.len() {
+        let fact = own.facts.all[at]
+        if fact.at > claim.until { break }
+        let whole: i64 = 0
+        let free: i64 = 0
+        for flow in own.flows[at] {
+            let loose = flow.word.is_loose()
+            if !loose && fact.pilot != pilot || !claim.means(flow, slot, amount) { continue }
+            whole += flow.amount
+            if loose || at == claim.teller { free += flow.amount }
+        }
+        if whole == size || free >= size {
+            let one = Match { elsewhere: at != claim.teller, partial: whole != size, at }
+            if best is .Some(old) && old <= one {} else { best = .Some(one) }
+        }
+        if at > claim.teller && own.flows[at].any({ flow => flow.enters(slot.spot, slot.unit) || flow.leaves(slot.spot, slot.unit) }) { break }
+    }
+    let .Some(one) = best else { return .None }
+    .Some(one.at)
+}
+
+priv fn Tale.take(mut own: Tale, claim: Claim, at: u64, slot: Slot, amount: i64) -> i64 {
+    own.flows[at].sort_by_key({ flow => !flow.word.is_loose() })
+    let taken = carve(mut own.flows[at], amount.abs(), { flow => claim.means(flow, slot, amount) })
+    for flow in taken {
+        if flow.word != .Guessed { continue }
+        own.flows[at].push(if flow.from == slot.spot { came(slot.unit, flow.amount, flow.to, .Found) } else { went(slot.unit, flow.amount, flow.from, .Missing) })
+    }
+    total(taken)
+}

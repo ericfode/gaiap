@@ -1,0 +1,93 @@
+namespace gaiap.intake
+
+const NONE: gaiap.ledger.Sym = gaiap.ledger.NONE
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Spot { pub kind: Kind, pub name: gaiap.ledger.Sym }
+
+pub const CAUSE: Spot = Spot { kind: .Cause, name: gaiap.ledger.NONE }
+
+pub struct Desk {
+    pub names: gaiap.ledger.Names,
+    pub register: Register,
+    pub pilots: Map<gaiap.ledger.Sym, gaiap.ledger.Sym>,
+    pub cr: gaiap.ledger.Sym,
+    pub fuel: gaiap.ledger.Sym,
+    pub treasury: gaiap.ledger.Sym,
+}
+
+pub fn Desk.new() -> Desk {
+    let names = gaiap.ledger.Names.new()
+    let cr = names.intern("cr")
+    let fuel = names.intern("item:fuel")
+    let treasury = names.intern("treasury")
+    Desk { names, register: Register.new(), pilots: Map.new(), cr, fuel, treasury }
+}
+
+pub fn Desk.text(own: Desk, sym: gaiap.ledger.Sym) -> view str { own.names.text(sym) }
+
+pub fn Desk.intern(mut own: Desk, text: view str) -> gaiap.ledger.Sym { own.names.intern(text) }
+
+pub fn Desk.sym(mut own: Desk, row: gaiap.wire.View, key: str) -> gaiap.ledger.Sym { own.names.intern(plain(word(row, key))) }
+
+pub fn Desk.spot(mut own: Desk, kind: Kind, name: str) -> Spot { Spot { kind, name: own.names.intern(name) } }
+
+pub fn Desk.account(mut own: Desk, account: gaiap.ledger.Sym) -> Account { own.register.find(mut own.names, account) }
+
+pub fn Desk.is_ours(own: Desk, name: gaiap.ledger.Sym) -> bool { own.pilots.contains(name) }
+
+pub fn Desk.known(mut own: Desk, name: str) -> gaiap.ledger.Sym {
+    let name = tag(name)
+    if own.pilots.lookup(own.names.intern(name)) is .Some(pilot) { return pilot }
+    own.names.intern(plain(name))
+}
+
+pub fn Desk.outsider(mut own: Desk, name: gaiap.ledger.Sym) -> gaiap.ledger.Sym {
+    if own.pilots.contains(name) { return NONE }
+    let text = own.names.text(name).to_owned()
+    own.known(text)
+}
+
+pub fn Desk.is_personal(own: Desk, spot: Spot, pilot: gaiap.ledger.Sym) -> bool {
+    if pilot.is_none() { return false }
+    let name = own.names.text(pilot)
+    let text = own.names.text(spot.name)
+    let from: u64 = 0
+    for at in 0..text.len() + 1 {
+        if at < text.len() && text.byte(at) != ':' { continue }
+        if text[from..at] == name { return true }
+        from = at + 1
+    }
+    false
+}
+
+pub fn Desk.is_watched(own: Desk, spot: Spot) -> bool {
+    let name = own.names.text(spot.name)
+    name.starts_with("wallet:") || name.starts_with("hold:") || name.starts_with("tank:")
+}
+
+pub fn Desk.enlist(mut own: Desk, rows: Rows, entity: str) fails { gaiap.Refused } {
+    let all: Map<gaiap.ledger.Sym, gaiap.ledger.Sym> = Map.new()
+    let faction = own.names.intern(entity)
+    all.insert(own.names.intern(entity.lower()), faction)
+    all.insert(own.names.intern(entity.upper()), faction)
+    all.insert(faction, faction)
+    let sheet = gaiap.wire.Sheet.new()
+    for at in 0..rows.count("pilot_checkpoints") {
+        let line = rows.line("pilot_checkpoints", at)
+        sheet.read(line)?
+        let row = sheet.top(line)
+        let pilot = own.sym(row, "pilot_id")
+        all.insert(own.names.intern(word(row, "name")), pilot)
+        all.insert(own.names.intern(word(row, "pilot_id")), pilot)
+        all.insert(pilot, pilot)
+    }
+    let _ = all.remove(NONE)
+    own.pilots = all
+}
+
+pub fn tag(name: str) -> str {
+    if !name.starts_with("[") { return name.clone() }
+    let shut = name.find("]") catch { NotFound => return name.clone() }
+    name[1..shut].clone()
+}

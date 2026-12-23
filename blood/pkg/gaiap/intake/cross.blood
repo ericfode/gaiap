@@ -1,0 +1,108 @@
+namespace gaiap.intake
+
+const HOUR: i64 = 3_600_000
+
+struct Side {
+    at: u64,
+    gift: bool,
+    deal: u64,
+    gets: bool,
+    who: gaiap.ledger.Sym,
+    named: gaiap.ledger.Sym,
+    goods: std.BTreeMap<gaiap.ledger.Sym, i64> = std.BTreeMap.new(),
+    cash: i64 = 0,
+    flows: Vec<Flow> = [],
+}
+
+@derive(Copy, Eq, Hash)
+struct Load { gift: bool, unit: gaiap.ledger.Sym, amount: i64 }
+
+pub fn cross(mut tale: Tale, d: Desk, faction: gaiap.ledger.Sym) {
+    let sides: Vec<Side> = []
+    for at in 0..tale.flows.len() { gather(mut tale, d, at, faction, mut sides) }
+    let named: Set<gaiap.ledger.Sym> = Set.new()
+    for side in sides { let _ = named.insert(side.named) }
+    for sure in [true, false] {
+        let open: Map<Load, Vec<u64>> = Map.new()
+        for number in 0..sides.len() {
+            if sides[number].flows.is_empty() || !sides[number].is_among_us(d, named) { continue }
+            let .Some((unit, amount)) = sides[number].goods.first_key_value_cloned() else { continue }
+            let row = open.ensure(Load { gift: sides[number].gift, unit, amount }, [])
+            let best: Option<u64> = .None
+            let waits: Vec<u64> = []
+            for other in open.values_view()[row] {
+                if !sides[other].is_open(sides[number], tale.facts) { continue }
+                waits.push(other)
+                if !fit(sides[other], sides[number], sure) { continue }
+                if best is .Some(old) && !(sides[old].named != sides[number].who && sides[other].named == sides[number].who) { continue }
+                best = .Some(other)
+            }
+            if best is .Some(best) {
+                let first = std.mem.take(mut sides[best].flows)
+                let late = std.mem.take(mut sides[number].flows)
+                meet(mut tale, sides[best].at, sides[number].at, first, late)
+            } else {
+                waits.push(number)
+            }
+            open.insert(Load { gift: sides[number].gift, unit, amount }, waits)
+        }
+    }
+    for side in sides { tale.flows[side.at].append_copy(side.flows) }
+}
+
+priv fn Side.is_among_us(own: Side, d: Desk, named: Set<gaiap.ledger.Sym>) -> bool {
+    own.gift || own.named == d.treasury || d.is_ours(own.named) || own.named.is_none() && named.contains(own.who)
+}
+
+priv fn Side.is_open(own: Side, now: Side, facts: Facts) -> bool { !own.flows.is_empty() && (now.gift || facts.all[now.at].at - facts.all[own.at].at <= HOUR) }
+
+priv fn is_between(flow: Flow) -> bool { flow.from.kind == .Between || flow.to.kind == .Between }
+
+priv fn gather(mut tale: Tale, d: Desk, at: u64, faction: gaiap.ledger.Sym, mut sides: Vec<Side>) {
+    let first = sides.len()
+    let pilot = tale.facts.all[at].pilot
+    for flow in pick(mut tale.flows[at], { flow => is_between(flow) || flow.is_trade() }) {
+        let gift = is_between(flow)
+        let gets = flow.word == .Buy || flow.from.kind == .Between
+        let number = sides.len()
+        if !gift { for old in first..sides.len() { if number == sides.len() && sides[old].deal == flow.deal && sides[old].gets == gets { number = old } } }
+        if number == sides.len() {
+            let named = tale.deals[flow.deal]
+            sides.push(Side { at, gift, deal: flow.deal, gets, who: if d.is_personal(flow.own(), pilot) { pilot } else { d.treasury }, named: if named == faction { d.treasury } else { named } })
+        }
+        if gift || flow.unit != d.cr { heap(mut sides[number].goods, flow.unit, flow.amount) } else { sides[number].cash += flow.amount }
+        sides[number].flows.push(flow)
+    }
+}
+
+priv fn fit(a: Side, b: Side, sure: bool) -> bool {
+    if a.gets == b.gets || a.goods.entries_cloned() != b.goods.entries_cloned() || !agree(a, b) || !agree(b, a) { return false }
+    let strangers = a.named.is_none() && b.named.is_none()
+    let stranger = a.named.is_none() || b.named.is_none()
+    let gave = if a.gets { b.cash } else { a.cash }
+    let got = if a.gets { a.cash } else { b.cash }
+    (a.gift || gave <= got && !strangers) && !(stranger && sure)
+}
+
+priv fn agree(one: Side, other: Side) -> bool { one.named.is_none() || one.named == other.who }
+
+priv fn meet(mut tale: Tale, first: u64, last: u64, flows: Vec<Flow>, late: Vec<Flow>) {
+    for flow in late { tale.brought(Slot { spot: if flow.from.kind.ours() { flow.from } else { flow.to }, unit: flow.unit }, first, last) }
+    if late.is_empty() { tale.rests[first].push(last) }
+    let gives: Vec<Flow> = []
+    let takes: Vec<Flow> = []
+    for flow in flows { if flow.from.kind.ours() { gives.push(flow) } else { takes.push(flow) } }
+    for flow in late { if flow.from.kind.ours() { gives.push(flow) } else { takes.push(flow) } }
+    for give in gives {
+        let left = give.amount
+        for at in 0..takes.len() {
+            let take = takes[at]
+            if take.unit != give.unit { continue }
+            let part = std.num.min(left, take.amount)
+            left -= part
+            takes[at].amount -= part
+            if give.from != take.to { tale.flows[first].push(Flow { left_early: give.left_early, came_early: take.came_early, sure: give.sure || take.sure, ..moved(give.unit, part, give.from, take.to) }) }
+        }
+        tale.flows[first].push(Flow { left_early: give.left_early, came_early: give.came_early, ..went(give.unit, left, give.from, .SpendFeeMarket) })
+    }
+}
