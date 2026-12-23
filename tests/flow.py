@@ -609,7 +609,7 @@ class Rules(Case):
         late = self.flows(books(*rows[:1], (2, "purpose=a place=aurora", "cr 500 asset:plant lot=ship:1 item=hauler > expense:loss", "item:hauler 1 held:service lot=ship:1 > out:lost"),
             (3, "purpose=b place=aurora", f"cr 40 {CASH} > asset:plant lot=ship:1 item=hauler")), policy("a", "b", stop=400))
         self.assertEqual([[row[name] for name in ("id", "kind", "units", "cost", "job", "last")] for row in late["assets"]["rows"]], [["ship:1", "hauler", "0", "40", "b", "e3"]])
-        painted = self.flows(books(*rows[:1], (3, "purpose=b place=aurora", f"cr 40 {CASH} > asset:plant lot=ship:1 item=hauler")), policy("a", "b"))
+        painted = self.flows(books(*rows[:1], (3, "purpose=b place=aurora", f"cr 40 {CASH} > asset:plant lot=ship:1 item=paint")), policy("a", "b"))
         self.assertEqual([[row[name] for name in ("id", "units", "cost", "job", "last")] for row in painted["assets"]["rows"]], [["ship:1", "1", "540", "a", "e1"]])
         self.assertNotIn("idle-ship", [row["kind"] for row in late["findings"]["rows"]])
 
@@ -956,8 +956,11 @@ class Trails(Case):
         self.assertEqual((starts, came), ({("cr", "a", "e1"): 50, ("cr", "b", "e2"): 250, ("item:ore", "a", "e1"): 5, ("item:ore", "b", "e2"): 15}, {"cr": {("used", "c"): 300}, "item:ore": {("used", "c"): 20}}))
 
     def test_a_trail_leaves_out_what_carried_nothing_of_it(self):
-        page = self.trail("--trace", "e1", rows=(*self.ROWS[:2], (3, "purpose=b place=aurora", *used("ore", 20, 300))))[0]
-        self.assertEqual([row["entry"] for row in page["ahead"]["rows"]], ["e1", "e1"])
+        sales = (3, "purpose=c place=aurora", *sold("ore", 4, 40, 90)), (4, "purpose=c place=borealis", *sold("ore", 6, 100, 120))
+        for words, steps, came in (("--trace", "e1"), ["e1", "e1", "e3", "e3"], [("40", "40", "90"), ("4", "4", "90")]), (("--origin", "cr,bought,ore,aurora,a,vega"), ["e1", "e3"], [("40", "40", "90")]):
+            page = self.trail(*words, rows=(self.ROWS[0], (2, "purpose=b place=borealis", *bought("ore", 30, 500)), *sales))[0]
+            self.assertEqual([row["entry"] for row in page["ahead"]["rows"]], steps)
+            self.assertEqual([(row["amount"], row["of"], row["received"]) for row in page["ends"]["rows"] if row["end"] == "sold"], came)
 
     def test_an_origin_goes_forward_and_an_end_goes_back(self):
         page, starts, came = self.trail("--origin", "cr,bought,ore,aurora,b,")

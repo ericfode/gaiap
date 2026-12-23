@@ -239,7 +239,7 @@ MUTANTS = (
     ("a step does not say for whom", "trace", '("job", word(&facts.named(*job)))', '("job", J::Null)'),
     ("moves that go the same way are lines of their own", "trace", "let place = *places.entry(told).or_insert(out.len());", "let place = out.len();"),
     ("a line counts only the moves that carried something", "trace", "row.2 + turned.step.amount as i128", "row.2 + carried.get(&at).map(|_| turned.step.amount as i128).unwrap_or(0)"),
-    ("a trail names steps that carried nothing", "trace", "if size > 0 { self.ahead.insert(at, size); }", "self.ahead.insert(at, size);"),
+    ("a trail counts sales that carried nothing of it", "trace", "if size > 0 { self.ahead.insert(at, size); }", "self.ahead.insert(at, size);"),
     ("a trail keeps what came back", "trace", "if within && leaves.is_some_and(|end| wants(end, old)) { mine.0 -= amount as i128; }", ""),
     ("a trail does not see the hole that it fills", "trace", "self.end(Way { end: End::Overdrawn, ..labels.way(step.to, labels.label(*colour).owner) }, step.rank, size);", ""),
     ("a trail tells what happened before the period", "trace", "for (at, turned) in labels.tape.iter().enumerate().filter(|row| facts.scope.inside(row.1.step.rank)) {", "for (at, turned) in labels.tape.iter().enumerate() {"),
