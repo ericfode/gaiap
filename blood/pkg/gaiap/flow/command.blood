@@ -39,8 +39,8 @@ pub fn asks(words: [str]) -> Asks fails { gaiap.Refused } {
     out
 }
 
-pub fn answer(journal: str, policy: str, move asks: Asks) -> std.bytes.Bytes fails { gaiap.Refused } {
-    let f = facts(gaiap.ledger.journal(journal)?, gaiap.policy.read(policy)?, asks.question.is_some())?
+pub fn answer(move journal: str, policy: str, move asks: Asks) -> std.bytes.Bytes fails { gaiap.Refused } {
+    let f = facts(gaiap.ledger.taken(journal)?, gaiap.policy.read(policy)?, asks.question.is_some())?
     let most = asks.most
     if asks.question.take() is .Some(question) { traced(f, question, most)? } else { document(f, most)? }
 }

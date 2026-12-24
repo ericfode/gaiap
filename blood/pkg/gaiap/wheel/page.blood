@@ -10,9 +10,9 @@ struct Owned { lot: Option<gaiap.Sym>, item: Option<gaiap.Sym> }
 @derive(Copy)
 struct Purchase { begin: Option<u64>, turn: u64, price: i64 = 0, replaces: i64 = 0 }
 
-pub fn answer(journal: str, policy: str) -> std.bytes.Bytes fails { gaiap.Refused } {
+pub fn answer(move journal: str, policy: str) -> std.bytes.Bytes fails { gaiap.Refused } {
     let p = gaiap.policy.read(policy)?
-    let past = read(gaiap.ledger.journal(journal)?, p)?
+    let past = read(gaiap.ledger.taken(journal)?, p)?
     gaiap.wire.line(document(past, p)?, past.j.names)
 }
 

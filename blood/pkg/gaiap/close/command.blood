@@ -20,13 +20,13 @@ pub fn asks(words: [str]) -> Asks fails { gaiap.Refused } {
     out
 }
 
-pub fn answer(journal: str, policy: str, prior: Option<str>, asks: Asks) -> std.bytes.Bytes fails { gaiap.Refused } {
+pub fn answer(move journal: str, policy: str, prior: Option<str>, asks: Asks) -> std.bytes.Bytes fails { gaiap.Refused } {
     let source = Source { journal: print(journal), policy: print(policy), issued: asks.issued }
     if prior is .Some(text) {
         let names = gaiap.Names.new()
         source.prior = .Some(Prior { page: told(text, mut names)?, names, print: print(text) })
     }
-    let own = closed(gaiap.ledger.journal(journal)?, gaiap.policy.read(policy)?, asks.refs, asks.rows, source)?
+    let own = closed(gaiap.ledger.taken(journal)?, gaiap.policy.read(policy)?, asks.refs, asks.rows, source)?
     gaiap.wire.line(own.page, own.f.j.names)
 }
 
