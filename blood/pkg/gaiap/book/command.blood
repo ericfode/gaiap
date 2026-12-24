@@ -1,0 +1,36 @@
+namespace gaiap.book
+
+pub const USAGE: str = """
+    Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json
+           gaiap book --saved FOLDER [--per-file N] [--prior JOURNAL.ndjson] NEW-EVENTS.ndjson POLICY.json
+    """
+const PER_FILE: u64 = 4096
+
+pub struct Asks { pub events: str = "", pub policy: str = "", pub saved: Option<str> = .None, pub prior: Option<str> = .None, pub per_file: u64 = PER_FILE }
+
+pub fn asks(words: [str]) -> Asks fails { gaiap.Refused } {
+    let out = Asks {}
+    let files: Vec<str> = []
+    let at: u64 = 0
+    while at < words.len() {
+        let word = words[at]
+        at += 1
+        if !word.starts_with("--") {
+            files.push(word.clone())
+            continue
+        }
+        if at == words.len() { fail gaiap.refuse(USAGE) }
+        let value = words[at].clone()
+        at += 1
+        match word {
+            "--saved" => out.saved = .Some(value),
+            "--prior" => out.prior = .Some(value),
+            "--per-file" => out.per_file = value.parse_u64() catch { _ => fail gaiap.refuse(USAGE) },
+            _ => fail gaiap.refuse(USAGE),
+        }
+    }
+    if files.len() != 2 || out.per_file == 0 { fail gaiap.refuse(USAGE) }
+    out.events = files[0].clone()
+    out.policy = files[1].clone()
+    out
+}

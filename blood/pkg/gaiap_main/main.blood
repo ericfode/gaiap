@@ -15,25 +15,32 @@ const USAGE: str = """
       tally    The arithmetic alone, for tests
     """
 
-const BOOK: str = "Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json"
+const LOCK: str = "lock"
+
+layer Saves(folder: str): gaiap.book.Folder needs { std.sys.Fs } {
+    fn find(name: str) -> Option<Vec<u8>> fails { gaiap.Refused } {
+        let path = "$folder/$name"
+        let bytes = std.sys.Fs.read(path) catch {
+            std.sys.IoError { kind: .NotFound, .. } => return .None
+            _ => fail gaiap.refuse("Cannot read $path")
+        }
+        .Some(bytes)
+    }
+    fn write(name: str, move text: std.bytes.Bytes) fails { gaiap.Refused } { settle("$folder/$name", text)? }
+}
 
 priv fn file(path: str) -> str needs { std.sys.Fs } fails { gaiap.Refused } {
     std.sys.Fs.read_text(path) catch { _ => fail gaiap.refuse("Cannot read $path") }
 }
 
-priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { gaiap.Refused } {
+priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs, std.sys.Stdio } fails { gaiap.Refused } {
     match (args.get_cloned(0) ?? "", args.len()) {
         ("import", _) => {
             if args.len() == 1 || gaiap.wire.among(args, "--help") { return plain(gaiap.intake.HELP) }
             plain(imported(gaiap.intake.asks(args[1..])?)?)
         }
         ("journal", 2) => gaiap.ledger.written(gaiap.ledger.journal(file(args[1])?)?),
-        ("book", 3) => gaiap.ledger.written(gaiap.book.book(file(args[1])?, file(args[2])?)?),
-        ("book", 5) => {
-            if args[1] != "--prior" { fail gaiap.refuse(BOOK) }
-            gaiap.book.later(gaiap.ledger.journal(file(args[2])?)?, gaiap.book.book(file(args[3])?, file(args[4])?)?)?
-        }
-        ("book", _) => fail gaiap.refuse(BOOK),
+        ("book", _) => booked(gaiap.book.asks(args[1..])?)?,
         ("value", _) => {
             if args.len() < 3 { fail gaiap.refuse(gaiap.value.USAGE) }
             let j = gaiap.ledger.journal(file(args[1])?)?
@@ -81,6 +88,31 @@ priv fn answer(args: Vec<str>) -> std.bytes.Bytes needs { std.sys.Fs } fails { g
         ("tally", 2) => gaiap.calls.answers(file(args[1])?)?,
         _ => fail gaiap.refuse(USAGE),
     }
+}
+
+priv fn booked(asks: gaiap.book.Asks) -> std.bytes.Bytes needs { std.sys.Fs, std.sys.Stdio } fails { gaiap.Refused } {
+    let prior: Option<gaiap.ledger.Journal> = .None
+    if asks.prior is .Some(path) { prior = .Some(gaiap.ledger.journal(file(path)?)?) }
+    let (events, policy) = (file(asks.events)?, file(asks.policy)?)
+    let .Some(folder) = asks.saved else {
+        let now = gaiap.book.book(events, policy)?
+        return if prior is .Some(old) { gaiap.book.later(old, now)? } else { gaiap.ledger.written(now) }
+    }
+    std.sys.Fs.make_dir_all(folder) catch { _ => fail gaiap.refuse("Cannot write $folder") }
+    std.sys.Fs.with_lock("$folder/$LOCK", .Exclusive) {
+        let kept = provide { Saves(folder) } { gaiap.book.keep(events, policy, prior, asks.per_file)? }
+        std.sys.Stdio.write_out(kept.news) catch { _ => fail gaiap.refuse("Cannot write the new entries") }
+        settle("$folder/${gaiap.book.SAVED}", kept.saved)?
+        for name in kept.old { let _ = try std.sys.Fs.remove("$folder/$name") }
+    } catch {
+        std.sys.IoError { .. } => fail gaiap.refuse("Cannot lock $folder")
+        refused => fail refused
+    }
+    std.bytes.Bytes.new()
+}
+
+priv fn settle(path: str, text: std.bytes.Bytes) needs { std.sys.Fs } fails { gaiap.Refused } {
+    std.sys.Fs.write_durable(path, text, .Ordered) catch { _ => fail gaiap.refuse("Cannot write $path") }
 }
 
 priv fn imported(asked: gaiap.intake.Asked) -> str needs { std.sys.Fs } fails { gaiap.Refused } {

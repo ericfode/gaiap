@@ -7,9 +7,13 @@ pub fn booked(text: str, policy: gaiap.policy.Policy) -> gaiap.ledger.Journal fa
     let events = events(text, policy, mut names)?
     let group = [names.intern(party.id) for party in policy.parties if policy.inside(party.id)]
     let j = fold(Books.new(gaiap.ledger.Journal.new(events[0].head.entity, events[0].head.source, events[0].head.epoch, names), gaiap.together(group)), events)?
-    gaiap.require(!j.entries.is_empty(), "These events change nothing")?
-    gaiap.ledger.links(j)?
+    j.whole()?
     j
+}
+
+pub fn gaiap.ledger.Journal.whole(own: gaiap.ledger.Journal) fails { gaiap.Refused } {
+    gaiap.require(!own.entries.is_empty(), "These events change nothing")?
+    gaiap.ledger.links(own)?
 }
 
 pub fn later(prior: gaiap.ledger.Journal, now: gaiap.ledger.Journal) -> std.bytes.Bytes fails { gaiap.Refused } {

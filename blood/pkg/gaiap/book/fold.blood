@@ -1,6 +1,6 @@
 namespace gaiap.book
 
-struct Done {
+pub struct Done {
     chain: u64,
     event: u64,
     own: u64,
@@ -9,13 +9,13 @@ struct Done {
     facts: Vec<Fact>,
 }
 
-struct Round { time: u64, looks: bool, in_turn: bool, acts: Vec<Done> }
+pub struct Round { time: u64, looks: bool, in_turn: bool, acts: Vec<Done> }
 
 struct Moved { chain: u64, steps: Vec<Step> }
 
 struct News { stale: Set<Fact>, moved: Vec<Moved>, gone: std.BTreeSet<u64> }
 
-struct Fold {
+pub struct Fold {
     books: Books,
     chains: Vec<Chain>,
     times: Map<u64, Vec<u64>>,
@@ -23,11 +23,19 @@ struct Fold {
     held: std.BTreeMap<u64, str>,
     gaps: Map<u32, Vec<Unsolved>>,
     roots: Map<gaiap.Sym, u64>,
+    begun: u64 = 0,
 }
 
 pub fn fold(move books: Books, events: [Event]) -> gaiap.ledger.Journal fails { gaiap.Refused } {
-    let own = Fold { books, chains: [], times: Map.new(), rounds: [], held: std.BTreeMap.new(), gaps: Map.new(), roots: Map.new() }
-    let order = admission(own.books.j, events)
+    let own = Fold.new(books)
+    own.tell(events, 0)?
+    own.books.j
+}
+
+pub fn Fold.new(move books: Books) -> Fold { Fold { books, chains: [], times: Map.new(), rounds: [], held: std.BTreeMap.new(), gaps: Map.new(), roots: Map.new() } }
+
+pub fn Fold.tell(mut own: Fold, events: [Event], first: u64) fails { gaiap.Refused } {
+    let order = admission(own.books.j, events, first)
     let from: u64 = 0
     for at in 0..order.len() {
         if at + 1 < order.len() && events[order[at + 1]].head.admitted == events[order[at]].head.admitted { continue }
@@ -35,12 +43,11 @@ pub fn fold(move books: Books, events: [Event]) -> gaiap.ledger.Journal fails { 
         from = at + 1
     }
     own.complete(events)?
-    own.books.j
 }
 
-priv fn admission(j: gaiap.ledger.Journal, events: [Event]) -> Vec<u64> {
-    let queue: Vec<Turnstile> = Vec.with_capacity(events.len())
-    for at in 0..events.len() {
+priv fn admission(j: gaiap.ledger.Journal, events: [Event], first: u64) -> Vec<u64> {
+    let queue: Vec<Turnstile> = Vec.with_capacity(events.len() - first)
+    for at in first..events.len() {
         let head = events[at].head
         queue.push(Turnstile { admitted: head.admitted, effective: head.effective, revision: head.revision.value, id: j.text(head.id).to_owned(), at })
     }
@@ -132,7 +139,8 @@ priv fn Fold.chain(mut own: Fold, at: u64, head: Head) {
     let chain = own.chains.len()
     own.roots.insert(head.id, chain)
     own.times.push_entry(head.effective, chain)
-    own.chains.push(Chain.new(at, head.id))
+    own.chains.push(Chain.new(own.begun, at, head.id))
+    own.begun += 1
 }
 
 priv fn Fold.back(mut own: Fold, acts: [Done]) {

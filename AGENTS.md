@@ -102,6 +102,7 @@ flowchart LR
 | A missing fact is `null` or a listed exception. It is never zero. | Zero is a claim. |
 | An input that the rules cannot handle is an error that names the entry. | A silent default hides the problem. |
 | Sort every output. | The same input gives the same bytes. |
+| A change in what an event moves, or in what `gaiap book --saved` writes, takes the next number of `gaiap-saved`. | Books saved under the old rule must be refused and not carried on. |
 | Never weaken a contract, exempt a module from its proof or delete a failing test. Say what cannot be proven. | A pass has to mean something. |
 
 ## Tests

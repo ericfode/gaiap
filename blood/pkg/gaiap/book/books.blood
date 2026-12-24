@@ -3,25 +3,25 @@ namespace gaiap.book
 @derive(Copy, Eq)
 pub struct Step { pub amount: i64, pub from: u32, pub to: u32, pub basis: gaiap.ledger.Basis }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Doubt { pub blank: i64, pub units: i64 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Name, std.FromName, std.Variants, gaiap.wire.Read, gaiap.wire.Write)
 pub enum State { Open, Missing, Over }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Lot {
     pub shell: Shell,
     pub state: State = .Open,
     pub at: gaiap.ledger.Dims,
-    pub with: Option<gaiap.Sym> = .None,
-    pub recipe: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub with: Option<gaiap.Sym> = .None,
+    @gaiap.wire.Write(omit: true) pub recipe: Option<gaiap.Sym> = .None,
     pub doubt: Doubt = Doubt { blank: 0, units: 1 },
     pub since: i64,
-    pub due: Option<i64> = .None,
+    @gaiap.wire.Write(omit: true) pub due: Option<i64> = .None,
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Turn { pub id: gaiap.Sym, pub old: Option<Lot>, pub new: Lot }
 
 @derive(Copy, Eq, Ord, Hash)
@@ -90,6 +90,36 @@ pub fn Act.held(a: Act, own: gaiap.ledger.Dims, side: Option<Named>) -> Hold {
 
 pub fn Act.asset(a: Act, thing: Thing) -> gaiap.Sym fails { gaiap.Refused } {
     a.fill(thing.at).lot ?? fail gaiap.refuse("A ship or a machine has a lot of its own")
+}
+
+pub fn Books.restore(mut b: Books, cell: u32, sum: i64) { b.sums[cell.to_u64()] = sum }
+
+pub fn Books.revive(mut b: Books, id: gaiap.Sym, lot: Lot) { b.keep(id, .Some(lot)) }
+
+pub fn Books.remembers(b: Books, id: gaiap.Sym) -> bool { b.lots.contains(id) }
+
+pub fn Books.sum(b: Books, cell: u32) -> i64 { b.sums[cell.to_u64()] }
+
+pub fn Books.standing(b: Books) -> Vec<u32> { [at.to_u32() for at in 0..b.sums.len() if b.sums[at] != 0 && b.code(at.to_u32()).stays()] }
+
+pub fn Books.shelving(b: Books) -> Vec<Shelved> {
+    let out: Vec<Shelved> = []
+    b.shelves.for_each { item, pools => for pool in pools { if pool.at.place is .Some(place) { out.push(Shelved { item, place }) } } }
+    out
+}
+
+pub fn Books.lots_by_age(b: Books) -> (Vec<LotRow>, Vec<LotRow>) {
+    let open: Vec<LotRow> = []
+    let ended: Vec<LotRow> = []
+    b.lots.for_each { id, lot =>
+        if lot.state == .Over && !b.keeps_any(id) { ended.push(LotRow { id, lot }) } else { open.push(LotRow { id, lot }) }
+    }
+    (open, ended)
+}
+
+priv fn Books.keeps_any(b: Books, id: gaiap.Sym) -> bool {
+    let .Some(cells) = b.held.get_view(id) else { return false }
+    cells.view_of().any({ cell => b.sums[cell.to_u64()] != 0 && b.code(cell).stays() })
 }
 
 pub fn Books.redo(mut b: Books, steps: [Step], turns: [Turn]) -> bool {

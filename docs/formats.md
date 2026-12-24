@@ -64,6 +64,39 @@ A move takes one amount from one account and puts it in one other. An entry is a
 | `asserted` | Said by management without a record |
 | `unexplained` | The gap between a count and the books |
 
+## gaiap-saved/1, a folder
+
+What `gaiap book --saved FOLDER` remembers between two runs. It is a copy for speed. The events and the journal stay the record, and only gaiap reads the folder.
+
+```mermaid
+flowchart LR
+  N["new events"] --> B{{"gaiap book --saved"}}
+  H["books.json<br/>what we have now"] --> B
+  D["days-N.ndjson<br/>only from the oldest<br/>new event on"] --> B
+  B --> J["new entries of the journal"]
+  B --> W["new files, and books.json last"]
+```
+
+| File | Holds |
+|---|---|
+| `books.json` | Balances, open lots and gaps, `knownByMs`, and the names of the other files. It is replaced last |
+| `days-N.ndjson` | The events of a stretch of time and what each one moved. A late event takes back the days since it happened and books them again |
+| `ended-N.ndjson` | Lots that are over and hold nothing |
+| `index-N` | A short digest of each event and the file of each ended lot, so that a known event is skipped |
+| `lock` | Lets one run at a time into the folder |
+
+| Case | What happens |
+|---|---|
+| The first run | Give all events. With `--prior JOURNAL` nothing that the journal already holds is printed |
+| A run that was stopped | Run it again with the same events. The same entries come out, and a journal counts the same line once |
+| A known event is given again | It is skipped. With another story under the same id it is refused |
+| A late receipt | The entries are the same as if all events were read again |
+| The policy lists other places, purposes or members of the group | It counts for the events that follow. To apply it to all events, delete the folder |
+| The folder is damaged, or another version of gaiap wrote it | It is refused. Delete it and give all events with `--prior` |
+| The journal lost its last lines | Cut it after its last whole line, delete the folder and give all events with `--prior` |
+
+The folder takes about twice the space of the events. `--per-file N` puts about N events in a file of days, by default 4096.
+
 ## gaiap-policy/1
 
 What the books cannot know from events: the period, who and what the names stand for, and the choices the standard leaves open.
