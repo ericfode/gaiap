@@ -19,6 +19,8 @@ pub fn journal(text: str) -> Journal fails { gaiap.Refused } {
     own
 }
 
+pub fn taken(move text: str) -> Journal fails { gaiap.Refused } { journal(text)? }
+
 priv fn Journal.admit(mut own: Journal, told: Entry.Written) fails { gaiap.Refused } {
     if own.entries.is_empty() {
         own.entity = told.entity.clone()

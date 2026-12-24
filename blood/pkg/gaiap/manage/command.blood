@@ -44,7 +44,7 @@ pub fn asks(args: [str]) -> Asks fails { gaiap.Refused } {
     out
 }
 
-pub fn answer(journal: str, policy: str, asks: Asks) -> Answer fails { gaiap.Refused } { report(gaiap.ledger.journal(journal)?, gaiap.policy.read(policy)?, asks)? }
+pub fn answer(move journal: str, policy: str, asks: Asks) -> Answer fails { gaiap.Refused } { report(gaiap.ledger.taken(journal)?, gaiap.policy.read(policy)?, asks)? }
 
 pub fn report(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, asks: Asks) -> Answer fails { gaiap.Refused } {
     let places = homes(p)
