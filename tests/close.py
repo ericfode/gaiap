@@ -366,6 +366,37 @@ class Corners(unittest.TestCase):
             self.assertEqual([row["names"] for row in page["notes"] if row["about"] == "buyers"], [names] if names else [])
 
 
+class Wallet(unittest.TestCase):
+    def closed(self, folder, seen):
+        wallet, known = "wallet:pilot-1", str(2 * DAY)
+        told = (
+            ("open", 0, {}, {"balances": [{"as": "cash", "place": wallet, "amount": "100000"}], "goods": [{"item": "plate", "units": "10", "amount": "5000", "place": "aurora"}]}),
+            ("sell", DAY + 1_200_000, {"place": "aurora", "purpose": "plates", "party": "vega"}, {"goods": [{"item": "plate", "units": "10", "amount": "12000"}], "by": [{"as": "cash", "place": wallet}]}),
+            ("count", seen, {}, {"cash": [{"place": wallet, "amount": "112000"}]}),
+        )
+        events = [
+            {"format": "gaiap-event/1", "entity": "lantern", "source": "books", "epoch": "s1", "id": kind, "kind": kind, "effectiveMs": str(time),
+             "observedMs": str(DAY + 2_400_000), "admittedMs": known, "revision": 1, "corrects": None, "evidence": [f"record-{kind}"], "at": at, "data": data}
+            for kind, time, at, data in told
+        ]
+        policy = json.loads((ROOT / "examples" / "book" / "policy.json").read_text())
+        pages = []
+        for day in range(2):
+            policy["period"] = {"fromMs": str(day * DAY), "toMs": str((day + 1) * DAY), "knownByMs": known}
+            rows, rules = saved(folder, events, policy)
+            booked = gaiap("book", rows, rules)
+            self.assertEqual(booked.stderr, "")
+            journal = folder / "booked.ndjson"
+            journal.write_text(booked.stdout)
+            pages.append(close(journal, rules)["trust"])
+        return [(page["status"], page["credits"]["found"], page["credits"]["missing"]) for page in pages]
+
+    def test_the_log_of_the_game_counts_a_wallet_at_its_own_time(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(self.closed(Path(folder), DAY + 2_400_000), [("sound", "0", "0"), ("sound", "0", "0")])
+            self.assertEqual(self.closed(Path(folder), DAY - 1)[0], ("unsure", "12000", "0"))
+
+
 class Random(unittest.TestCase):
     def test_a_second_calculation_agrees_on_random_journals(self):
         with ProcessPoolExecutor(4, get_context("fork")) as pool:

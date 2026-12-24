@@ -194,6 +194,7 @@ Add a detail after a colon: `fee:toll`, `loss:raid`. Two more words go into `int
 | A ship works, travels, waits | [`work`](#work): one line for each ship and activity |
 | No answer to a command | [`begin` `as` `unresolved`](#no-answer-came) |
 | The game shows a wallet, a hold, a storage | [`count`](#count), as often as you can. It finds what the exporter missed |
+| The game's log writes down a wallet once a day | [`count`](#count) with the time of that record as `effectiveMs`, never the start of the day. What was sold in between would be missing or found |
 
 Give each event the `id` and the times of the game record behind it. Then a second export of this record writes the same line, and nothing changes. Another line under the same name is refused.
 
