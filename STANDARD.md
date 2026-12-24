@@ -451,7 +451,7 @@ flowchart LR
 | **802** | **A report describes. The officer of the job decides** (1001) | No budget, target or price makes a sale, and no report permits one |
 | **803** | **A rule changes in public, from the next period on, with a worked case.** Old reports stay. Show what the change does to the opening | Where no rule fits, use the closest one and say so |
 | **804** | **The rules are ready when two programs that were built apart give the same answers** | [Cases to agree on](#annex-e--cases-every-program-must-get-right) |
-| **806** | **Fix the length of a period before it starts. Periods touch and never overlap** | Take 00:00 UTC. The game's own log then writes down every purse, so you get a count without counting |
+| **806** | **Fix the length of a period before it starts. Periods touch and never overlap** | Take 00:00 UTC. The game's own log then writes down each pilot's wallet once a day. Book it as a [`count`](docs/events.md#count) at the time that the log gives it, not at 00:00. Count the treasury yourself |
 
 ## The formal statement
 
