@@ -123,6 +123,14 @@ pub fn Code.fits(own: Code, unit: Unit) -> bool {
     }
 }
 
+pub fn Code.stays(own: Code) -> bool {
+    match own {
+        .EquityUnidentified | .OutMissing => true,
+        .MemoContra => false,
+        _ => own.element() is .Asset | .Liability | .Held | .Custody | .Register,
+    }
+}
+
 pub fn Code.is_unexplained(own: Code) -> bool { own is .EquityUnidentified | .InFound | .OutMissing }
 
 pub fn account(text: str, mut names: gaiap.Names) -> Option<Account> {

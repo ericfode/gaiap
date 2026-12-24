@@ -1,0 +1,237 @@
+namespace gaiap.book
+
+pub const SAVED: str = "books.json"
+const BROKEN: str = "The saved books are damaged, or another version of gaiap wrote them. Delete their folder and book all events again, with --prior"
+
+pub service Folder {
+    fn find(name: str) -> Option<Vec<u8>> fails { gaiap.Refused }
+    fn write(name: str, move text: std.bytes.Bytes) fails { gaiap.Refused }
+}
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+@gaiap.wire.Write(format: "gaiap-saved/1")
+pub struct Saved {
+    pub entity: str,
+    pub source: str,
+    pub epoch: str,
+    @gaiap.wire.Write(key: "knownByMs") pub known: u64,
+    pub begun: u64,
+    pub index: u64,
+    pub files: u64,
+    pub days: Vec<Days.File>,
+    pub ended: Ended,
+    pub cells: Vec<Balance>,
+    pub shelves: Vec<Shelved>,
+    pub open: Vec<LotRow>,
+    pub gaps: Vec<GapRow>,
+}
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct Days.File { pub number: u64, @gaiap.wire.Write(key: "fromMs") pub from: u64 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Ended { pub number: u64, pub rows: u64 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct CellRow { pub unit: gaiap.ledger.Unit, pub account: gaiap.ledger.Account, @gaiap.wire.Write(flat: true) pub at: gaiap.ledger.Dims }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Balance { @gaiap.wire.Write(flat: true) pub cell: CellRow, pub amount: i64 }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Shelved { pub item: gaiap.Sym, pub place: gaiap.Sym }
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+pub struct LotRow { pub id: gaiap.Sym, pub lot: Lot }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+pub struct GapRow { pub cell: gaiap.wire.Number, pub open: Vec<Unsolved> }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+struct CellRows { cells: Vec<CellRow> }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+struct RoundRow { @gaiap.wire.Write(key: "timeMs") time: u64, looks: bool, in_turn: bool, acts: Vec<ActRow> }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+struct ActRow {
+    number: u64,
+    root: gaiap.Sym,
+    fresh: bool,
+    revision: gaiap.wire.Number,
+    at: gaiap.ledger.Dims,
+    @gaiap.wire.Write(omit: true) kind: Option<gaiap.Sym>,
+    @gaiap.wire.Write(omit: true) entry: Option<gaiap.Sym>,
+    event: Event,
+    own: gaiap.wire.Number,
+    @gaiap.wire.Write(omit: true) steps: Vec<StepRow>,
+    @gaiap.wire.Write(omit: true) turns: Vec<Turn>,
+    @gaiap.wire.Write(flat: true) reads: Reads,
+}
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+struct StepRow { amount: i64, from: gaiap.wire.Number, to: gaiap.wire.Number, basis: gaiap.ledger.Basis }
+
+@derive(gaiap.wire.Read, gaiap.wire.Write)
+struct Reads {
+    @gaiap.wire.Write(omit: true) cells: Vec<gaiap.wire.Number> = [],
+    @gaiap.wire.Write(omit: true) lots: Vec<gaiap.Sym> = [],
+    @gaiap.wire.Write(omit: true) items: Vec<gaiap.Sym> = [],
+    @gaiap.wire.Write(omit: true) units: Vec<gaiap.ledger.Unit> = [],
+    @gaiap.wire.Write(omit: true) asides: Vec<AsideRow> = [],
+}
+
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
+struct AsideRow { @gaiap.wire.Write(omit: true) place: Option<gaiap.Sym>, unit: gaiap.ledger.Unit }
+
+struct Table { rows: Vec<CellRow>, seen: Map<u32, u64> }
+
+priv fn Table.new() -> Table { Table { rows: [], seen: Map.new() } }
+
+priv fn Table.number(mut own: Table, b: Books, cell: u32) -> gaiap.wire.Number {
+    if own.seen.lookup(cell) is .Some(value) { return gaiap.wire.Number { value } }
+    let value = own.rows.len()
+    own.rows.push(row(b, cell))
+    own.seen.insert(cell, value)
+    gaiap.wire.Number { value }
+}
+
+priv fn row(b: Books, cell: u32) -> CellRow {
+    let c = b.j.cell_at(cell)
+    CellRow { unit: c.unit, account: c.account, at: c.at }
+}
+
+priv fn Reads.of(facts: [Fact], b: Books, mut table: Table) -> Reads {
+    let out = Reads {}
+    for fact in facts {
+        match fact {
+            .Cell(cell) => out.cells.push(table.number(b, cell)),
+            .Lot(id) => out.lots.push(id),
+            .Item(item) => out.items.push(item),
+            .Unit(unit) => out.units.push(unit),
+            .Aside { place, unit } => out.asides.push(AsideRow { place, unit }),
+        }
+    }
+    out
+}
+
+priv fn Reads.facts(own: Reads, cells: [u32]) -> Vec<Fact> fails { gaiap.Refused } {
+    let out: Vec<Fact> = []
+    for one in own.cells { out.push(.Cell(numbered(cells, one)?)) }
+    for id in own.lots { out.push(.Lot(id)) }
+    for item in own.items { out.push(.Item(item)) }
+    for unit in own.units { out.push(.Unit(unit)) }
+    for aside in own.asides { out.push(.Aside { place: aside.place, unit: aside.unit }) }
+    out
+}
+
+priv fn numbered(cells: [u32], at: gaiap.wire.Number) -> u32 fails { gaiap.Refused } {
+    gaiap.require(at.value < cells.len(), BROKEN)?
+    cells[at.value]
+}
+
+pub fn Fold.day(own: Fold, events: [Event], rounds: [Round]) -> std.bytes.Bytes {
+    let table = Table.new()
+    let rows = std.bytes.Bytes.new()
+    for round in rounds {
+        let acts = [own.act(events, act, mut table) for act in round.acts]
+        gaiap.wire.Write.write(RoundRow { time: round.time, looks: round.looks, in_turn: round.in_turn, acts }, own.books.j.names, mut rows)
+        rows.push_byte('\n')
+    }
+    let out = gaiap.wire.line(CellRows { cells: table.rows.clone() }, own.books.j.names)
+    out.push_bytes(rows)
+    out
+}
+
+priv fn Fold.act(own: Fold, events: [Event], act: Done, mut table: Table) -> ActRow {
+    let chain = own.chains[act.chain]
+    ActRow {
+        number: chain.number,
+        root: chain.root,
+        fresh: chain.fresh,
+        revision: gaiap.wire.Number { value: chain.revision },
+        at: chain.at,
+        kind: chain.kind,
+        entry: chain.entry,
+        event: events[act.event].clone(),
+        own: gaiap.wire.Number { value: act.own },
+        steps: [StepRow { amount: step.amount, from: table.number(own.books, step.from), to: table.number(own.books, step.to), basis: step.basis } for step in act.steps],
+        turns: act.turns.clone(),
+        reads: Reads.of(act.facts, own.books, mut table),
+    }
+}
+
+priv fn Books.found(mut b: Books, cell: CellRow) -> u32 fails { gaiap.Refused } { b.cell(cell.unit, cell.account, cell.at)? }
+
+struct Told { round: RoundRow, cells: u64 }
+
+pub struct Days { tables: Vec<Vec<u32>>, rounds: Vec<Told>, pub events: Vec<Event> }
+
+pub fn Days.new() -> Days { Days { tables: [], rounds: [], events: [] } }
+
+pub fn Days.read(mut own: Days, text: str, mut b: Books) fails { gaiap.Refused } {
+    let doc = std.json.Doc.new()
+    let first = true
+    for line in std.text.lines_views(text) {
+        gaiap.wire.load(mut doc, line)?
+        if first {
+            let cells: Vec<u32> = []
+            for cell in gaiap.wire.heard<CellRows>(doc.root(), mut b.j.names)?.cells { cells.push(b.found(cell)?) }
+            own.tables.push(cells)
+            first = false
+        } else {
+            own.rounds.push(Told { round: gaiap.wire.heard<RoundRow>(doc.root(), mut b.j.names)?, cells: own.tables.len() - 1 })
+        }
+    }
+}
+
+pub fn Fold.remember(mut own: Fold, move days: Days) -> Vec<Event> fails { gaiap.Refused } {
+    let numbers: Vec<u64> = []
+    for told in days.rounds { for act in told.round.acts { numbers.push(act.number) } }
+    numbers.sort()
+    let places: Map<u64, u64> = Map.with_capacity(numbers.len())
+    for at in 0..numbers.len() { places.insert(numbers[at], at) }
+    let events: Vec<Event> = Vec.with_capacity(numbers.len())
+    let chains: Vec<Option<Chain>> = [.None for _ in numbers]
+    for told in days.rounds {
+        let cells = days.tables[told.cells].view_of()
+        let acts: Vec<Done> = Vec.with_capacity(told.round.acts.len())
+        for act in told.round.acts {
+            let chain = places.lookup(act.number) ?? 0
+            let steps: Vec<Step> = Vec.with_capacity(act.steps.len())
+            for step in act.steps { steps.push(Step { amount: step.amount, from: numbered(cells, step.from)?, to: numbered(cells, step.to)?, basis: step.basis }) }
+            chains[chain] = .Some(Chain { number: act.number, event: events.len(), root: act.root, fresh: act.fresh, booked: steps.clone(), at: act.at, kind: act.kind, entry: act.entry, revision: act.revision.value })
+            own.roots.insert(act.event.head.id, chain)
+            own.times.push_entry(act.event.head.effective, chain)
+            acts.push(Done { chain, event: events.len(), own: act.own.value, steps, turns: act.turns.clone(), facts: act.reads.facts(cells)? })
+            events.push(act.event.clone())
+        }
+        own.rounds.push(Round { time: told.round.time, looks: told.round.looks, in_turn: told.round.in_turn, acts })
+    }
+    for chain in move chains { own.chains.push(chain ?? fail gaiap.refuse(BROKEN)) }
+    events
+}
+
+pub fn Fold.restore(mut own: Fold, saved: Saved) fails { gaiap.Refused } {
+    let cells: Vec<u32> = []
+    for one in saved.cells {
+        let cell = own.books.found(one.cell)?
+        own.books.restore(cell, one.amount)
+        cells.push(cell)
+    }
+    for spot in saved.shelves { let _ = own.books.store(Hold { place: .Some(spot.place) }, spot.item) catch { gaiap.Refused { why } => fail gaiap.refuse(why), Waits { .. } => fail gaiap.refuse(BROKEN) } }
+    for row in saved.open { own.books.revive(row.id, row.lot) }
+    for gap in saved.gaps { own.gaps.insert(numbered(cells, gap.cell)?, gap.open.clone()) }
+    own.begun = saved.begun
+    let _ = own.books.noted()
+}
+
+pub fn Fold.balances(own: Fold) -> (Vec<Balance>, Vec<GapRow>) {
+    let table = Table.new()
+    let gaps: Vec<GapRow> = []
+    for cell in own.books.standing() { let _ = table.number(own.books, cell) }
+    for (cell, open) in own.gaps.entries() { if !open.is_empty() { gaps.push(GapRow { cell: table.number(own.books, cell), open: open.clone() }) } }
+    let sums = Vec.filled(table.rows.len(), 0i64)
+    table.seen.for_each { cell, at => sums[at] = own.books.sum(cell) }
+    ([Balance { cell: table.rows[at], amount: sums[at] } for at in 0..sums.len()], gaps)
+}

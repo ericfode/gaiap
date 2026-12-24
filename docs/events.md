@@ -13,9 +13,10 @@ flowchart LR
 ```sh
 gaiap book EVENTS.ndjson POLICY.json > journal.ndjson
 gaiap book --prior journal.ndjson EVENTS.ndjson POLICY.json >> journal.ndjson
+gaiap book --saved books NEW-EVENTS.ndjson POLICY.json >> journal.ndjson
 ```
 
-The second line reads all events again, old and new, and prints only the entries that are new. The `admittedMs` of a new event must be later than that of every old one.
+The second line reads all events again, old and new, and prints only the entries that are new. The third [saves the books](formats.md#gaiap-saved1-a-folder) in the folder `books` and reads only events that are new, so an evening takes as long as its own events. Both print the same. The `admittedMs` of a new event must be later than that of every old one.
 
 | You want to | Look at |
 |---|---|

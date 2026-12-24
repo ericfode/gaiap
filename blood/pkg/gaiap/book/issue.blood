@@ -3,17 +3,18 @@ namespace gaiap.book
 const PROOFS: u64 = 8
 
 pub struct Chain {
+    pub number: u64,
     pub event: u64,
     pub root: gaiap.Sym,
     pub fresh: bool,
     pub booked: Vec<Step>,
-    priv at: gaiap.ledger.Dims,
-    priv kind: Option<gaiap.Sym>,
-    priv entry: Option<gaiap.Sym>,
-    priv revision: u64,
+    pub at: gaiap.ledger.Dims,
+    pub kind: Option<gaiap.Sym>,
+    pub entry: Option<gaiap.Sym>,
+    pub revision: u64,
 }
 
-@derive(Copy)
+@derive(Copy, gaiap.wire.Read, gaiap.wire.Write)
 pub struct Unsolved {
     root: gaiap.Sym,
     chain: gaiap.Sym,
@@ -26,8 +27,8 @@ pub struct Unsolved {
 @derive(Copy)
 pub struct Late { pub effective: u64, pub id: gaiap.Sym }
 
-pub fn Chain.new(event: u64, root: gaiap.Sym) -> Chain {
-    Chain { event, root, fresh: true, booked: [], at: gaiap.ledger.NOWHERE, kind: .None, entry: .None, revision: 0 }
+pub fn Chain.new(number: u64, event: u64, root: gaiap.Sym) -> Chain {
+    Chain { number, event, root, fresh: true, booked: [], at: gaiap.ledger.NOWHERE, kind: .None, entry: .None, revision: 0 }
 }
 
 pub fn Chain.issue(

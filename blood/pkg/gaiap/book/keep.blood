@@ -1,0 +1,195 @@
+namespace gaiap.book
+
+pub struct Kept { pub news: std.bytes.Bytes, pub saved: std.bytes.Bytes, pub old: Vec<str> }
+
+struct Shelf { saved: Saved, index: Index, first: u64, ended: Map<gaiap.Sym, Lot> }
+
+struct Arrived { events: Vec<Event>, prints: Vec<(u64, u64)>, since: u64 }
+
+pub fn keep(text: str, rules: str, prior: Option<gaiap.ledger.Journal>, each: u64) -> Kept needs { Folder } fails { gaiap.Refused } {
+    let policy = gaiap.policy.read(rules)?
+    let found = Folder.find(SAVED)?
+    if found.is_some() && prior.is_some() { fail gaiap.refuse("These books are saved already. Leave out --prior") }
+    if move found is .Some(line) { go_on(text, policy, std.bytes.Bytes.from_vec(move line), each)? } else { start(text, policy, prior, each)? }
+}
+
+priv fn start(text: str, policy: gaiap.policy.Policy, prior: Option<gaiap.ledger.Journal>, each: u64) -> Kept needs { Folder } fails { gaiap.Refused } {
+    let names = gaiap.Names.new()
+    let events = events(text, policy, mut names)?
+    let news = Arrived { events: [], prints: [(key("event", names.text(event.head.id)), printed(event, names)) for event in events], since: 0 }
+    let head = events[0].head
+    let saved = Saved { entity: head.entity.clone(), source: head.source.clone(), epoch: head.epoch.clone(), known: 0, begun: 0, index: 0, files: 0, days: [], ended: Ended { number: 0, rows: 0 }, cells: [], shelves: [], open: [], gaps: [] }
+    let shelf = Shelf { saved, index: Index.new([]), first: 0, ended: Map.new() }
+    let fold = Fold.new(opened(shelf.saved, policy, names))
+    fold.tell(events, 0)?
+    fold.books.j.whole()?
+    let told = if prior is .Some(old) { later(old, fold.books.j)? } else { gaiap.ledger.written(fold.books.j) }
+    shelf.store(fold, events, news, each, told)?
+}
+
+priv fn go_on(text: str, policy: gaiap.policy.Policy, move line: std.bytes.Bytes, each: u64) -> Kept needs { Folder } fails { gaiap.Refused } {
+    let names = gaiap.Names.new()
+    let saved = whole<Saved>(line.to_str() ?? "", mut names)?
+    if saved.entity != policy.entity { fail gaiap.refuse("The policy is for another entity") }
+    let index = Index.new(bytes_of(index_name(saved.index))?)
+    gaiap.require(index.is_whole(), BROKEN)?
+    let news = unheard(heard(text, policy, mut names, mut Map.new())?, saved, index, names)?
+    if news.events.is_empty() { return Kept { news: std.bytes.Bytes.new(), saved: line, old: [] } }
+    let shelf = Shelf { first: covering(saved.days, news.since), saved, index, ended: Map.new() }
+    let fold = Fold.new(opened(shelf.saved, policy, names))
+    let events = shelf.recall(mut fold)?
+    let first = events.len()
+    events.append_move(std.mem.take(mut news.events))
+    shelf.linked(events, first, fold.books.j.names)?
+    fold.tell(events, first)?
+    shelf.store(fold, events, news, each, gaiap.ledger.written(fold.books.j))?
+}
+
+priv fn opened(saved: Saved, policy: gaiap.policy.Policy, move names: gaiap.Names) -> Books {
+    let group = [names.intern(party.id) for party in policy.parties if policy.inside(party.id)]
+    Books.new(gaiap.ledger.Journal.new(saved.entity, saved.source, saved.epoch, names), gaiap.together(group))
+}
+
+priv fn printed(event: Event, names: gaiap.Names) -> u64 { print(gaiap.wire.written(event, names)) }
+
+priv fn unheard(move events: Vec<Event>, saved: Saved, index: Index, names: gaiap.Names) -> Arrived fails { gaiap.Refused } {
+    let out = Arrived { events: [], prints: [], since: std.u64.MAX }
+    for event in move events {
+        let id = names.text(event.head.id)
+        let (key, print) = (key("event", id), printed(event, names))
+        if index.find(key) is .Some(old) {
+            gaiap.require(old == print, "$id: the same identity tells two stories")?
+            continue
+        }
+        gaiap.require(event.head.entity == saved.entity && event.head.source == saved.source && event.head.epoch == saved.epoch, "$id: Mixed scope")?
+        gaiap.require(event.head.admitted > saved.known, "$id: The saved books cover all that was known by ${saved.known}. News needs a later admittedMs")?
+        out.since = std.num.min(out.since, event.head.effective)
+        out.prints.push((key, print))
+        out.events.push(event)
+    }
+    out
+}
+
+priv fn covering(days: [Days.File], since: u64) -> u64 {
+    let at = if days.is_empty() { 0 } else { days.len() - 1 }
+    while at > 0 && days[at].from > since { at -= 1 }
+    at
+}
+
+priv fn Shelf.recall(mut own: Shelf, mut fold: Fold) -> Vec<Event> needs { Folder } fails { gaiap.Refused } {
+    let texts: Vec<str> = []
+    for file in own.saved.days[own.first..] { texts.push(text_of(days_name(file.number))?) }
+    let events = fold.resume(own.saved, texts) catch { gaiap.Refused { .. } => fail gaiap.refuse(BROKEN) }
+    let wanted: Map<u64, Set<gaiap.Sym>> = Map.new()
+    for id in fold.books.j.names.all() {
+        if fold.books.remembers(id) { continue }
+        let .Some(file) = own.index.find(key("lot", fold.books.text(id))) else { continue }
+        let ids = wanted.take_or(file, Set.new())
+        let _ = ids.insert(id)
+        wanted.insert(file, ids)
+    }
+    for (file, ids) in wanted.entries() { own.fetch(mut fold.books, file, ids)? }
+    events
+}
+
+priv fn Fold.resume(mut own: Fold, saved: Saved, texts: [str]) -> Vec<Event> fails { gaiap.Refused } {
+    own.restore(saved)?
+    let days = Days.new()
+    for text in texts { days.read(text, mut own.books)? }
+    own.remember(move days)?
+}
+
+priv fn Shelf.fetch(mut own: Shelf, mut b: Books, file: u64, wanted: Set<gaiap.Sym>) needs { Folder } fails { gaiap.Refused } {
+    for line in std.text.lines_views(own.over(file)?) {
+        let row = whole<LotRow>(line, mut b.j.names)?
+        if wanted.contains(row.id) { own.ended.insert(row.id, row.lot) }
+    }
+    for id in wanted.items_view() { if own.ended.lookup(id) is .Some(lot) { b.revive(id, lot) } }
+}
+
+priv fn Shelf.over(own: Shelf, file: u64) -> str needs { Folder } fails { gaiap.Refused } {
+    let text = text_of(ended_name(file))?
+    if file != own.saved.ended.number { return text }
+    let rows: u64 = 0
+    for at in 0..text.len() {
+        if rows == own.saved.ended.rows { return text[..at].clone() }
+        if text.byte(at) == '\n' { rows += 1 }
+    }
+    text
+}
+
+priv fn Shelf.linked(own: Shelf, events: [Event], first: u64, names: gaiap.Names) fails { gaiap.Refused } {
+    let seen: Map<gaiap.Sym, u64> = Map.with_capacity(events.len())
+    for at in 0..events.len() { seen.insert(events[at].head.id, at) }
+    for event in events[first..] {
+        let .Some(corrects) = event.head.corrects else { continue }
+        if seen.contains(corrects) || own.index.find(key("event", names.text(corrects))).is_none() { continue }
+        fail gaiap.refuse("${names.text(event.head.id)}: What it corrects has another time, or was corrected before")
+    }
+    linked(events, first, seen, names)?
+}
+
+priv fn Shelf.store(own: Shelf, fold: Fold, events: [Event], news: Arrived, each: u64, move told: std.bytes.Bytes) -> Kept needs { Folder } fails { gaiap.Refused } {
+    let saved = own.saved
+    let files = saved.files
+    let days: Vec<Days.File> = [Days.File { number: file.number, from: file.from } for file in saved.days[..own.first]]
+    let from: u64 = 0
+    let acts: u64 = 0
+    for at in 0..fold.rounds.len() {
+        let round = fold.rounds[at]
+        acts += round.acts.len()
+        let last = at + 1 == fold.rounds.len()
+        if !last && (acts < each || fold.rounds[at + 1].time == round.time) { continue }
+        files += 1
+        Folder.write(days_name(files), fold.day(events, fold.rounds[from..at + 1]))?
+        days.push(Days.File { number: files, from: fold.rounds[from].time })
+        from = at + 1
+        acts = 0
+    }
+    let (open, closed) = fold.books.lots_by_age()
+    let gone = [row for row in closed if own.ended.lookup(row.id) != .Some(row.lot)]
+    let prints = news.prints.clone()
+    let ended = own.bury(gone, fold.books.j.names, each)?
+    for row in gone { prints.push((key("lot", fold.books.text(row.id)), ended.number)) }
+    files += 1
+    Folder.write(index_name(files), own.index.with(move prints))?
+    let known = saved.known
+    for event in events { known = std.num.max(known, event.head.admitted) }
+    let (cells, gaps) = fold.balances()
+    let now = Saved {
+        entity: saved.entity.clone(), source: saved.source.clone(), epoch: saved.epoch.clone(), known, begun: fold.begun, index: files, files, days, ended, cells,
+        shelves: fold.books.shelving(), open, gaps,
+    }
+    let old = [days_name(file.number) for file in saved.days[own.first..]]
+    if saved.index > 0 { old.push(index_name(saved.index)) }
+    Kept { news: told, saved: gaiap.wire.line(now, fold.books.j.names), old }
+}
+
+priv fn Shelf.bury(own: Shelf, rows: [LotRow], names: gaiap.Names, each: u64) -> Ended needs { Folder } fails { gaiap.Refused } {
+    let last = own.saved.ended
+    if rows.is_empty() { return last }
+    let more = last.rows > 0 && last.rows < each
+    let out = std.bytes.Bytes.new()
+    if more { out.push_str(own.over(last.number)?) }
+    for row in rows { out.push_bytes(gaiap.wire.line(row, names)) }
+    let now = if more { Ended { number: last.number, rows: last.rows + rows.len() } } else { Ended { number: last.number + 1, rows: rows.len() } }
+    Folder.write(ended_name(now.number), out)?
+    now
+}
+
+priv fn whole<T: gaiap.wire.Read>(line: str, mut names: gaiap.Names) -> T fails { gaiap.Refused } {
+    gaiap.wire.read<T>(line, mut names) catch { gaiap.Refused { .. } => fail gaiap.refuse(BROKEN) }
+}
+
+priv fn bytes_of(name: str) -> Vec<u8> needs { Folder } fails { gaiap.Refused } { Folder.find(name)? ?? fail gaiap.refuse(BROKEN) }
+
+priv fn text_of(name: str) -> str needs { Folder } fails { gaiap.Refused } {
+    let bytes = bytes_of(name)?
+    std.bytes.Bytes.from_vec(bytes).to_str() catch { std.Malformed { .. } => fail gaiap.refuse(BROKEN) }
+}
+
+priv fn days_name(number: u64) -> str { "days-$number.ndjson" }
+
+priv fn ended_name(number: u64) -> str { "ended-$number.ndjson" }
+
+priv fn index_name(number: u64) -> str { "index-$number" }

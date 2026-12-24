@@ -24,6 +24,8 @@ pub fn Names.find(own: Names, text: str) -> Option<Sym> {
 
 pub fn Names.text(own: Names, sym: Sym) -> view str { own.texts[sym.at.to_u64()] }
 
+pub fn Names.all(own: Names) -> Vec<Sym> { [Sym { at: at.to_u32() } for at in 0..own.texts.len()] }
+
 pub fn Names.said(own: Names, sym: Option<Sym>) -> view str { if sym is .Some(known) { own.text(known) } else { "" } }
 
 pub fn Names.sort(mut own: Names) -> Vec<Sym> {

@@ -9,6 +9,7 @@ from multiprocessing import get_context
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,31 @@ def gaiap(*words, **files):
 def book(events, policy=POLICY, prior=None):
     words, files = (["--prior", "prior"], {"prior": prior}) if prior is not None else ([], {})
     return gaiap("book", *words, "events", "policy", events=events if isinstance(events, str) else lines(events), policy=json.dumps(policy), **files)
+
+
+class Saves:
+    def __init__(self, folder, each, policy=POLICY):
+        self.home, self.each, self.runs = Path(folder), str(each), 0
+        self.at = self.home / "books"
+        Path(self.home, "policy").write_text(json.dumps(policy))
+
+    def book(self, events, *words, **files):
+        for name, text in {"events": lines(events), **files}.items():
+            Path(self.home, name).write_text(text)
+        done = subprocess.run([PROGRAM, "book", "--saved", "books", "--per-file", self.each, *words, "events", "policy"], cwd=self.home, capture_output=True, text=True)
+        return done.stdout, done.stderr.removeprefix("GAIAP: ").strip()
+
+    def stop_before_the_end(self, events):
+        before = self.home / f"before-{self.runs}"
+        self.runs += 1
+        shutil.copytree(self.at, before)
+        said = self.book(events)
+        for path in self.at.iterdir():
+            if path.name != "books.json":
+                shutil.copy(path, before)
+        self.at = self.at.rename(self.home / f"after-{self.runs}")
+        self.at = before.rename(self.home / "books")
+        return said
 
 
 def booked(events, policy=POLICY):
@@ -253,6 +279,107 @@ class Lantern(Case):
             so_far += news
         self.assertEqual(so_far, whole)
 
+    def test_saved_books_that_grow_every_evening_are_the_same(self):
+        whole = book(self.told, self.policy)[0]
+        for each in (1, 25, 4096):
+            with self.subTest(each), tempfile.TemporaryDirectory() as folder:
+                saves, so_far, last = Saves(folder, each, self.policy), "", -1
+                for evening in range(plan.START, plan.KNOWN + plan.DAY, plan.DAY):
+                    news, why = saves.book([event for event in self.told if last < int(event["admittedMs"]) <= evening])
+                    self.assertEqual(why, "")
+                    so_far, last = so_far + news, evening
+                self.assertEqual(so_far, whole)
+
+
+class Saved(Case):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.saves = Saves(folder.name, 1)
+        self.told = make.written([START, spend(5, *FEE), TRIP, (*spend(7, into("trip-1")), {"t": 30_000}), ("void", {}, {}, {"corrects": "e4", "revision": 2, "known": 50_000}), (*spend(6, *FEE), {"t": 9_000, "known": 60_000})])
+        self.whole = book(self.told)[0]
+
+    def refuse(self, why, events, *words, **files):
+        with self.subTest(why):
+            before = {path.name: path.read_bytes() for path in self.saves.at.glob("*")}
+            self.assertEqual(self.saves.book(events, *words, **files), ("", why))
+            self.assertEqual({path.name: path.read_bytes() for path in self.saves.at.glob("*")}, before)
+
+    def test_only_new_events_are_told_and_known_ones_change_nothing(self):
+        first = self.saves.book(self.told[:3])[0]
+        self.assertEqual(self.saves.book(self.told[1:3]), ("", ""))
+        self.assertEqual(self.saves.book([]), ("", ""))
+        self.assertEqual((first + self.saves.book(self.told[2:])[0], self.saves.book(self.told)), (self.whole, ("", "")))
+
+    def test_an_old_journal_can_begin_the_saved_books(self):
+        prior = book(self.told[:4])[0]
+        self.assertEqual(self.saves.book(self.told[:4], "--prior", "prior", prior=prior), ("", ""))
+        self.refuse("These books are saved already. Leave out --prior", self.told, "--prior", "prior", prior=prior)
+        self.assertEqual(prior + self.saves.book(self.told[4:])[0], self.whole)
+
+    def test_what_saved_books_do_not_take(self):
+        self.assertEqual(self.saves.book([]), ("", "No events"))
+        self.assertEqual(self.saves.book(self.told[:5])[1], "")
+        late = self.told[5]
+        self.refuse("e2: the same identity tells two stories", [{**self.told[1], "evidence": []}])
+        self.refuse("e6: Mixed scope", [{**late, "epoch": "s2"}])
+        self.refuse("e6: The saved books cover all that was known by 50000. News needs a later admittedMs", [{**late, "observedMs": None, "admittedMs": "50000"}])
+        void = {**self.told[4], "id": "e9", "admittedMs": "70000"}
+        self.refuse("e9: The corrected event is missing", [{**void, "corrects": "e7"}])
+        for own in ({}, {"corrects": "e2", "effectiveMs": "31000"}):
+            self.refuse("e9: What it corrects has another time, or was corrected before", [{**void, "observedMs": None, **own}])
+        policy = self.saves.home / "policy"
+        policy.write_text(json.dumps({**POLICY, "entity": "vega"}))
+        self.refuse("The policy is for another entity", [late])
+
+    def test_what_was_over_or_missing_long_ago_is_remembered(self):
+        ship, pause = [asset("hauler-1")], spend(1, *FEE)
+        gone = [("gap", {"how": "missing", "goods": ore(3), "cash": [till(40)]}, FOUNDRY), ("gap", {"how": "missing", "plant": ship})]
+        told = make.written([
+            START, TRIP, spend(7, into("trip-1")), ("close", {"into": [line("waste")]}, {"lot": "trip-1"}), pause, pause, spend(8, into("trip-1")), pause, begin("trip-1", "run"), pause,
+            *gone, pause, pause, ("gap", {"how": "found", "plant": ship}), pause, gone[1], pause, pause, ("gap", {"how": "given-up", "goods": ore(None), "cash": [till(None)]}, FOUNDRY), pause,
+            ("gap", {"how": "given-up", "plant": ship}), pause, pause, ("count", {"goods": [good("hauler", 0, lot="hauler-1")]}), pause, ("count", {"goods": [good("hauler", 1, lot="hauler-1")]}), pause])
+        taken, so_far, refused = [], "", []
+        for event in told:
+            out, why = book([*taken, event])
+            news, said = self.saves.book([event])
+            self.assertEqual((so_far + news if not said else "", said), (out, why), event["id"])
+            if why:
+                refused.append(why)
+            else:
+                taken, so_far = [*taken, event], out
+        self.assertEqual(refused, ["e7: trip-1 has ended", "e27: hauler-1 has ended"])
+
+    def test_a_run_that_was_stopped_leaves_no_trace(self):
+        for path in (self.saves, twin := Saves(tempfile.mkdtemp(dir=self.saves.home), 4)):
+            path.each = "4"
+            path.book(self.told[:2])
+        events = make.written([START, spend(5, *FEE), TRIP, begin("trip-2", "run"), *[("yield", {"final": True}, {"lot": name}) for name in ("trip-1", "trip-2")], begin("trip-3", "run"), ("yield", {"final": True}, {"lot": "trip-3"})])
+        for part in (events[2:6], events[6:]):
+            self.assertEqual(self.saves.stop_before_the_end(part), twin.book(part))
+            self.saves.book(part)
+            self.assertEqual(*[{path.name: path.read_bytes() for path in saves.at.iterdir()} for saves in (self.saves, twin)])
+
+    def test_damaged_books_say_so(self):
+        broken = "The saved books are damaged, or another version of gaiap wrote them. Delete their folder and book all events again, with --prior"
+        self.saves.book(self.told[:5])
+        for path in sorted(self.saves.at.iterdir()):
+            if path.name == "lock":
+                continue
+            good = path.read_bytes()
+            for bad in (None, b"{}\n", good[:-9], good.replace(b"gaiap-saved/1", b"gaiap-saved/0")):
+                path.unlink() if bad is None else path.write_bytes(bad)
+                if bad != good and not (bad is None and path.name == "books.json"):
+                    said = self.saves.book(self.told[5:])
+                    self.assertIn(said, [("", broken), (self.whole[-len(said[0]):], "")], f"{path.name}: {bad}")
+                    if path.name.startswith(("books", "index")):
+                        self.assertEqual(said, ("", broken), path.name)
+            path.write_bytes(good)
+
+    def test_a_folder_that_cannot_be_written(self):
+        Path(self.saves.home, "books").write_text("")
+        self.assertEqual(self.saves.book(self.told), ("", "Cannot write books"))
+
 
 class Refusals(Case):
     def refuse(self, why, *given, **more):
@@ -317,8 +444,9 @@ class Refusals(Case):
         self.refuse("These events do not lead to e2 of the prior journal", [events[0], events[2]], prior=prior)
 
     def test_words_that_are_no_command(self):
-        use = "Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json"
-        for words in ([], ["events"], ["events", "policy", "more"], ["--after", "prior", "events", "policy"]):
+        use = ("Usage: gaiap book [--prior JOURNAL.ndjson] EVENTS.ndjson POLICY.json\n"
+               "       gaiap book --saved FOLDER [--per-file N] [--prior JOURNAL.ndjson] NEW-EVENTS.ndjson POLICY.json")
+        for words in ([], ["events"], ["events", "policy", "more"], ["--after", "prior", "events", "policy"], ["events", "policy", "--saved"], ["--per-file", "0", "events", "policy"], ["--per-file", "few", "events", "policy"]):
             self.assertEqual(gaiap("book", *words), ("", use))
         self.assertEqual(gaiap("book", "events", "policy"), ("", "Cannot read events"))
 
@@ -618,7 +746,41 @@ SMALL = {
 }
 
 
+def saved(seed):
+    world, seen = World(seed, SIZE), Counter()
+    for events in (world.events, world.late()):
+        whole, why = book(events)
+        assert not why, f"{seed}: {why}"
+        with tempfile.TemporaryDirectory() as folder:
+            saves, so_far, waiting = Saves(folder, world.pick.randint(1, 12)), "", []
+            times = sorted({int(event["admittedMs"]) for event in events})
+            stops = sorted({times[-1], *world.pick.sample(times, min(len(times), 9))})
+            for since, until in zip([-1, *stops], stops):
+                waiting += [event for event in events if since < int(event["admittedMs"]) <= until]
+                known = [event for event in events if int(event["admittedMs"]) <= until]
+                told = [*waiting, *world.pick.sample(known, min(len(known), 3))]
+                world.pick.shuffle(told)
+                if saves.at.joinpath("books.json").exists() and world.chance(0.4):
+                    part = [event for event in waiting if int(event["admittedMs"]) <= world.one([since + 1, until])]
+                    saves.stop_before_the_end(part)
+                    seen["stopped"] += 1
+                news, why = saves.book(told)
+                assert bool(why) == bool(book(known)[1]), f"{seed}: at {until} the saved books say {why or 'nothing'}"
+                assert why or whole[len(so_far):].startswith(news), f"{seed}: at {until} the saved books tell another story"
+                if not why:
+                    seen["grown"] += bool(so_far)
+                    seen["reopened"] += any(int(event["effectiveMs"]) <= since for event in waiting)
+                    so_far, waiting = so_far + news, []
+            assert so_far == whole, f"{seed}: the saved books are not whole"
+    return seen
+
+
 class Worlds(Case):
+    def test_saved_books_of_random_worlds_are_the_same(self):
+        with ProcessPoolExecutor(4, get_context("fork")) as pool:
+            seen = sum(pool.map(saved, range(WORLDS)), Counter())
+        self.assertEqual([word for word in ("grown", "reopened", "stopped") if seen[word] < 100], [])
+
     def test_small_worlds_agree_with_a_second_calculation(self):
         for name, events in SMALL.items():
             with self.subTest(name):

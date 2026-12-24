@@ -1,0 +1,45 @@
+namespace gaiap.book
+
+const WIDTH: u64 = 16
+
+pub struct Index { priv rows: Vec<u8> }
+
+pub fn Index.new(move rows: Vec<u8>) -> Index { Index { rows } }
+
+pub fn key(kind: str, name: str) -> u64 { print(std.bytes.of_str("$kind $name")) }
+
+pub fn print(text: [u8]) -> u64 { std.bytes.load_u64_be(std.crypto.sha256(text), 0) }
+
+pub fn Index.is_whole(own: Index) -> bool { own.rows.len() % WIDTH == 0 }
+
+pub fn Index.len(own: Index) -> u64 { own.rows.len() / WIDTH }
+
+priv fn Index.key(own: Index, at: u64) -> u64 { std.bytes.load_u64_be(own.rows, at * WIDTH) }
+
+priv fn Index.value(own: Index, at: u64) -> u64 { std.bytes.load_u64_be(own.rows, at * WIDTH + 8) }
+
+pub fn Index.find(own: Index, key: u64) -> Option<u64> {
+    let low: u64 = 0
+    let high = own.len()
+    while low < high {
+        let middle = low + (high - low) / 2
+        if own.key(middle) < key { low = middle + 1 } else { high = middle }
+    }
+    if low < own.len() && own.key(low) == key { .Some(own.value(low)) } else { .None }
+}
+
+pub fn Index.with(own: Index, move news: Vec<(u64, u64)>) -> std.bytes.Bytes {
+    news.sort()
+    let out = std.bytes.Bytes.with_capacity(own.rows.len() + news.len() * WIDTH)
+    let at: u64 = 0
+    for (key, value) in news {
+        let from = at
+        while at < own.len() && own.key(at) < key { at += 1 }
+        out.push_bytes(own.rows[from * WIDTH..at * WIDTH])
+        if at < own.len() && own.key(at) == key { at += 1 }
+        out.push_u64_be(key)
+        out.push_u64_be(value)
+    }
+    out.push_bytes(own.rows[at * WIDTH..])
+    out
+}

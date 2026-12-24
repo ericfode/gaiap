@@ -84,12 +84,20 @@ impl gaiap.wire.Write for Event {
 struct Listed { places: Set<gaiap.Sym>, purposes: Set<gaiap.Sym> }
 
 pub fn events(text: str, policy: gaiap.policy.Policy, mut names: gaiap.Names) -> Vec<Event> fails { gaiap.Refused } {
+    let seen: Map<gaiap.Sym, u64> = Map.new()
+    let out = heard(text, policy, mut names, mut seen)?
+    gaiap.require(!out.is_empty(), "No events")?
+    if out[0].head.entity != policy.entity { fail gaiap.refuse("The policy is for another entity") }
+    linked(out, 0, seen, names)?
+    out
+}
+
+pub fn heard(text: str, policy: gaiap.policy.Policy, mut names: gaiap.Names, mut seen: Map<gaiap.Sym, u64>) -> Vec<Event> fails { gaiap.Refused } {
     let places = [names.intern(row.id) for row in policy.places]
     let purposes = [names.intern(row.id) for row in policy.purposes]
     let listed = Listed { places: gaiap.together(places), purposes: gaiap.together(purposes) }
     let doc = std.json.Doc.new()
     let out: Vec<Event> = []
-    let seen: Map<gaiap.Sym, u64> = Map.new()
     let at: u64 = 0
     for line in std.text.lines_views(text) {
         at += 1
@@ -98,9 +106,6 @@ pub fn events(text: str, policy: gaiap.policy.Policy, mut names: gaiap.Names) ->
             admit(doc.root(), listed, mut names, mut seen, mut out)?
         } catch { gaiap.Refused { why } => fail gaiap.refuse("Line $at: $why") }
     }
-    gaiap.require(!out.is_empty(), "No events")?
-    if out[0].head.entity != policy.entity { fail gaiap.refuse("The policy is for another entity") }
-    linked(out, seen, names)?
     out
 }
 
@@ -163,9 +168,10 @@ priv fn revises(id: str) -> bool {
     at < id.len() && at >= 2 && id.byte(at - 1) == 'r' && id.byte(at - 2) == '/'
 }
 
-priv fn linked(events: [Event], seen: Map<gaiap.Sym, u64>, names: gaiap.Names) fails { gaiap.Refused } {
+pub fn linked(events: [Event], first: u64, seen: Map<gaiap.Sym, u64>, names: gaiap.Names) fails { gaiap.Refused } {
     let revised: Set<gaiap.Sym> = Set.new()
-    for event in events {
+    for event in events[..first] { if event.head.corrects is .Some(corrects) { let _ = revised.insert(corrects) } }
+    for event in events[first..] {
         follows(events, seen, event, mut revised) catch { gaiap.Refused { why } => fail gaiap.refuse("${names.text(event.head.id)}: $why") }
     }
 }
