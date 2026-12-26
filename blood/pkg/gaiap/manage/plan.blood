@@ -77,7 +77,12 @@ pub struct Wait { pub worth: i64, pub says: str }
 
 pub struct Unknown { pub what: str, pub waits: Vec<Wait> = [] }
 
-pub struct Levers { pub rows: Vec<Lever>, pub plan: Vec<Taken>, pub waits: Map<gaiap.Spot, Unknown>, pub routes: Vec<gaiap.value.Capacity>, room: Map<Key, i64> }
+@derive(Copy, Eq)
+pub enum DeliveryPurpose { Craft, Sell }
+
+pub struct Delivery { pub route: gaiap.value.Capacity, pub purpose: DeliveryPurpose }
+
+pub struct Levers { pub rows: Vec<Lever>, pub plan: Vec<Taken>, pub waits: Map<gaiap.Spot, Unknown>, pub routes: Vec<Delivery>, room: Map<Key, i64> }
 
 @derive(Copy)
 struct Load { key: u64, count: i64 }
@@ -86,7 +91,7 @@ struct Choice { units: i64, adds: i64, buys: bool, loads: Vec<Load>, after: Vec<
 
 struct Want { sum: i64 = 0, users: Vec<u64> = [] }
 
-pub fn Levers.new(move rows: Vec<Lever>, move waits: Map<gaiap.Spot, Unknown>, move routes: Vec<gaiap.value.Capacity>, move room: Map<Key, i64>, least: i64) -> Levers fails { gaiap.Refused } {
+pub fn Levers.new(move rows: Vec<Lever>, move waits: Map<gaiap.Spot, Unknown>, move routes: Vec<Delivery>, move room: Map<Key, i64>, least: i64) -> Levers fails { gaiap.Refused } {
     rows.sort_by({ a, b => b.adds().cmp(a.adds()).then(a.name.cmp(b.name)) })
     for row in mut rows { row.uses = gathered(row.uses) }
     share_out(mut rows, room)

@@ -7,7 +7,7 @@ pub struct Fleet { pub kind: Option<gaiap.Sym>, pub names: Vec<Option<gaiap.Sym>
 
 pub struct Good { pub spot: gaiap.Spot, pub units: i64, pub cost: i64, pub brings: i64, pub sales: Vec<gaiap.value.Sale>, pub chain: Vec<gaiap.value.Use> }
 
-pub struct Idle { pub ships: Vec<Fleet>, pub goods: Vec<Good>, pub orders: Vec<Open>, pub claims: Vec<Open>, pub unfinished: Vec<Open>, pub unresolved: Vec<Open> }
+pub struct Idle { pub ships: Vec<Fleet>, pub goods: Vec<Good>, pub unsold: Vec<gaiap.Spot>, pub orders: Vec<Open>, pub claims: Vec<Open>, pub unfinished: Vec<Open>, pub unresolved: Vec<Open> }
 
 struct Resting { names: Vec<Option<gaiap.Sym>> = [], ms: i64 = 0, fit: i64 = 0 }
 
@@ -89,7 +89,8 @@ pub fn idle_read(f: Facts, prices: gaiap.value.Prices, jobs: Jobs) -> Idle fails
     let to = f.p().period.to.to_i64()
     let fresh = f.p().limits.fresh.to_i64()
     let rested = f.p().limits.idle.to_i64()
-    let out = Idle { ships: resting(f, jobs), goods: goods(f, prices)?, orders: [], claims: f.claims.clone(), unfinished: [], unresolved: [] }
+    let out = Idle { ships: resting(f, jobs), goods: [], unsold: [], orders: [], claims: f.claims.clone(), unfinished: [], unresolved: [] }
+    out.stock(f, prices)?
     for open in f.open {
         match open.kind {
             .Bid => if open.amount > 0 && to - open.last.to_i64() > fresh { out.orders.push(open) },
@@ -194,20 +195,21 @@ priv fn supplies(f: Facts, spot: gaiap.Spot) -> bool {
     f.p().uses.any({ own => own.item == item && own.designation == .Supply && (own.place ?? place.clone()) == place })
 }
 
-priv fn goods(f: Facts, prices: gaiap.value.Prices) -> Vec<Good> fails { gaiap.Refused } {
-    let out: Vec<Good> = []
+priv fn Idle.stock(mut own: Idle, f: Facts, prices: gaiap.value.Prices) fails { gaiap.Refused } {
     for (spot, shelf) in f.shelves.entries() {
         if !shelf.still || supplies(f, spot) { continue }
         let units = f.spare(spot)
+        if units == 0 { continue }
         let best = prices.best(f.text(spot.item), f.text(spot.place), units)?
+        let brings = best.net_sales()
+        if brings <= 0 {
+            own.unsold.push(spot)
+            continue
+        }
         best.sales.retain({ sale => sale.source != .Gets })
-        let brings: i64 = 0
-        for sale in best.sales { brings += sale.amount }
-        for step in best.chain { brings -= step.amount }
-        if brings > 0 { out.push(Good { spot, units, cost: part(shelf.cost, shelf.units, units)?, brings, sales: best.sales, chain: best.chain }) }
+        own.goods.push(Good { spot, units, cost: part(shelf.cost, shelf.units, units)?, brings, sales: best.sales, chain: best.chain })
     }
-    out.sort_by({ a, b => b.brings.cmp(a.brings).then(a.spot.cmp(b.spot)) })
-    out
+    own.goods.sort_by({ a, b => b.brings.cmp(a.brings).then(a.spot.cmp(b.spot)) })
 }
 
 priv fn waiting(f: Facts, rows: [Open], most: u64) -> gaiap.wire.Table<Waiting, gaiap.wire.Amount> {

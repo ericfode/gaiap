@@ -294,6 +294,53 @@ class Charges(unittest.TestCase):
         self.assertEqual((result["expenses"], result["netIncome"]), (str(fees + taxes), str(revenue - fees - taxes)))
 
 
+class IdleStock(unittest.TestCase):
+    def setUp(self):
+        self.goods = [good("ore", 1, 100, place="foundry")]
+        self.events = [event("open", 0, "open", {"balances": [cash(10000)], "goods": self.goods})]
+        self.bid = quote("ore", "bid", "aurora", 12, 1)
+        self.rules = pilot.policy(materiality="0", quotes=[self.bid], ways=[], limits={"idleMs": "1"})
+
+    def test_an_unpriced_delivery_is_a_question_until_its_cost_is_known(self):
+        for fee, ask, sell in [(None, True, False), (1, False, True), (13, False, False)]:
+            with self.subTest(fee=fee):
+                ways = [] if fee is None else [way("carry", ("ore", "aurora", 1), ("ore", "foundry", 1), fees=fee)]
+                books = booked("idle", self.events, {**self.rules, "ways": ways})
+                report = page(books)
+                rows = [row for row in report["ask"]["rows"] if row["says"].startswith("Check delivery")]
+                self.assertEqual([row["place"] for row in rows], ["aurora"] if ask else [])
+                self.assertEqual([row["adds"] for row in report["levers"]["rows"] if row["kind"] == "sell"], ["1100"] if sell else [])
+                self.assertEqual((report["result"]["revenue"], report["result"]["stock"]["cost"]), ("0", "100"))
+                if ask:
+                    self.assertIsNone(rows[0]["worth"])
+                    self.assertEqual(rows[0]["names"], ["ore", "foundry"])
+                    text = " ".join(brief(books).split())
+                    self.assertIn("Check delivery of ore from Foundry to Aurora before deciding whether to sell your unused stock.", text)
+                    self.assertNotIn("Find a new buyer", text)
+
+    def test_delivery_needs_spare_stock_and_a_reachable_buyer_with_open_demand(self):
+        for change in [
+                {"keep": [pilot.spot("ore", "foundry", 1)]},
+                {"uses": [{"item": "ore", "place": "foundry", "designation": "supply"}]},
+                {"unreachable": [{"item": "ore", "from": "foundry", "to": "aurora"}]},
+                {"materiality": "1200"},
+                {"quotes": [{**self.bid, "atMs": self.rules["period"]["fromMs"]}]},
+                {"quotes": [{**self.bid, "depth": "0"}]}]:
+            with self.subTest(change=change):
+                books = booked("idle", self.events, {**self.rules, **change})
+                self.assertNotIn("Check delivery", brief(books))
+        self.goods.append(good("ore", 1, 100, place="aurora"))
+        self.assertNotIn("Check delivery", brief(booked("idle", self.events, self.rules)))
+
+    def test_the_replacement_cost_of_unsold_ore_is_not_income_from_the_rest(self):
+        self.goods[0] = good("ore", 2, 200, place="foundry")
+        self.rules["quotes"].append(quote("ore", "ask", "foundry", 11, 1))
+        for limit, ask in [(1199, True), (1200, False)]:
+            with self.subTest(limit=limit):
+                books = booked("cost", self.events, {**self.rules, "materiality": str(limit)})
+                self.assertEqual("Check delivery" in brief(books), ask)
+
+
 class Routes(unittest.TestCase):
     blocked = {"item": "plate", "from": "foundry", "to": "aurora"}
 
@@ -317,6 +364,22 @@ class Routes(unittest.TestCase):
                     quote("plate", "bid", "borealis", 4, units), quote("plate", "bid", "aurora", 12, units)],
             ways=[way("make", ("plate", "foundry", 1), ("ore", "foundry", 2), fees=1),
                   {**way("haul", ("plate", "borealis", 1), ("plate", "foundry", 1), most=units), "fees": "50"}])
+
+    def test_delivery_questions_for_stock_and_production_keep_their_own_reasons(self):
+        self.events[0]["data"]["goods"].append(good("lamp", 1, 200, place="foundry"))
+        self.events[-1]["data"]["goods"].append(good("lamp", 1, place="foundry"))
+        self.rules["quotes"].append(quote("lamp", "bid", "aurora", 4, 1))
+        for blocked in (False, True):
+            with self.subTest(blocked=blocked):
+                books = booked("both", self.events, {**self.rules, "unreachable": [self.blocked] if blocked else []})
+                questions = [row["says"] for row in page(books)["ask"]["rows"] if row["says"].startswith("Check delivery")]
+                expected = ["Check delivery of lamps from Foundry to Aurora before deciding whether to sell your unused stock."]
+                if not blocked:
+                    expected.append("Check delivery of plates from Foundry to Aurora before deciding whether to keep making them.")
+                self.assertCountEqual(questions, expected)
+                text = " ".join(brief(books).split())
+                self.assertEqual("Delivery costs could change the answer." in text, not blocked)
+                self.assertEqual("stop making plates" in text, blocked)
 
     def test_delivery_is_priced_for_the_quantity_the_buyer_can_take(self):
         self.forge(2)
@@ -827,7 +890,7 @@ class Pages(unittest.TestCase):
 
 class Factions(unittest.TestCase):
     def test_jobs_hands_usual_and_levers_are_the_same_twice(self):
-        noticed = dict.fromkeys(("cost", "books", "lost", "craft", "delivery", "once", "held", "inside"), 0)
+        noticed = dict.fromkeys(("cost", "books", "lost", "craft", "delivery", "stock", "once", "held", "inside"), 0)
         for seed in (*range(120), 514, 2263, 2865, 6412, 25786, 31156):
             with self.subTest(seed=seed):
                 world = World(seed)

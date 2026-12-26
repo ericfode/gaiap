@@ -391,7 +391,7 @@ priv fn Page.crafts(mut own: Page, it: Told) {
         }
         if row.adds.is_none() { unknown += 1 }
     }
-    let answer = if !it.levers.routes.is_empty() { "Delivery costs could change the answer." } else if here { "Yes." } else if losing > 0 { "Only if you sell where you make." } else if unknown == crafts.len() { "Nobody can say." } else if unknown > 0 { "Not where we know the prices." } else { "No." }
+    let answer = if it.levers.routes.any({ row => row.purpose == .Craft }) { "Delivery costs could change the answer." } else if here { "Yes." } else if losing > 0 { "Only if you sell where you make." } else if unknown == crafts.len() { "Nobody can say." } else if unknown > 0 { "Not where we know the prices." } else { "No." }
     let shown = std.num.min(own.first(), crafts.len())
     let names: Vec<gaiap.value.Origin> = []
     for at in 0..shown {

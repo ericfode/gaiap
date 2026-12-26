@@ -17,8 +17,10 @@ struct Doubt { cost: i64 = 0, what: str = "", rest: str = "" }
 
 pub fn ask_read(f: Facts, jobs: Jobs, idle: Idle, levers: Levers, brings: Map<gaiap.Spot, Brings>, wheel: gaiap.wheel.Wheel) -> Vec<Ask> {
     let out: Vec<Ask> = [asked(f, row) for row in f.books.table.questions if row.kind != .Unfinished]
-    for route in levers.routes {
-        let says = "Check delivery of ${many(route.item, 2)} from ${proper(route.from)} to ${proper(route.to)} before deciding whether to keep making them."
+    for check in levers.routes {
+        let route = check.route
+        let why = if check.purpose == .Craft { "keep making them" } else { "sell your unused stock" }
+        let says = "Check delivery of ${many(route.item, 2)} from ${proper(route.from)} to ${proper(route.to)} before deciding whether to $why."
         if route.priced > 0 { says.push(" Delivery is priced for only ${units(route.priced)} of ${units(route.wanted)}.") }
         out.push(Ask { kind: .NoPrice, says, worth: .None, place: f.find(route.to), names: [f.find(route.item), f.find(route.from)] })
     }
