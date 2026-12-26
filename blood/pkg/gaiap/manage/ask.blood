@@ -17,6 +17,10 @@ struct Doubt { cost: i64 = 0, what: str = "", rest: str = "" }
 
 pub fn ask_read(f: Facts, jobs: Jobs, idle: Idle, levers: Levers, brings: Map<gaiap.Spot, Brings>, wheel: gaiap.wheel.Wheel) -> Vec<Ask> {
     let out: Vec<Ask> = [asked(f, row) for row in f.books.table.questions if row.kind != .Unfinished]
+    for route in levers.routes {
+        let says = "Check delivery of ${many(route.item, 2)} from ${proper(route.from)} to ${proper(route.to)} before deciding whether to keep making them."
+        out.push(Ask { kind: .NoPrice, says, worth: .None, place: f.find(route.to), names: [f.find(route.item), f.find(route.from)] })
+    }
     for open in idle.unfinished {
         let worth: Option<i64> = if open.amount != 0 { .Some(open.amount) } else { .None }
         let whom: Vec<gaiap.Sym> = if open.pilot is .Some(pilot) { [pilot] } else { [] }

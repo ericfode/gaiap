@@ -101,6 +101,9 @@ pub struct Quote {
 @gaiap.wire.Write(natural: true)
 pub struct Goods { pub item: str, pub place: str, pub units: i64 }
 
+@derive(Eq, Ord, gaiap.wire.Read, gaiap.wire.Write)
+pub struct Route { pub item: str, pub from: str, pub to: str }
+
 @derive(gaiap.wire.Read, gaiap.wire.Write)
 @gaiap.wire.Write(checked: true, natural: true)
 pub struct Way {
@@ -135,6 +138,7 @@ pub struct Policy {
     @gaiap.wire.Write(omit: true) pub uses: Vec<Use>,
     @gaiap.wire.Write(omit: true) pub quotes: Vec<Quote>,
     @gaiap.wire.Write(omit: true) pub ways: Vec<Way>,
+    @gaiap.wire.Write(omit: true) pub unreachable: Vec<Route> = [],
     @gaiap.wire.Write(omit: true) pub keep: Vec<Goods>,
     @gaiap.wire.Write(omit: true) pub reserve: i64 = 0,
     @gaiap.wire.Write(key: "turnMs", omit: true) pub turn: Option<i64>,
@@ -242,6 +246,7 @@ impl gaiap.wire.Sound for Policy {
         gaiap.require(own.turn != .Some(0), "turnMs: a turn takes time")?
         gaiap.require(own.haircut <= WHOLE, "haircut: it takes at most the whole price, 10000")?
         own.placed()?
+        own.check_routes()?
         own.once()?
         own.acyclic()?
     }
@@ -275,6 +280,30 @@ pub fn Policy.in_force(own: Policy, id: str, at: u64, known: u64) -> Option<view
 
 pub fn Relation.is_inside(own: Relation) -> bool { own == .Own || own == .Member }
 
+priv fn Policy.destinations(own: Policy, item: str, from: str) -> Set<str> {
+    let reached: Set<str> = Set.new()
+    let _ = reached.insert(from.clone())
+    loop {
+        let count = reached.len()
+        for way in own.ways {
+            if way.gives.item != item || reached.contains(way.gives.place) { continue }
+            if way.needs.any({ need => need.item == item && reached.contains(need.place) }) {
+                let _ = reached.insert(way.gives.place.clone())
+            }
+        }
+        if count == reached.len() { return reached }
+    }
+}
+
+pub fn Policy.check_routes(own: Policy) fails { gaiap.Refused } {
+    let told: Map<str, str> = Map.new()
+    for route in own.unreachable {
+        let name = "${route.item} from ${route.from} to ${route.to}"
+        tell(mut told, name, "unreachable")?
+        gaiap.require(!own.destinations(route.item, route.from).contains(route.to), "$name is both reachable and unreachable")?
+    }
+}
+
 priv fn Policy.placed(own: Policy) fails { gaiap.Refused } {
     for quote in own.quotes { own.knows("quotes", quote.item, quote.place)? }
     for way in own.ways {
@@ -282,6 +311,10 @@ priv fn Policy.placed(own: Policy) fails { gaiap.Refused } {
         for need in way.needs { own.knows("ways", way.id, need.place)? }
     }
     for kept in own.keep { own.knows("keep", kept.item, kept.place)? }
+    for route in own.unreachable {
+        own.knows("unreachable", route.item, route.from)?
+        own.knows("unreachable", route.item, route.to)?
+    }
     for one in own.uses {
         if one.place is .Some(place) { own.knows("uses", one.item, place)? }
     }

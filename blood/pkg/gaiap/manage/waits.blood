@@ -15,12 +15,17 @@ priv fn held(wheel: gaiap.wheel.Wheel) -> Option<Held> {
     .Some(Held { side: hold.side?, spot: gaiap.Spot { item: hold.item, place: hold.place } })
 }
 
-priv fn Ground.blinds(own: Ground, p: gaiap.policy.Policy, hold: Option<Held>, dear: Option<gaiap.Spot>) -> Map<gaiap.Spot, str> fails { gaiap.Refused } {
+priv fn Ground.blinds(own: Ground, p: gaiap.policy.Policy, hold: Option<Held>, dear: Option<gaiap.Spot>, routes: [gaiap.policy.Route]) -> Map<gaiap.Spot, str> fails { gaiap.Refused } {
     let out: Map<gaiap.Spot, str> = Map.new()
     if dear is .Some(spot) { out.insert(spot, "way to get ${many(own.f.text(spot.item), 2)}") }
     let rows: Vec<(gaiap.Spot, str)> = []
     for way in p.ways { for need in way.needs { rows.push((own.f.spot(need.item, need.place), "price for ${one(need.item)}")) } }
     for bid in gaiap.value.offers(p, .Bid) {
+        if routes.any({ route => route.item == bid.item && route.to == bid.place }) { continue }
+        let blocked = own.f.p().unreachable
+        if !blocked.is_empty() && own.crafts.any({ row => row.item == bid.item }) && !own.crafts.any({ row =>
+            row.item == bid.item && !blocked.any({ route => route.item == bid.item && route.from == row.place && route.to == bid.place })
+        }) { continue }
         let spot = own.f.spot(bid.item, bid.place)
         let ours = gives(p, bid.item) || own.crafts.any({ row => row.item == bid.item }) || own.f.sold.contains(spot) || hold == .Some(Held { side: .Bid, spot })
         if ours { rows.push((spot, "way to get ${many(bid.item, 2)}")) }
@@ -33,8 +38,7 @@ priv fn Ground.blinds(own: Ground, p: gaiap.policy.Policy, hold: Option<Held>, d
     out
 }
 
-fn waits(g: Ground, wheel: gaiap.wheel.Wheel) -> Map<gaiap.Spot, Unknown> fails { gaiap.Refused } {
-    let p = unserved(g)
+fn waits(g: Ground, wheel: gaiap.wheel.Wheel, move p: gaiap.policy.Policy, routes: [gaiap.policy.Route]) -> Map<gaiap.Spot, Unknown> fails { gaiap.Refused } {
     let hold = held(wheel)
     let dear: Option<gaiap.Spot> = .None
     for (spot, _) in g.f.bought.entries() {
@@ -42,7 +46,7 @@ fn waits(g: Ground, wheel: gaiap.wheel.Wheel) -> Map<gaiap.Spot, Unknown> fails 
         let place = g.f.text(spot.place)
         if dear.is_none() && hold == .Some(Held { side: .Ask, spot }) && !gives_at(p, item, place) { dear = .Some(spot) }
     }
-    let blind = g.blinds(p, hold, dear)?
+    let blind = g.blinds(p, hold, dear, routes)?
     let out: Map<gaiap.Spot, Unknown> = Map.new()
     if blind.is_empty() { return out }
     for (spot, _) in blind.entries() { p.quotes.push(gaiap.policy.Quote { item: g.f.text(spot.item), place: g.f.text(spot.place), side: .Ask, price: 1, depth: .Some(PLENTY), at: g.f.p().period.to }) }

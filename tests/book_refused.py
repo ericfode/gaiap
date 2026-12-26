@@ -314,6 +314,7 @@ POLICIES = [
     ("ways 1 smelt: needs 2 fuel: Missing field units", way(needs=[spot(), {"item": "fuel", "place": "foundry"}])),
     ("ways smelt: Place moon is not in the policy", way(needs=[spot(place="moon")])),
     ("The policy lists the way smelt twice, as plate and as lamp", lambda policy: (way()(policy), way(gives=spot("lamp"))(policy))),
+    ("plate from foundry to foundry is both reachable and unreachable", change("unreachable", value=[{"item": "plate", "from": "foundry", "to": "foundry"}])),
     ("keep ore: Place moon is not in the policy", change("keep", more=[spot(place="moon")])),
     ("The policy lists the stock to keep of ore at foundry twice, as 1 and as 2", change("keep", more=[spot(), spot(units="2")])),
     ("uses 1 ore: designation: both is not one of supply, sale", change("uses", more=[{"item": "ore", "place": None, "designation": "both"}])),

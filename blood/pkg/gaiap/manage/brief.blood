@@ -384,7 +384,7 @@ priv fn Page.crafts(mut own: Page, it: Told) {
         }
         if row.adds.is_none() { unknown += 1 }
     }
-    let answer = if here { "Yes." } else if losing > 0 { "Only if you sell where you make." } else if unknown == crafts.len() { "Nobody can say." } else if unknown > 0 { "Not where we know the prices." } else { "No." }
+    let answer = if !it.levers.routes.is_empty() { "Delivery costs could change the answer." } else if here { "Yes." } else if losing > 0 { "Only if you sell where you make." } else if unknown == crafts.len() { "Nobody can say." } else if unknown > 0 { "Not where we know the prices." } else { "No." }
     let shown = std.num.min(own.first(), crafts.len())
     let names: Vec<gaiap.value.Origin> = []
     for at in 0..shown {
@@ -440,7 +440,7 @@ priv fn Page.nothing(mut own: Page, f: Facts, levers: Levers, wheel: gaiap.wheel
     lacks.sort_by({ a, b => b.worth.cmp(a.worth).then(b.says.cmp(a.says)) })
     let buyers = if wheel.now().holds_back is .Some(hold) { hold.by == .Buyers } else { false }
     let says = [lacks[at].says.clone() for at in 0..std.num.min(3, lacks.len())]
-    let why = if !lacks.is_empty() { " It knows ${listed(says)}. Write that down, and it can say more." } else if buyers { " Every open bid for your goods is filled or pays too little. Find a new buyer." } else { "" }
+    let why = if !levers.routes.is_empty() { " Check the missing delivery costs first." } else if !lacks.is_empty() { " It knows ${listed(says)}. Write that down, and it can say more." } else if buyers { " Every open bid for your goods is filled or pays too little. Find a new buyer." } else { "" }
     own.say("This page finds nothing that adds credits.$why")
 }
 
