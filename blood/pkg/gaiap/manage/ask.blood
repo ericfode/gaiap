@@ -19,6 +19,7 @@ pub fn ask_read(f: Facts, jobs: Jobs, idle: Idle, levers: Levers, brings: Map<ga
     let out: Vec<Ask> = [asked(f, row) for row in f.books.table.questions if row.kind != .Unfinished]
     for route in levers.routes {
         let says = "Check delivery of ${many(route.item, 2)} from ${proper(route.from)} to ${proper(route.to)} before deciding whether to keep making them."
+        if route.priced > 0 { says.push(" Delivery is priced for only ${units(route.priced)} of ${units(route.wanted)}.") }
         out.push(Ask { kind: .NoPrice, says, worth: .None, place: f.find(route.to), names: [f.find(route.item), f.find(route.from)] })
     }
     for open in idle.unfinished {
