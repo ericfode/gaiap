@@ -4,6 +4,7 @@ from fractions import Fraction
 import itertools
 import json
 from pathlib import Path
+import random
 import re
 import subprocess
 import sys
@@ -224,6 +225,73 @@ class Large(unittest.TestCase):
         self.assertEqual([lever["lever"] for lever in own["levers"]["plan"]["rows"]], ["stop outer", "open plate aurora at 9.10", "open fare borealis at 9.25", "stop vega"])
         self.assertEqual(own["levers"]["plan"]["netIncome"], str(3_572_885 + 7_514_225 + 7_200 * 910 - 14_400 * 200 - 120 * 13_000 + 300_000))
         self.assertEqual([(lever["name"], lever["per"], lever["adds"]) for lever in own["levers"]["rows"] if lever["name"].startswith("open fare")], [("open fare borealis at 9.25", "once", str(4_800 * 925 - 160 * 18_000))])
+
+
+class Charges(unittest.TestCase):
+    at = {"purpose": "mine", "place": "foundry", "party": "yard"}
+
+    def setUp(self):
+        self.rules = pilot.policy(quotes=[], ways=[])
+        self.start = event("start", 0, "open", {"balances": [cash(10000)]})
+
+    def test_fees_and_tax_are_in_expenses_even_when_the_buyer_still_owes_us(self):
+        self.start["data"]["goods"] = [good("ore", 1, 100, place="foundry")]
+        charges = [line("tax", 230), line("fee:market", 120), line("fee:listing", 30)]
+        for by, received, paid in [(cash(), "2000", "380"), (line("receivable", 2000, lot="sale"), "0", "0")]:
+            with self.subTest(by=by):
+                sale = event("sale", 5, "sell", {"goods": [good("ore", 1, 2000)], "by": [by], "charges": charges}, **self.at)
+                books = booked("sale", [self.start, sale], self.rules)
+                result = page(books, "--rows", "1")["result"]
+                self.assertEqual((result["revenue"], result["expenses"], result["netIncome"]), ("2000", "480", "1520"))
+                self.assertEqual((result["cash"]["received"], result["cash"]["paid"]), (received, paid))
+                self.assertEqual(result.get("costs"), [{"what": "fees", "amount": "150"}, {"what": "tax", "amount": "230"}])
+                self.assertIn("Expenses include 1.50 in fees and 2.30 in tax.", brief(books))
+
+    def test_tax_belongs_to_the_week_it_is_charged(self):
+        bill = event("bill", 3, "spend", {"by": [line("tax", 230, lot="duty")], "into": [line("tax", 230)]}, **self.at)
+        paid = event("settle", 170, "pay", {"from": [cash(230)], "to": [line("tax", lot="duty")]}, **self.at)
+        events = [self.start, bill, paid]
+        end = str(pilot.START + 2 * pilot.WEEK)
+        later = {**self.rules, "prior": self.rules["period"], "period": {"fromMs": self.rules["period"]["toMs"], "toMs": end, "knownByMs": end}}
+        first = page(booked("due", events, self.rules))["result"]
+        second = page(booked("paid", events, later))["result"]
+        self.assertEqual((first["cash"]["paid"], first.get("costs")), ("0", [{"what": "tax", "amount": "230"}]))
+        self.assertEqual((second["cash"]["paid"], second["expenses"]), ("230", "0"))
+        self.assertNotIn("costs", second)
+
+    def test_a_purchase_total_is_no_evidence_of_its_parts(self):
+        journals = []
+        for extra in ({}, {"charges": [line("fee", 120), line("tax", 230)]}):
+            buy = event("buy", 5, "buy", {"goods": [good("ore", 1)], "by": [cash(2000)], **extra}, **self.at)
+            books = booked("buy", [self.start, buy], self.rules)
+            journals.append(books[0].read_bytes())
+            result = page(books)["result"]
+            self.assertEqual((result["expenses"], result["stock"]["cost"]), ("0", "2000"))
+            self.assertNotIn("costs", result)
+            self.assertNotIn("Expenses include", brief(books))
+        self.assertEqual(*journals)
+
+    def test_charges_in_stock_cost_are_not_counted_again_when_sold(self):
+        buy = event("buy", 3, "buy", {"goods": [good("ore", 2)], "by": [cash(2000)],
+            "charges": [line("fee", 120), line("tax", 230)]}, **self.at)
+        sale = event("sale", 5, "sell", {"goods": [good("ore", 1, 2000)], "by": [cash()],
+            "charges": [line("fee", 80), line("tax", 130)]}, **self.at)
+        books = booked("mixed", [self.start, buy, sale], self.rules)
+        result = page(books)["result"]
+        self.assertEqual((result["stock"]["cost"], result["expenses"], result["netIncome"]), ("1000", "1210", "790"))
+        self.assertEqual(result.get("costs"), [{"what": "fees", "amount": "80"}, {"what": "tax", "amount": "130"}])
+        self.assertIn("Expenses include 0.80 in fees and 1.30 in tax.", brief(books))
+
+    def test_service_charges_add_up_to_the_receipts(self):
+        roll = random.Random(311)
+        receipts = [(roll.randint(500, 5000), roll.randint(1, 100), roll.randint(1, 250)) for _ in range(24)]
+        earned = [event(f"fare-{hour}", hour, "earn", {"services": [line("fare", gross)], "by": [cash()],
+            "charges": [line("tax", tax), line("fee:market", fee)]}, **self.at)
+            for hour, (gross, fee, tax) in enumerate(receipts, 1)]
+        revenue, fees, taxes = map(sum, zip(*receipts))
+        result = page(booked("fares", [self.start, *earned], self.rules), "--rows", "1")["result"]
+        self.assertEqual(result.get("costs"), [{"what": "fees", "amount": str(fees)}, {"what": "tax", "amount": str(taxes)}])
+        self.assertEqual((result["expenses"], result["netIncome"]), (str(fees + taxes), str(revenue - fees - taxes)))
 
 
 class Routes(unittest.TestCase):
@@ -709,6 +777,8 @@ class Pages(unittest.TestCase):
                 self.assertIn(f"DOES IT GROW BY ITSELF? {GROWS[name]}." if name in GROWS else "", " ".join(text.split()))
                 close, flows, value, wheel = (json.loads(told(word, *books)) for word in ("close", "flows", "value", "wheel"))
                 self.assertEqual((own["result"]["netIncome"], own["trust"]["share"], own["result"]["equity"]["end"]), (close["result"]["net"], close["trust"]["share"], close["equity"][-1]["amount"]))
+                costs = [{"what": row["line"], "amount": row["amount"]} for row in close["performance"] if row["line"] in ("fees", "tax") and int(row["count"])]
+                self.assertEqual(own["result"].get("costs", []), costs)
                 self.assertEqual({found["id"]: found["books"] for found in own["jobs"]["rows"] if found["books"] != "0"}, {found["id"] or "shared": found["result"] for found in flows["jobs"] if found["result"] != "0"})
                 self.assertEqual((own["wheel"]["turns"], len(own["crafts"]["rows"]) + int((own["crafts"]["rest"] or {"count": 0})["count"])), (turns.setdefault(name.removesuffix("-aboard"), wheel["turns"][-8:]), len([craft for craft in value["crafts"] if not craft["item"].startswith("unpriced:")])))
 

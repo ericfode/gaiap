@@ -21,6 +21,7 @@
   "status":"sound",
   "revenue":"49354585",
   "expenses":"45781700",
+  "costs":[{"what":"fees","amount":"3435575"}],
   "netIncome":"3572885",
   "repeats":"12287885",
   "once":"-8715000",

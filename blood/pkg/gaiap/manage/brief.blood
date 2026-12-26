@@ -112,6 +112,7 @@ priv fn Page.opening(mut own: Page, f: Facts, shelves: Shelves) {
         text.push(" The $earlier before ${if one { "is" } else { "are" }} not in the books.")
     }
     own.put(text, 0)
+    own.expenses(charges(f.books.page.performance))
     let free = f.free()
     let reserve = credits(f.p().reserve)
     let purse = "Cash is ${credits(f.credits.end)}, ${beside(f.credits.end - f.credits.start)}."
@@ -123,6 +124,12 @@ priv fn Page.opening(mut own: Page, f: Facts, shelves: Shelves) {
         standing.push(" Your stock cost ${credits(shelves.cost)}.${stock_said(shelves, f.p().haircut)}")
     }
     own.put(standing, 0)
+}
+
+priv fn Page.expenses(mut own: Page, costs: [Charge]) {
+    if costs.is_empty() { return }
+    let parts = ["${credits(row.amount)} in ${row.what.name()}" for row in costs]
+    own.put("Expenses include ${listed(parts)}.", 0)
 }
 
 priv fn stock_said(shelves: Shelves, haircut: i64) -> str {
