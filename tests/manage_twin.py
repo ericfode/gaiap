@@ -368,6 +368,11 @@ class Twin:
                 sales = [row for row in sales if row[0] != "gets"]
                 if sales:
                     self.send("sell", f"{item} {place}", sum(row[3] for row in sales), sum(row[2] * row[3] for row in sales), uses, [(("bid", item, there, each), count) for source, there, each, count in sales if source == "bid"], False)
+                elif "stock" not in self.wrong:
+                    offered, travel, _ = self.free.best(item, place, units, self.bids)
+                    ceiling = sum(each * count for source, _, each, count in offered if source != "gets") - sum(cost[1] for cost in travel.values())
+                    if ceiling > self.world.materiality:
+                        self.routes.update((item, place, there) for source, there, _, count in offered if count and source == "pickup")
         for name, amount in [("collect claim-1 from insurer", amount) for amount in self.world.claims] + [("free bid-1", amount) for amount in self.world.bids]:
             self.push(name, amount, again=False)
 

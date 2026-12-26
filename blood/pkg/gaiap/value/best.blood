@@ -15,7 +15,14 @@ struct Fair { market: Market, end: u64, top: u64, piles: Map<str, u64>, wanted: 
 @derive(Eq, Ord)
 pub struct Capacity { pub item: str, pub from: str, pub to: str, pub priced: i64, pub wanted: i64 }
 
-pub struct Delivery { pub amount: i64, pub routes: Vec<Capacity> }
+pub struct Delivery { pub amount: i64, pub net_sales: i64, pub routes: Vec<Capacity> }
+
+pub fn Best.net_sales(own: Best) -> i64 {
+    let brings: i64 = 0
+    for sale in own.sales { if sale.source != .Gets { brings += sale.amount } }
+    for step in own.chain { brings -= step.amount }
+    brings
+}
 
 pub fn Prices.best(own: Prices, item: str, place: str, units: i64) -> Best fails { gaiap.Refused } {
     own.sell(item, place, units, Map.new())?
@@ -52,7 +59,7 @@ pub fn Prices.before_delivery(own: Prices, item: str, place: str, units: i64, bi
     if trial.is_empty() { return .None }
     let best = own.sell(item, place, units, trial)?
     routes.retain({ route => best.pickups.contains(route.to) })
-    if routes.is_empty() { .None } else { .Some(Delivery { amount: best.amount, routes }) }
+    if routes.is_empty() { .None } else { .Some(Delivery { amount: best.amount, net_sales: best.net_sales(), routes }) }
 }
 
 priv fn Fair.capacity(own: Fair, to: str, wanted: i64) -> Option<i64> {

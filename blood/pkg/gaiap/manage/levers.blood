@@ -33,7 +33,10 @@ pub fn levers_read(f: Facts, seen: gaiap.ledger.Journal, prices: gaiap.value.Pri
     let g = Ground { f, seen, prices, jobs, idle, crafts, bids: gaiap.value.offers(f.p(), .Bid), asks: gaiap.value.offers(f.p(), .Ask), limited, cash: gaiap.value.cash(seen, f.p().period)? }
     let yard = Yard { whole: f.whole(), turn: f.p().turn ?? f.whole(), room: room(g) }
     let left = unserved(g)
-    let routes = yard.craft(g, gaiap.value.offers(left, .Bid))?
+    let bids = gaiap.value.offers(left, .Bid)
+    let routes: Vec<Delivery> = []
+    for route in move yard.craft(g, bids)? { routes.push(Delivery { route, purpose: .Craft }) }
+    g.unsold(bids, mut routes)?
     yard.stop(g)?
     yard.open(g, left)?
     yard.make(g)?
@@ -41,6 +44,19 @@ pub fn levers_read(f: Facts, seen: gaiap.ledger.Journal, prices: gaiap.value.Pri
     yard.settle(g)
     let questions = waits(g, wheel, left, routes)?
     Levers.new(yard.rows, questions, routes, yard.room, f.p().materiality)?
+}
+
+priv fn Ground.unsold(own: Ground, bids: [gaiap.policy.Quote], mut routes: Vec<Delivery>) fails { gaiap.Refused } {
+    for spot in own.idle.unsold {
+        let item = own.f.text(spot.item)
+        let place = own.f.text(spot.place)
+        let .Some(offer) = own.prices.before_delivery(item, place, own.f.spare(spot), bids, own.f.p().unreachable)? else { continue }
+        if offer.net_sales <= own.f.p().materiality { continue }
+        for route in move offer.routes {
+            if routes.any({ row => row.route.item == item && row.route.from == place && row.route.to == route.to }) { continue }
+            routes.push(Delivery { route, purpose: .Sell })
+        }
+    }
 }
 
 fn Ground.dear(own: Ground, kind: str) -> Option<i64> {
