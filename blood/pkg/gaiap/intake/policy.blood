@@ -33,6 +33,7 @@ pub struct Wishes {
     uses: Option<Vec<gaiap.policy.Use>>,
     quotes: Option<Vec<gaiap.policy.Quote>>,
     ways: Option<Vec<gaiap.policy.Way>>,
+    unreachable: Option<Vec<gaiap.policy.Route>>,
     keep: Option<Vec<gaiap.policy.Goods>>,
     reserve: Option<i64>,
     @gaiap.wire.Write(key: "turnMs") turn: Option<i64>,
@@ -53,6 +54,7 @@ pub fn Wishes.over(move own: Wishes, mut policy: gaiap.policy.Policy) {
     gaiap.wire.fill(mut policy.uses, own.uses)
     gaiap.wire.fill(mut policy.quotes, own.quotes)
     gaiap.wire.fill(mut policy.ways, own.ways)
+    gaiap.wire.fill(mut policy.unreachable, own.unreachable)
     gaiap.wire.fill(mut policy.keep, own.keep)
     gaiap.wire.fill(mut policy.reserve, own.reserve)
     policy.turn = own.turn

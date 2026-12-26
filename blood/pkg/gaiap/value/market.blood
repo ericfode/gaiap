@@ -3,7 +3,7 @@ namespace gaiap.value
 @derive(Eq, Ord)
 pub enum Origin { Ask, Bid, Gets, Pile, Sold, Way(str) }
 
-pub struct Maker { pub origin: Origin, pub fees: u64, pub ship: Option<str>, pub hours: u64 }
+pub struct Maker { pub origin: Origin, pub fees: u64, pub ship: Option<str>, pub hours: u64, pub buyer: Option<str> = .None }
 
 @derive(Eq, Ord, Hash)
 pub struct Good { pub item: str, pub place: str }

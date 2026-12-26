@@ -317,8 +317,10 @@ class Worlds(Case):
 
     def test_our_own_policy_replaces_what_ecdysis_says(self):
         own = self.home / "own.json"
-        own.write_text('{"turnMs":"600000","reserve":"100","uses":[]}')
+        blocked = [{"item": "plate", "from": "foundry", "to": "aurora"}]
+        own.write_text(json.dumps({"turnMs": "600000", "reserve": "100", "uses": [], "unreachable": blocked}))
         policy = self.books(World(ORE_RUN).rows(), own=own).policy
+        self.assertEqual(policy["unreachable"], blocked)
         self.assertEqual((policy["turnMs"], policy["reserve"], "uses" in policy, len(policy["ways"])), ("600000", "100", False, 2))
 
 

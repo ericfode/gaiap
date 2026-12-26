@@ -48,7 +48,7 @@ pub fn answer(move journal: str, policy: str, asks: Asks) -> Answer fails { gaia
 
 pub fn report(move journal: gaiap.ledger.Journal, move p: gaiap.policy.Policy, asks: Asks) -> Answer fails { gaiap.Refused } {
     let places = homes(p)
-    moor(mut p, places)
+    moor(mut p, places)?
     let names = words(journal, p)
     let j = journal.ordered(names)
     let berths = berths(j, places)

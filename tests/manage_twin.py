@@ -94,12 +94,17 @@ class Market:
         most = cost if least is None else min(cost, math.floor(least * (rest - short)))
         return sum(step[2] for step in steps) + most, short
 
-    def best(self, item, place, units):
-        (steps, rest, _), (whole, short), pile = self.paid(item, place, units), self.brings(item, place, units), copy.copy(self)
-        steps += [("gets", rest - short, whole - sum(step[2] for step in steps))] if rest > short else []
+    def pile(self, item, place, units):
+        pile = copy.copy(self)
         pile.asks = [(item, place, "ask", 0, units), *(row for row in self.asks if row[0] != item)]
         pile.ways = [way for way in self.ways if way["gives"][0] != item or item in (need[0] for need in way["needs"])]
+        return pile
+
+    def best(self, item, place, units, unknown=()):
+        (steps, rest, _), (whole, short), pile = self.paid(item, place, units), self.brings(item, place, units), self.pile(item, place, units)
+        steps += [("gets", rest - short, whole - sum(step[2] for step in steps))] if rest > short else []
         shops, sales, uses = [(Fraction(amount, count), 0, source, place, count, []) for source, count, amount in steps], [], defaultdict(lambda: [Fraction(0)] * 3)
+        shops += [(price, 0, source, there, depth, []) for there, price, source, depth in unknown]
         for there in sorted({way["gives"][1] for way in pile.ways if way["gives"][0] == item}):
             for cost, _, chain in pile.tiers(item, there)[:1]:
                 shops += [(each, cost, source, there, depth, [use for use in chain if use[:3] != ("ask", item, place)]) for each, source, depth in self.buyers(item, there)]
@@ -203,11 +208,13 @@ class Twin:
                 self.room["ships", ship["kind"], max(ship["hours"], key=ship["hours"].get) if ship["hours"] else ""] += 1
         self.purse = world.purse + world.cash + world.gap - world.aside
         self.room["credits"] = self.purse
-        for name in reversed(sorted(world.jobs, key=lambda name: (-self.result[name], name))):
-            self.stop(name)
-        self.craft()
         higher = lambda item, place, price: sum(row[4] for row in world.quotes if row[:3] == (item, place, "bid") and row[3] > price)
         self.bids = {key[1:]: depth - min(depth, max(0, sum(row[1] for row in world.shelf[key[1:3]]) - higher(*key[1:]))) for key, depth in list(self.room.items()) if key and key[0] == "bid"}
+        self.routes, self.pending = set(), set()
+        self.craft()
+        for name in reversed(sorted(world.jobs, key=lambda name: (-self.result[name], name))):
+            if name not in self.pending:
+                self.stop(name)
         for bid, depth in self.bids.items():
             self.open(*bid, depth)
         for (item, place), (units, amount) in world.bought.items():
@@ -244,6 +251,17 @@ class Twin:
             sells = sum(each * count for _, _, each, count in sales) - sum(cost[1] for cost in costs.values())
             if not nobody and not unsold:
                 took = max(row["cost"], 0 if lack else parts + row["fees"])
+                pile = self.free.pile(item, place, stays)
+                destinations = {there for what, there, *_ in (*self.bids, *self.free.sold) if what == item and there != place and pile.fill(item, there, 1)[1]}
+                unknown = [(there, Fraction(price), "bid", depth) for (what, there, price), depth in self.bids.items() if what == item and depth and there in destinations]
+                unknown += [(there, price, source, depth) for there in sorted(destinations) for price, source, depth in self.free.buyers(item, there) if source == "sold"]
+                if stays and unknown and "delivery" not in self.wrong and nearest((took - buys - sells) * self.scale) > self.world.materiality:
+                    offered, travel, _ = self.free.best(item, place, stays, unknown)
+                    ceiling = sum(each * count for _, _, each, count in offered) - sum(cost[1] for cost in travel.values())
+                    if nearest((took - buys - ceiling) * self.scale) <= self.world.materiality:
+                        self.routes.update((item, place, there) for _, there, _, count in offered if count and there in destinations)
+                        self.pending.add(name)
+                        continue
                 self.push(f"{'buy' if stays < row['units'] else 'stop making'} {item} {place} {name} plate-from-ore", nearest((took - buys - sells) * self.scale), uses=[(("craft", name), 1), *self.drained(uses)])
 
     drained = lambda self, uses: [(key, nearest(count * self.scale)) for (*use, _), (count, amount, _) in uses.items() if amount and (key := use_key(*use, self.world))]
@@ -265,7 +283,7 @@ class Twin:
         world, guess, gives = self.world, copy.copy(self.free), {way["gives"][:2] for way in self.world.ways}
         dear = {(hold["item"], hold["place"])} - gives if hold and hold["side"] == "ask" else set()
         wanted = {need[:2] for way in world.ways for need in way["needs"]} | {bid[:2] for bid in self.bids if bid[:2] in world.sold or bid[0] in {item for item, *_ in (*gives, *world.crafts)}}
-        lacks = wanted - gives - {row[:2] for row in world.quotes if row[2] == "ask"} | dear
+        lacks = wanted - gives - {row[:2] for row in world.quotes if row[2] == "ask"} - {(item, there) for item, _, there in self.routes} | dear
         guess.asks = guess.asks + [(*spot, "ask", 1, math.inf) for spot in lacks]
         rows = [(price * units, item, place, units) for (item, place, price), depth in self.bids.items() if all(row[0] >= price for row in self.free.tiers(item, place)[:1]) for units in [depth - guess.fill(item, place, depth, price)[1]]]
         rows += [(amount, item, place, units) for (item, place), (units, amount) in world.bought.items() if (guess.own(item, place, units) or (item, place) in dear) and not self.free.own(item, place, units)]
@@ -407,6 +425,7 @@ def differences(report, twin):
     same("what runs out", {spot: (left, start, ends, by) for spot, (left, start, ends, used, by) in low.items() if start > left and ends <= world.turn * HOUR and 10 * (start - left) >= used},
          {(row["item"], row["place"]): (int(row["units"]), int(row["start"]), int(row["emptyMs"]), row["usedBy"]) for row in report["stock"]["runsOut"]["rows"]})
     twin.waits(report["wheel"]["turns"][-1]["holdsBack"])
+    same("routes to check", sorted(twin.routes), sorted((*ask["names"], ask["place"]) for ask in report["ask"]["rows"] if ask["says"].startswith("Check delivery")))
     for spot, (units, cost) in shelves.items():
         twin.blind[spot] += cost if twin.free.brings(*spot, units)[1] == units else 0
     same("prices to ask for", {spot: cost for spot, cost in twin.blind.items() if cost > world.materiality}, {(ask["names"][0], ask["place"]): int(ask["worth"]) for ask in report["ask"]["rows"] if ask["says"].startswith("Nobody wrote down a ")})

@@ -10,16 +10,51 @@ pub struct Proceeds { pub amount: Option<i64>, pub short: i64, pub sales: Vec<Sa
 
 struct Taker { place: str, buyer: Buyer }
 
-struct Fair { market: Market, end: u64, top: u64, takers: Vec<Taker>, wanted: u64 }
+struct Fair { market: Market, end: u64, top: u64, piles: Map<str, u64>, wanted: u64 }
+
+pub struct Delivery { pub amount: i64, pub places: Vec<str> }
 
 pub fn Prices.best(own: Prices, item: str, place: str, units: i64) -> Best fails { gaiap.Refused } {
+    own.sell(item, place, units, Set.new(), [])?
+}
+
+pub fn Prices.before_delivery(own: Prices, item: str, place: str, units: i64, bids: [gaiap.policy.Quote], blocked: [gaiap.policy.Route]) -> Option<Delivery> fails { gaiap.Refused } {
+    let takers: Vec<Taker> = []
+    own.elsewhere(item, place, mut takers)
+    if takers.is_empty() { return .None }
+    let .Some(fair) = own.fair(item, place, units, [], Set.new())? else { fail unproven(item, place, units) }
+    let unknown: Set<str> = Set.new()
+    let seen: Set<str> = Set.new()
+    for taker in takers {
+        let to = taker.place
+        if !seen.insert(to.clone()) || blocked.any({ route => route.item == item && route.from == place && route.to == to }) { continue }
+        if fair.piles.lookup_str(to) is .Some(good) {
+            if !fair.market.givers[good].is_empty() {
+                let .Some(cost) = fair.market.priced_at(good, 1) else { fail unproven(item, place, units) }
+                if cost.short == 0 { continue }
+            }
+        }
+        let _ = unknown.insert(to.clone())
+    }
+    if unknown.is_empty() { return .None }
+    let best = own.sell(item, place, units, unknown, bids)?
+    let places = [sale.place.clone() for sale in best.sales if sale.units > 0 && sale.amount > 0 && unknown.contains(sale.place)]
+    if places.is_empty() { .None } else { .Some(Delivery { amount: best.amount, places }) }
+}
+
+priv fn Prices.sell(own: Prices, item: str, place: str, units: i64, unknown: Set<str>, bids: [gaiap.policy.Quote]) -> Best fails { gaiap.Refused } {
     let home = own.brings(item, place, units)?
     let stay = Best { amount: home.amount, short: home.short, sales: [Sale { source: row.source.clone(), place: place.clone(), units: row.units, amount: row.amount } for row in home.steps], chain: [] }
     let takers = [Taker { place: place.clone(), buyer: Buyer { source: row.source.clone(), units: row.units, up: wide(row.amount.to_u64()), down: row.units.to_u64() } } for row in home.steps]
     let here = takers.len()
     own.elsewhere(item, place, mut takers)
-    if units == 0 || takers.len() == here || !own.leaves(item, place) { return stay }
-    let .Some(fair) = own.fair(item, place, units, takers)? else { fail unproven(item, place, units) }
+    if units == 0 || unknown.is_empty() && (takers.len() == here || !own.leaves(item, place)) { return stay }
+    takers.retain({ taker => taker.buyer.source != .Bid || !unknown.contains(taker.place) })
+    for bid in bids {
+        if bid.item != item || !unknown.contains(bid.place) { continue }
+        takers.push(Taker { place: bid.place.clone(), buyer: Buyer { source: .Bid, units: bid.depth ?? 1, up: wide(bid.price.to_u64()), down: 1 } })
+    }
+    let .Some(fair) = own.fair(item, place, units, takers, unknown)? else { fail unproven(item, place, units) }
     let .Some(away) = fair.sell(item, place, units, stay) else { fail unproven(item, place, units) }
     if away.amount > stay.amount { away } else { stay }
 }
@@ -43,7 +78,7 @@ priv fn Prices.leaves(own: Prices, item: str, place: str) -> bool {
     false
 }
 
-priv fn Prices.fair(own: Prices, item: str, place: str, units: i64, move takers: Vec<Taker>) -> Option<Fair> fails { gaiap.Refused } {
+priv fn Prices.fair(own: Prices, item: str, place: str, units: i64, takers: [Taker], unknown: Set<str>) -> Option<Fair> fails { gaiap.Refused } {
     let market = stall(own.asks, own.ways, Map.new())?
     let piles: Map<str, u64> = Map.new()
     let end = market.twin(item, place)
@@ -68,14 +103,16 @@ priv fn Prices.fair(own: Prices, item: str, place: str, units: i64, move takers:
     for taker in takers {
         let buyer = taker.buyer
         let run = std.num.clamp(std.u64.MAX / FINE / top, 1, std.num.min(buyer.units, units).to_u64())
-        let needs: Vec<Need> = [Need { good: market.pile(mut piles, item, taker.place), units: run }]
-        market.add(Source { good: end, gives: run, needs, costs: (run * top - buyer.pays(run.to_i64()).to_u64()) * FINE, most: .Some(buyer.units.to_u64()) }, seller(buyer.source.clone()))
+        let pickup = if unknown.contains(taker.place) { place } else { taker.place }
+        let needs: Vec<Need> = [Need { good: market.pile(mut piles, item, pickup), units: run }]
+        let maker = Maker { buyer: .Some(taker.place.clone()), ..seller(buyer.source.clone()) }
+        market.add(Source { good: end, gives: run, needs, costs: (run * top - buyer.pays(run.to_i64()).to_u64()) * FINE, most: .Some(buyer.units.to_u64()) }, maker)
     }
     let good = market.pile(mut piles, item, place)
     market.add(Source { good, gives: 1, needs: [], costs: 0, most: .Some(units.to_u64()) }, seller(.Pile))
     market.add(Source { good: end, gives: 1, needs: [], costs: nothing.lo, most: .None }, seller(.Pile))
     market.ready()
-    .Some(Fair { market, end, top, takers, wanted })
+    .Some(Fair { market, end, top, piles, wanted })
 }
 
 priv fn Market.pile(mut own: Market, mut piles: Map<str, u64>, item: str, place: str) -> u64 {
@@ -104,7 +141,7 @@ priv fn Fair.sell(own: Fair, item: str, place: str, units: i64, stay: Best) -> O
         let run = proof.runs[at]
         match market.makers[at].origin {
             .Bid | .Gets | .Sold => {
-                best.sales.push(Sale { source: market.makers[at].origin.clone(), place: market.goods[source.needs[0].good].place.clone(), units: 0, amount: 0 })
+                best.sales.push(Sale { source: market.makers[at].origin.clone(), place: market.makers[at].buyer.clone()?, units: 0, amount: 0 })
                 counts.push(run.grown(source.gives))
                 worths.push(run.grown(source.gives * own.top - source.costs / FINE))
             }

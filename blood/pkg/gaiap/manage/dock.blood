@@ -28,12 +28,19 @@ pub fn homes(p: gaiap.policy.Policy) -> Map<str, str> {
     out
 }
 
-pub fn moor(mut p: gaiap.policy.Policy, homes: Map<str, str>) {
+pub fn moor(mut p: gaiap.policy.Policy, homes: Map<str, str>) fails { gaiap.Refused } {
     for quote in mut p.quotes { quote.place = home(homes, quote.place) }
     for own in mut p.uses { if own.place is .Some(place) { own.place = .Some(home(homes, place)) } }
     for way in mut p.ways {
         way.gives.place = home(homes, way.gives.place)
         for need in mut way.needs { need.place = home(homes, need.place) }
+    }
+    if !homes.is_empty() {
+        for route in mut p.unreachable {
+            route.from = home(homes, route.from)
+            route.to = home(homes, route.to)
+        }
+        p.check_routes()?
     }
     let keep: Map<(str, str), i64> = Map.new()
     for row in p.keep { gaiap.gather(mut keep, (row.item.clone(), home(homes, row.place)), row.units) }
