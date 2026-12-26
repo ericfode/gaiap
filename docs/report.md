@@ -147,6 +147,7 @@ The plan uses nothing twice, spends no more than the purse holds and buys no shi
 | | `gaps` `moved` `credits` `goods` `unknown` | `share` = `gaps` ÷ all that `moved`. Credits and goods `found` and `missing`, never set against each other. `unknown`: gaps without a known worth |
 | | `counted` `failing` | For `what`: what the `books` say, how much of it was `counted` near the end, from `firstMs` to `lastMs`. Rules of the books that do not hold |
 | `result` | `revenue` `expenses` | What the period earned, and what that cost with all losses |
+| | `costs` | Fees and tax already included in `expenses`, by `what` and `amount`. A row appears only for a separate expense posted this period. Charges included in a purchase stay in the cost of the goods. A later payment of tax settles the debt |
 | | `netIncome` `before` `more` | `revenue` − `expenses` = `repeats` + `once`, what need not come again. As long a time `before` this one, `null` if it is not in the books, and the difference |
 | | `cash` | `start` + `received` − `paid` + `unexplained` = `end`. Less `setAside` and `reserve` = `free` |
 | | `assets` `liabilities` | What the faction owns at the end, at cost, and what it owes |

@@ -22,6 +22,7 @@ struct Outcome {
     status: gaiap.policy.Books,
     revenue: i64,
     expenses: i64,
+    @gaiap.wire.Write(omit: true) costs: Vec<Charge>,
     net_income: i64,
     repeats: i64,
     once: i64,
@@ -33,6 +34,9 @@ struct Outcome {
     equity: Wealth,
     stock: Shelved,
 }
+
+@derive(Copy, gaiap.wire.Write)
+struct Charge { what: gaiap.ledger.Line, amount: i64 }
 
 @derive(Copy, gaiap.wire.Write)
 struct Purse { start: i64, received: i64, paid: i64, unexplained: i64, end: i64, set_aside: i64, reserve: i64, free: i64 }
@@ -100,6 +104,7 @@ fn outcome(f: Facts, shelves: Shelves) -> Outcome {
         status: f.trust().status,
         revenue: f.summary.revenue,
         expenses: f.summary.expenses,
+        costs: charges(f.books.page.performance),
         net_income: f.income,
         repeats: f.repeats,
         once: f.income - f.repeats,
@@ -120,6 +125,10 @@ fn outcome(f: Facts, shelves: Shelves) -> Outcome {
         equity: Wealth { start: f.equity.start, net_income: f.income, contributions: f.owners, unexplained: f.equity.unexplained, end: f.equity.end },
         stock: Shelved { cost: shelves.cost, brings: shelves.brings, gets: shelves.gets, unknown: shelves.unknown },
     }
+}
+
+fn charges(lines: [gaiap.close.Earning]) -> Vec<Charge> {
+    [Charge { what: row.line, amount: row.amount } for row in lines if row.element == .Expense && row.backing.count > 0 && row.line is .Fees | .Tax]
 }
 
 pub fn moves(f: Facts, good: Option<gaiap.Sym>, inward: bool) -> Vec<Arrow> {
