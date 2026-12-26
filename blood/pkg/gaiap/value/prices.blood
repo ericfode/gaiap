@@ -109,10 +109,7 @@ priv fn buyers(policy: gaiap.policy.Policy, move sales: std.BTreeMap<Good, Sold>
         let amount = std.i64.checked_mul(row.price, depth) catch { _ => fail gaiap.refuse("${row.item} at ${row.place}: too much was sold") }
         tell(mut sales, Good { item: row.item.clone(), place: row.place.clone() }, amount, depth)?
     }
-    let out: std.BTreeMap<Good, Vec<Buyer>> = std.BTreeMap.new()
-    for bid in offers(policy, .Bid) {
-        buy(mut out, Good { item: bid.item.clone(), place: bid.place.clone() }, Buyer { source: .Bid, units: bid.depth ?? 1, up: wide(bid.price.to_u64()), down: 1 })
-    }
+    let out = bidding(offers(policy, .Bid))
     while sales.pop_first() is .Some((good, sold)) {
         if sold.paid <= 0 || sold.units <= 0 { continue }
         let down = std.u64.checked_mul(sold.units.to_u64(), gaiap.policy.WHOLE.to_u64()) catch { _ => fail gaiap.refuse("${good.item} at ${good.place}: too much was sold") }
@@ -121,7 +118,15 @@ priv fn buyers(policy: gaiap.policy.Policy, move sales: std.BTreeMap<Good, Sold>
     out
 }
 
-priv fn buy(mut out: std.BTreeMap<Good, Vec<Buyer>>, move good: Good, move buyer: Buyer) {
+fn bidding(bids: [gaiap.policy.Quote]) -> std.BTreeMap<Good, Vec<Buyer>> {
+    let out: std.BTreeMap<Good, Vec<Buyer>> = std.BTreeMap.new()
+    for bid in bids {
+        buy(mut out, Good { item: bid.item.clone(), place: bid.place.clone() }, Buyer { source: .Bid, units: bid.depth ?? 1, up: wide(bid.price.to_u64()), down: 1 })
+    }
+    out
+}
+
+fn buy(mut out: std.BTreeMap<Good, Vec<Buyer>>, move good: Good, move buyer: Buyer) {
     let rows = out.remove(good) ?? []
     let at = rows.len()
     while at > 0 && rows[at - 1].is_after(buyer) { at -= 1 }

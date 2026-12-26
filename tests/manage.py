@@ -230,21 +230,86 @@ class Routes(unittest.TestCase):
     blocked = {"item": "plate", "from": "foundry", "to": "aurora"}
 
     def setUp(self):
+        self.forge(1)
+
+    def forge(self, units):
         batch = {"purpose": "smelt", "lot": "batch", "place": "foundry"}
+        ore = 2 * units
         self.events = [
-            event("opening", 0, "open", {"balances": [cash(10000)], "goods": [good("ore", 2, 200, place="foundry")]}),
-            event("start", 2, "begin", {"as": "job", "goods": [good("ore", 2)], "from": {"place": "foundry"}, "makes": [good("plate", 1)], "recipe": "plate-from-ore"}, **batch),
-            event("fee", 2, "spend", {"by": [cash(100)], "into": [into("batch", "fee")]}, purpose="smelt", place="foundry"),
-            event("done", 3, "yield", {"used": [good("ore", 2)], "goods": [good("plate", 1)], "to": {"place": "foundry"}, "final": True}, **batch),
-            event("count", 168, "count", {"goods": [good("plate", 1, place="foundry")], "cash": [till(9900)]})]
+            event("opening", 0, "open", {"balances": [cash(10000)], "goods": [good("ore", ore, 100 * ore, place="foundry")]}),
+            event("start", 2, "begin", {"as": "job", "goods": [good("ore", ore)], "from": {"place": "foundry"}, "makes": [good("plate", units)], "recipe": "plate-from-ore"}, **batch),
+            event("fee", 2, "spend", {"by": [cash(100 * units)], "into": [into("batch", "fee")]}, purpose="smelt", place="foundry"),
+            event("done", 3, "yield", {"used": [good("ore", ore)], "goods": [good("plate", units)], "to": {"place": "foundry"}, "final": True}, **batch),
+            event("count", 168, "count", {"goods": [good("plate", units, place="foundry")], "cash": [till(10000 - 100 * units)]})]
         for entry in self.events:
             entry["entity"] = "lantern"
         self.rules = pilot.policy(entity="lantern", materiality="0", purposes=[purpose("smelt", "Smelt", "make")],
             places=pilot.policy()["places"] + [{"id": "borealis", "kind": "station"}],
-            quotes=[quote("ore", "ask", "foundry", 1, 2), quote("ore", "sold", "foundry", 2, 2),
-                    quote("plate", "bid", "borealis", 4, 1), quote("plate", "bid", "aurora", 12, 1)],
+            quotes=[quote("ore", "ask", "foundry", 1, ore), quote("ore", "sold", "foundry", 2, ore),
+                    quote("plate", "bid", "borealis", 4, units), quote("plate", "bid", "aurora", 12, units)],
             ways=[way("make", ("plate", "foundry", 1), ("ore", "foundry", 2), fees=1),
-                  {**way("haul", ("plate", "borealis", 1), ("plate", "foundry", 1), most=1), "fees": "50"}])
+                  {**way("haul", ("plate", "borealis", 1), ("plate", "foundry", 1), most=units), "fees": "50"}])
+
+    def test_delivery_is_priced_for_the_quantity_the_buyer_can_take(self):
+        self.forge(2)
+        original = booked("original", self.events, self.rules)[0].read_bytes()
+        for capacity, depth, fee, amount, adds, ask in [
+                (1, 2, 2, "750", "-90", True), (1, 1, 2, "750", "-90", False),
+                (2, 2, 2, "800", "-40", False), (2, 2, 1, "1000", "160", False)]:
+            with self.subTest(capacity=capacity, depth=depth, fee=fee):
+                route = way("deliver", ("plate", "aurora", 1), ("plate", "foundry", 1), fees=fee, most=capacity)
+                self.rules["quotes"][-1] = quote("plate", "bid", "aurora", 6, depth)
+                books = booked("capacity", self.events, {**self.rules, "ways": [*self.rules["ways"], route]})
+                report = page(books)
+                self.assertEqual(books[0].read_bytes(), original)
+                self.assertEqual((report["result"]["revenue"], report["result"]["stock"]["cost"]), ("0", "600"))
+                best = report["crafts"]["rows"][0]["best"]
+                self.assertEqual((best["amount"], best["adds"]), (amount, adds))
+                self.assertEqual(sum(int(row["units"]) for row in best["sales"] if row["place"] == "aurora"), min(depth, capacity))
+                self.assertEqual([row["place"] for row in report["ask"]["rows"]], ["aurora"] if ask else [])
+                if ask:
+                    [question] = report["ask"]["rows"]
+                    self.assertIsNone(question["worth"])
+                    self.assertIn("Delivery is priced for only 1 of 2.", question["says"])
+                self.assertEqual(any(row["kind"] == "stop" for row in report["levers"]["rows"]), int(adds) < 0 and not ask)
+
+    def test_two_carriers_cannot_burn_the_same_fuel(self):
+        self.forge(2)
+        self.rules["quotes"][-1] = quote("plate", "bid", "aurora", 6, 2)
+        for name in ("first", "second"):
+            self.rules["ways"].append(way(name, ("plate", "aurora", 1), ("plate", "foundry", 1), ("fuel", "foundry", 1), most=1))
+        for fuel, amount, ask in [(1, "750", True), (2, "800", False)]:
+            with self.subTest(fuel=fuel):
+                quotes = [*self.rules["quotes"], quote("fuel", "ask", "foundry", 2, fuel)]
+                report = page(booked("carriers", self.events, {**self.rules, "quotes": quotes}))
+                self.assertEqual(report["crafts"]["rows"][0]["best"]["amount"], amount)
+                self.assertEqual([row["place"] for row in report["ask"]["rows"]], ["aurora"] if ask else [])
+                self.assertEqual(any(row["kind"] == "stop" for row in report["levers"]["rows"]), not ask)
+
+    def test_the_buyer_can_take_local_stock_before_another_delivery(self):
+        self.forge(2)
+        self.events[0]["data"]["goods"].append(good("plate", 1, 300, place="aurora"))
+        self.events[-1]["data"]["goods"].append(good("plate", 1, place="aurora"))
+        self.rules["ways"].append(way("deliver", ("plate", "aurora", 1), ("plate", "foundry", 1), fees=2, most=1))
+        for depth, ask in [(2, False), (3, True)]:
+            with self.subTest(depth=depth):
+                self.rules["quotes"][-1] = quote("plate", "bid", "aurora", 6, depth)
+                text = " ".join(brief(booked("local", self.events, self.rules)).split())
+                self.assertEqual("Check delivery of plates from Foundry to Aurora" in text, ask)
+                self.assertEqual("stop making plates" in text, not ask)
+
+    def test_only_the_unpriced_tail_can_change_the_answer(self):
+        self.forge(2)
+        self.rules["ways"].append(way("deliver", ("plate", "aurora", 1), ("plate", "foundry", 1), ("fuel", "foundry", 1)))
+        self.rules["quotes"][-1] = quote("plate", "bid", "aurora", 6, 1)
+        self.rules["quotes"].append(quote("fuel", "ask", "foundry", 2, 1))
+        for side, price, ask in (("bid", 439, False), ("bid", 440, True), ("sold", 549, False), ("sold", 550, True)):
+            with self.subTest(side=side, price=price):
+                last = {**quote("plate", side, "aurora", 1, 1), "price": str(price)}
+                books = booked("tiers", self.events, {**self.rules, "quotes": [last, *self.rules["quotes"]]})
+                text = " ".join(brief(books).split())
+                self.assertEqual("Check delivery of plates from Foundry to Aurora" in text, ask)
+                self.assertEqual("stop making plates" in text, not ask)
 
     def test_only_a_known_loss_justifies_stopping_the_forge(self):
         original = booked("original", self.events, self.rules)[0].read_bytes()

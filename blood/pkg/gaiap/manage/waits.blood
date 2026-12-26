@@ -15,7 +15,7 @@ priv fn held(wheel: gaiap.wheel.Wheel) -> Option<Held> {
     .Some(Held { side: hold.side?, spot: gaiap.Spot { item: hold.item, place: hold.place } })
 }
 
-priv fn Ground.blinds(own: Ground, p: gaiap.policy.Policy, hold: Option<Held>, dear: Option<gaiap.Spot>, routes: [gaiap.policy.Route]) -> Map<gaiap.Spot, str> fails { gaiap.Refused } {
+priv fn Ground.blinds(own: Ground, p: gaiap.policy.Policy, hold: Option<Held>, dear: Option<gaiap.Spot>, routes: [gaiap.value.Capacity]) -> Map<gaiap.Spot, str> fails { gaiap.Refused } {
     let out: Map<gaiap.Spot, str> = Map.new()
     if dear is .Some(spot) { out.insert(spot, "way to get ${many(own.f.text(spot.item), 2)}") }
     let rows: Vec<(gaiap.Spot, str)> = []
@@ -38,7 +38,7 @@ priv fn Ground.blinds(own: Ground, p: gaiap.policy.Policy, hold: Option<Held>, d
     out
 }
 
-fn waits(g: Ground, wheel: gaiap.wheel.Wheel, move p: gaiap.policy.Policy, routes: [gaiap.policy.Route]) -> Map<gaiap.Spot, Unknown> fails { gaiap.Refused } {
+fn waits(g: Ground, wheel: gaiap.wheel.Wheel, move p: gaiap.policy.Policy, routes: [gaiap.value.Capacity]) -> Map<gaiap.Spot, Unknown> fails { gaiap.Refused } {
     let hold = held(wheel)
     let dear: Option<gaiap.Spot> = .None
     for (spot, _) in g.f.bought.entries() {

@@ -100,14 +100,30 @@ class Market:
         pile.ways = [way for way in self.ways if way["gives"][0] != item or item in (need[0] for need in way["needs"])]
         return pile
 
-    def best(self, item, place, units, unknown=()):
+    def best(self, item, place, units, remaining=None):
         (steps, rest, _), (whole, short), pile = self.paid(item, place, units), self.brings(item, place, units), self.pile(item, place, units)
         steps += [("gets", rest - short, whole - sum(step[2] for step in steps))] if rest > short else []
         shops, sales, uses = [(Fraction(amount, count), 0, source, place, count, []) for source, count, amount in steps], [], defaultdict(lambda: [Fraction(0)] * 3)
-        shops += [(price, 0, source, there, depth, []) for there, price, source, depth in unknown]
-        for there in sorted({way["gives"][1] for way in pile.ways if way["gives"][0] == item}):
-            for cost, _, chain in pile.tiers(item, there)[:1]:
-                shops += [(each, cost, source, there, depth, [use for use in chain if use[:3] != ("ask", item, place)]) for each, source, depth in self.buyers(item, there)]
+        places = {way["gives"][1] for way in pile.ways if way["gives"][0] == item}
+        if remaining is not None:
+            open_market = copy.copy(self)
+            open_market.bids = [(what, there, "bid", price, count) for (what, there, price), count in remaining.items() if count]
+            places.update(there for what, there, *_ in (*remaining, *self.sold) if what == item)
+        for there in sorted(places - {place}):
+            cost, room, chain = next(iter(pile.tiers(item, there)), (0, 0, []))
+            route = [use for use in chain if use[:3] != ("ask", item, place)]
+            buyers = self.buyers(item, there)
+            trial = open_market.buyers(item, there) if remaining is not None else []
+            gap = min(units, sum(depth for _, _, depth in trial)) > room
+            left = units
+            for each, source, depth in (trial if gap else buyers):
+                count = min(left, depth)
+                carried = min(count, room)
+                if carried:
+                    shops.append((each, cost, source, there, carried, route))
+                if gap and count > carried:
+                    shops.append((each, 0, "pickup", there, count - carried, []))
+                left, room = left - count, room - carried
         for each, cost, source, there, depth, chain in sorted(shops, key=lambda row: row[1] - row[0]):
             count = min(units, depth) if each > cost else 0
             units -= count
@@ -251,15 +267,12 @@ class Twin:
             sells = sum(each * count for _, _, each, count in sales) - sum(cost[1] for cost in costs.values())
             if not nobody and not unsold:
                 took = max(row["cost"], 0 if lack else parts + row["fees"])
-                pile = self.free.pile(item, place, stays)
-                destinations = {there for what, there, *_ in (*self.bids, *self.free.sold) if what == item and there != place and pile.fill(item, there, 1)[1]}
-                unknown = [(there, Fraction(price), "bid", depth) for (what, there, price), depth in self.bids.items() if what == item and depth and there in destinations]
-                unknown += [(there, price, source, depth) for there in sorted(destinations) for price, source, depth in self.free.buyers(item, there) if source == "sold"]
-                if stays and unknown and "delivery" not in self.wrong and nearest((took - buys - sells) * self.scale) > self.world.materiality:
-                    offered, travel, _ = self.free.best(item, place, stays, unknown)
+                if stays and "delivery" not in self.wrong and nearest((took - buys - sells) * self.scale) > self.world.materiality:
+                    offered, travel, _ = self.free.best(item, place, stays, self.bids)
                     ceiling = sum(each * count for _, _, each, count in offered) - sum(cost[1] for cost in travel.values())
-                    if nearest((took - buys - ceiling) * self.scale) <= self.world.materiality:
-                        self.routes.update((item, place, there) for _, there, _, count in offered if count and there in destinations)
+                    pickups = {(item, place, there) for source, there, _, count in offered if count and source == "pickup"}
+                    if pickups and nearest((took - buys - ceiling) * self.scale) <= self.world.materiality:
+                        self.routes.update(pickups)
                         self.pending.add(name)
                         continue
                 self.push(f"{'buy' if stays < row['units'] else 'stop making'} {item} {place} {name} plate-from-ore", nearest((took - buys - sells) * self.scale), uses=[(("craft", name), 1), *self.drained(uses)])

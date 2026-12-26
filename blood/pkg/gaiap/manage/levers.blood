@@ -204,8 +204,8 @@ pub fn missed(f: Facts, item: Option<gaiap.Sym>, count: i64) -> str { "${units(c
 
 fn good_line(move what: Line, spot: gaiap.Spot, units: i64, amount: i64) -> Proof { Proof { what, item: spot.item, place: spot.place, units, amount } }
 
-priv fn Yard.craft(mut own: Yard, g: Ground, bids: [gaiap.policy.Quote]) -> Vec<gaiap.policy.Route> fails { gaiap.Refused } {
-    let routes: Vec<gaiap.policy.Route> = []
+priv fn Yard.craft(mut own: Yard, g: Ground, bids: [gaiap.policy.Quote]) -> Vec<gaiap.value.Capacity> fails { gaiap.Refused } {
+    let routes: Vec<gaiap.value.Capacity> = []
     for row in g.crafts[..] {
         let spot = g.f.spot(row.item, row.place)
         let stays = std.num.min(row.units, (g.f.sold.lookup(spot) ?? 0) + (g.f.shelves.lookup(spot) ?? Shelf {}).units)
@@ -246,7 +246,7 @@ priv fn Yard.craft(mut own: Yard, g: Ground, bids: [gaiap.policy.Quote]) -> Vec<
             if g.prices.before_delivery(row.item, row.place, stays, bids, g.f.p().unreachable)? is .Some(most) {
                 if own.pace(most.amount) - own.pace(sells.amount) >= lever.adds() - g.f.p().materiality {
                     if lever.job is .Some(id) { let _ = own.pending.insert(id) }
-                    for to in move most.places { routes.push(gaiap.policy.Route { item: row.item.clone(), from: row.place.clone(), to }) }
+                    routes.append_move(most.routes)
                     continue
                 }
             }
